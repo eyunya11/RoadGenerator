@@ -1,0 +1,5 @@
+# 改行コードは、gitの中ではLFにそろえる。
+* text=auto
+
+# Linuxでも動かすので、Windowsで取り出すときもLFにする。
+*.sh text eol=lf

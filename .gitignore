@@ -1,0 +1,31 @@
+# .NET
+/src/**/bin/
+/src/**/obj/
+/tests/**/bin/
+/tests/**/obj/
+
+# Unity
+/UnityProject/[Ll]ibrary/
+/UnityProject/[Tt]emp/
+/UnityProject/[Oo]bj/
+/UnityProject/[Bb]uild/
+/UnityProject/[Bb]uilds/
+/UnityProject/[Ll]ogs/
+/UnityProject/[Uu]ser[Ss]ettings/
+/UnityProject/[Mm]emoryCaptures/
+/UnityProject/*.csproj
+/UnityProject/*.sln
+/UnityProject/*.slnx
+/UnityProject/.vscode/
+
+# リポジトリのルートを誤ってUnityで開いたときの生成物。
+# AssetsとProjectSettingsは、間違いに気づけるように無視しない。
+/[Ll]ibrary/
+/[Tt]emp/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+
+# エディタ
+.vs/
+.idea/
+*.user

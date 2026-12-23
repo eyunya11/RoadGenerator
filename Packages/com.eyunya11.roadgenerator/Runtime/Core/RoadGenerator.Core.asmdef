@@ -1,0 +1,7 @@
+{
+  "name": "RoadGenerator.Core",
+  "rootNamespace": "RoadGenerator.Core",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}
