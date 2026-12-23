@@ -18,6 +18,13 @@
 /UnityProject/*.slnx
 /UnityProject/.vscode/
 
+# リポジトリのルートを誤ってUnityで開いたときの生成物。
+# AssetsとProjectSettingsは、間違いに気づけるように無視しない。
+/[Ll]ibrary/
+/[Tt]emp/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+
 # エディタ
 .vs/
 .idea/
