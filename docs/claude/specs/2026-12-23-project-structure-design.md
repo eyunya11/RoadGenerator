@@ -1,18 +1,19 @@
 # フォルダ構成とCoreの参照方法 設計書
 
 - 日付: 2026-12-23
-- 状態: 承認済み（2026-12-23）
+- 状態: 構成と参照方法は承認済み（2026-12-23）。あとから足した「CI」は確認待ち
 
 ## 目的
 
 道路の計算部分（Core）を、UnityからもUnity以外のC#プロジェクトからも使えるようにする。
-この設計で決めるのは、フォルダ構成とCoreの参照方法だけとする。
+この設計で決めるのは、フォルダ構成、Coreの参照方法、GitHubでのCIとする。
 
 ## やらないこと
 
 - 道路データの形や生成処理の設計。別の設計書で扱う。
 - C#以外の言語から使うための仕組み。必要になったら、道路データをファイルに書き出す方法を検討する。
 - NuGetやUnityのレジストリでの公開。
+- CIでのUnityのテスト。理由は「CI」に書く。
 
 ## 比べた案
 
@@ -38,6 +39,8 @@ RoadGenerator/
 ├─ src/RoadGenerator.Core/          Coreの.NET用csproj（ソースは置かない）
 ├─ tests/RoadGenerator.Core.Tests/  Coreのテスト（dotnet testで動かす）
 ├─ UnityProject/                    動作確認用のUnityプロジェクト
+├─ tools/check-meta.sh               .metaの過不足を調べるスクリプト
+├─ .github/workflows/ci.yml          GitHub ActionsのCI
 ├─ docs/claude/
 ├─ RoadGenerator.slnx
 └─ .gitignore
@@ -72,12 +75,26 @@ RoadGenerator.UnityEditorTools → RoadGenerator.Core
 - `UnityProject/` にUnityが生成するcsprojとソリューション。`src/` と `tests/` のcsprojは管理する。
 - `src/` と `tests/` の `bin`、`obj`
 
+## CI
+
+GitHub Actionsで、PRを作ったとき、PRに追加でプッシュしたとき、`main` が更新されたときに動かす。確認は次の2つで、片方が失敗してももう片方の結果が分かるように、別々のジョブにする。
+
+| ジョブ | 確認すること |
+|---|---|
+| `core` | `dotnet test` が成功する。Coreに `UnityEngine` やC# 10以降の書き方が入ると失敗する |
+| `package` | `tools/check-meta.sh` が成功する。`.meta` の付け忘れと、元のファイルが消えて残った `.meta` を見つける |
+
+Unityのテストは、CIでは動かさない。動かすには、Unityのライセンスファイル、メールアドレス、パスワードをGitHubのSecretsに登録する必要があるため。当面は、ユーザーがTest Runnerで確認する。Unity側のコードが増えて手作業が負担になったら、改めて検討する。
+
+CIを動かすには、GitHubのリポジトリが要る。リポジトリの作成とプッシュは、公開範囲をユーザーに確認してから行う。
+
 ## 最初に作る範囲
 
 1. ルートの `.gitignore` とソリューション、Coreのcsproj、テスト用プロジェクトを作る。
 2. パッケージの `package.json`、`LICENSE.md`、Coreのasmdefを作る。
 3. Coreに接続確認用の仮の型を1つ置き、.NETとUnityの両方のテストから呼ぶ。仮の型は、最初の機能を作るときに消す。
 4. `UnityProject/` を作り、パッケージを参照させる。
+5. `tools/check-meta.sh` とCIを作り、GitHubで動くことを確かめる。
 
 `Runtime/Unity/` と `Editor/` は、最初のコードを書くときに作る。スクリプトのないasmdefは、Unityが警告を出すため。
 
@@ -93,6 +110,7 @@ RoadGenerator.UnityEditorTools → RoadGenerator.Core
 - Unityでプロジェクトを開いたとき、Consoleにエラーが出ない。
 - UnityのTest Runnerで、EditModeのテストが成功する。
 - パッケージ内の全ファイルの `.meta` がコミットされている。
+- GitHubのPRで、CIの2つのジョブが成功する。
 
 Git URLでの導入は、GitHubにリポジトリを作ったあとで確認する。
 
@@ -106,6 +124,7 @@ Git URLでの導入は、GitHubにリポジトリを作ったあとで確認す�
 
 ## 参考資料
 
+- [GameCIでのUnityライセンスの登録](https://game.ci/docs/github/activation)
 - [C#のバージョン](https://docs.unity3d.com/6000.3/Documentation/Manual/csharp-compiler.html)
 - [.NETの互換性レベル](https://docs.unity3d.com/6000.3/Documentation/Manual/dotnet-profile-support.html)
 - [Gitパッケージの依存](https://docs.unity3d.com/6000.3/Documentation/Manual/upm-git.html)

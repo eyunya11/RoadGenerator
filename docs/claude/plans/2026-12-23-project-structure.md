@@ -2,11 +2,11 @@
 
 > **実行するエージェントへ:** superpowers:subagent-driven-development または superpowers:executing-plans を使い、タスクごとに進める。進み具合は、各手順のチェックボックス（`- [ ]`）に記録する。
 
-**目標:** 同じCoreのソースを、`dotnet test` とUnityの両方でコンパイルし、テストできる状態にする。
+**目標:** 同じCoreのソースを、`dotnet test` とUnityの両方でコンパイルし、テストできる状態にし、GitHubのCIでも確認する。
 
 **仕組み:** Coreのソースは、Unity用パッケージの `Runtime/Core/` だけに置く。`src/` のcsprojはそのソースを直接コンパイルし、`UnityProject` はパッケージを `file:` で参照する。
 
-**使うもの:** Unity 6000.3.16f1、.NET SDK 10、NUnit
+**使うもの:** Unity 6000.3.16f1、.NET SDK 10、NUnit、GitHub Actions
 
 **設計書:** [2026-12-23-project-structure-design.md](../specs/2026-12-23-project-structure-design.md)
 
@@ -24,7 +24,7 @@
 
 どれも、担当するタスクの手順に確認を入れてある。
 
-1. `.meta` のないファイルが混ざる: 導入した側のUnityで無視されるので、1つも残さない（タスク2）。
+1. `.meta` のないファイルが混ざる: 導入した側のUnityで無視されるので、1つも残さない（タスク2）。以後はCIでも見つける（タスク3）。
 2. Unity向けの無視設定が `src/` と `tests/` のcsprojまで無視する: 両方ともgitで管理できる状態にする（タスク1）。
 3. Coreに `UnityEngine` を使うコードが入る: ビルドが失敗する（タスク1）。
 4. CoreにC# 10以降の書き方が入る: Unityに持ち込む前に、.NET側のビルドが失敗する（タスク1）。
@@ -285,7 +285,7 @@ dotnet test
 - [ ] **手順8: `CLAUDE.md` と `progress.md` を更新する**
 
 - 「構成」の「（まだ作っていない）」を消し、`Runtime/Unity/` と `Editor/` は最初のコードを書くときに作ることを書く。
-- 「作業進捗」の現在を「フォルダ構成とCoreの参照は完了」に、次の候補の先頭を「3種類の入力のうち、最初に作るものを決める」にする。
+- 「作業進捗」の現在を「フォルダ構成とCoreの参照は完了。次はCI」に、次の候補の先頭を「3種類の入力のうち、最初に作るものを決める」にする。
 - `progress.md` も同じ状態に合わせる。未解決の点には「Git URLでの導入は、GitHubにリポジトリを作ったあとで確認する」を残す。
 
 - [ ] **手順9: コミットする**
@@ -295,6 +295,117 @@ git add Packages UnityProject CLAUDE.md docs/claude
 git commit -m "feat: CoreをUnityパッケージとして参照できるようにする"
 ```
 
+### タスク3: GitHubのCIで確認する
+
+**ファイル:**
+
+- 作成: `tools/check-meta.sh`、`.github/workflows/ci.yml`
+- 変更: `CLAUDE.md`、`docs/claude/progress.md`
+
+**前のタスクから使うもの:** ルートで動く `dotnet test`、`.meta` がそろった `Packages/com.eyunya11.roadgenerator`
+
+- [ ] **手順1: `tools/check-meta.sh` を書く**
+
+名前が `.` で始まるものと `~` で終わるものは、Unityが読み込まないので調べない。
+
+```bash
+#!/usr/bin/env bash
+# Unity用パッケージの .meta に、付け忘れや余りがないかを調べる。
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+package="Packages/com.eyunya11.roadgenerator"
+test -d "$package"
+
+status=0
+while IFS= read -r -d '' path; do
+  case "$path" in
+    *.meta)
+      [ -e "${path%.meta}" ] || { echo "元のファイルがない: $path"; status=1; } ;;
+    *)
+      [ -e "$path.meta" ] || { echo ".metaがない: $path"; status=1; } ;;
+  esac
+done < <(find "$package" -mindepth 1 \( -name '.*' -o -name '*~' \) -prune -o -print0)
+exit "$status"
+```
+
+- [ ] **手順2: スクリプトが間違いを見つけることを確かめる**
+
+`Runtime/Core/` に次のファイルを1つずつ一時的に作り、`bash tools/check-meta.sh; echo $?` を実行する。終わったら消す。
+
+| 状態 | 期待 |
+|---|---|
+| 何も足さない | 何も表示せず `0` |
+| `Extra.cs` だけがある | `.metaがない` と表示して `1` |
+| `Gone.cs.meta` だけがある | `元のファイルがない` と表示して `1` |
+
+- [ ] **手順3: `.github/workflows/ci.yml` を書く**
+
+```yaml
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Coreのテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test
+
+  package:
+    name: パッケージの.meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tools/check-meta.sh
+```
+
+- [ ] **手順4: `CLAUDE.md` を更新してコミットする**
+
+「実行・確認」に次の行を足す。`progress.md` の現在の状況も合わせる。
+
+```markdown
+- `.meta` の過不足は `bash tools/check-meta.sh` で調べる。GitHubのCIは、PRと `main` の更新で `dotnet test` とこのスクリプトを動かす。Unityのテストは、ライセンス情報の登録が必要なのでCIでは動かさない。
+```
+
+```bash
+git add tools .github CLAUDE.md docs/claude
+git commit -m "ci: Coreのテストと.metaの確認をGitHub Actionsで動かす"
+```
+
+- [ ] **手順5: 全体をレビューする**
+
+superpowers:requesting-code-review に沿って、`main` からの差分全体をレビューし、見つかった問題を直す。
+
+- [ ] **手順6（ユーザーに確認）: GitHubのリポジトリを作る**
+
+作る前に、名前（`eyunya11/RoadGenerator`）、公開範囲、コミットに残るメールアドレスが見えてよいかをユーザーに確認する。了解を得たら、次を実行する。公開範囲を非公開にするときは `--private` にする。
+
+```bash
+gh repo create eyunya11/RoadGenerator --public --source . --remote origin
+git push -u origin main
+git push -u origin feature/project-structure
+```
+
+- [ ] **手順7: PRを作り、CIの結果を確かめる**
+
+PRの文章は日本語で書き、`CLAUDE.md` で決めたスキルで整える。
+
+期待: 「Coreのテスト」と「パッケージの.meta」が両方とも成功する。失敗したときは、ログを読んで原因を直し、もう一度プッシュする。
+
 ## 完了後
 
-マージの前に、superpowers:finishing-a-development-branch に沿って仕上げる。GitHubのリモートがないので、差分をユーザーに見せ、了解を得てからローカルで `main` にマージする。
+PRのマージはユーザーが行う。マージされたら、GitHubのURLからパッケージを導入できるかを、別のUnityプロジェクトで確かめてもらう。
