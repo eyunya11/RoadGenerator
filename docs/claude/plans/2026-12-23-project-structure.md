@@ -184,7 +184,7 @@ git commit -m "feat: Coreを.NETでビルド・テストできるようにする
 
 **タスク1から使うもの:** `RoadGenerator.Core.CoreProbe.AssemblyName`
 
-- [ ] **手順1: `package.json` と `LICENSE.md` を作る**
+- [x] **手順1: `package.json` と `LICENSE.md` を作る**
 
 ```json
 {
@@ -200,7 +200,7 @@ git commit -m "feat: Coreを.NETでビルド・テストできるようにする
 
 `LICENSE.md` は `LICENSE` をそのままコピーする。`diff LICENSE Packages/com.eyunya11.roadgenerator/LICENSE.md` が何も表示しなければよい。
 
-- [ ] **手順2: Coreのasmdefを書く**
+- [x] **手順2: Coreのasmdefを書く**
 
 ```json
 {
@@ -212,7 +212,7 @@ git commit -m "feat: Coreを.NETでビルド・テストできるようにする
 }
 ```
 
-- [ ] **手順3: Unity側のテストを書く**
+- [x] **手順3: Unity側のテストを書く**
 
 ```json
 {
@@ -241,7 +241,7 @@ public void Core_IsCompiledAsItsOwnAssembly()
 }
 ```
 
-- [ ] **手順4（ユーザー）: Unityプロジェクトを作る**
+- [x] **手順4（ユーザー）: Unityプロジェクトを作る**
 
 Unity Hubの「New project」で、次のとおり作ってもらう。
 
@@ -253,7 +253,7 @@ Unity Hubの「New project」で、次のとおり作ってもらう。
 
 確認: `UnityProject/ProjectSettings/ProjectVersion.txt` に `6000.3.16f1` と書かれている。
 
-- [ ] **手順5: パッケージを参照させる**
+- [x] **手順5: パッケージを参照させる**
 
 `UnityProject/Packages/manifest.json` に次の2つを足す。ほかの行は変えない。
 
@@ -264,7 +264,7 @@ Unity Hubの「New project」で、次のとおり作ってもらう。
 "testables": ["com.eyunya11.roadgenerator"]
 ```
 
-- [ ] **手順6（ユーザー）: Unityで確かめる**
+- [x] **手順6（ユーザー）: Unityで確かめる**
 
 1. Unityのウィンドウに戻り、読み込みが終わるのを待つ。
 2. Consoleに赤いエラーがないことを見る。
@@ -272,7 +272,7 @@ Unity Hubの「New project」で、次のとおり作ってもらう。
 
 期待: `Core_IsCompiledAsItsOwnAssembly` が成功する。失敗したときは、Consoleかテストの表示を送ってもらい、原因を調べてから直す。
 
-- [ ] **手順7: `.meta` とgitの状態を確かめる**
+- [x] **手順7: `.meta` とgitの状態を確かめる**
 
 ```bash
 find Packages/com.eyunya11.roadgenerator -mindepth 1 ! -name '*.meta' | while read -r f; do [ -e "$f.meta" ] || echo "metaなし: $f"; done
@@ -282,13 +282,13 @@ dotnet test
 
 期待: 最初の2つは何も表示しない。`dotnet test` は成功1、失敗0。
 
-- [ ] **手順8: `CLAUDE.md` と `progress.md` を更新する**
+- [x] **手順8: `CLAUDE.md` と `progress.md` を更新する**
 
 - 「構成」の「（まだ作っていない）」を消し、`Runtime/Unity/` と `Editor/` は最初のコードを書くときに作ることを書く。
 - 「作業進捗」の現在を「フォルダ構成とCoreの参照は完了。次はCI」に、次の候補の先頭を「3種類の入力のうち、最初に作るものを決める」にする。
 - `progress.md` も同じ状態に合わせる。未解決の点には「Git URLでの導入は、GitHubにリポジトリを作ったあとで確認する」を残す。
 
-- [ ] **手順9: コミットする**
+- [x] **手順9: コミットする**
 
 ```bash
 git add Packages UnityProject CLAUDE.md docs/claude

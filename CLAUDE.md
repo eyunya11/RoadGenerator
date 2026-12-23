@@ -22,7 +22,7 @@
 - 設計前の質問は superpowers の brainstorming で行う。`mattpocock-skills:grilling` は、ユーザーが grill（/grill-me など）を頼んだときだけ使う。
 - 質問で決まったことと理由は、/clear で消えないように `docs/claude/progress.md` に書く。
 - 設計書・計画書は日本語で、`docs/claude/specs/`・`docs/claude/plans/` に置く（既定の `docs/superpowers/` は使わない）。計画書に書くコミットメッセージも日本語にする。
-- TDD: Coreのテストは、Claudeが `dotnet test` で失敗と成功を確かめる。Unity側のテストはClaudeが実行できないので、Test Runnerでの実行をユーザーに頼む。
+- TDD: Coreのテストは、Claudeが `dotnet test` で失敗と成功を確かめる。Unity側のテスト（EditMode）も、「実行・確認」のコマンドで確かめる。
 - git worktree は使わず、このフォルダでブランチを切る。Unityエディタはこのフォルダの中のプロジェクトを開くので、worktree ではエディタでの再生で確かめられないため。
 - ブランチの仕上げでは、新機能や挙動が変わる変更は PR を作り、マージはユーザーが行う。誤字やドキュメントの軽い修正、GitHub のリモートがない場合は、差分を見せて了解を得てからローカルでマージする。進捗の更新は、マージ前の同じブランチに含める。
 
@@ -30,13 +30,20 @@
 
 - 開発に使うUnityは 6000.3.16f1。
 - Coreのビルドとテストは、ルートで `dotnet test` を実行する。
+- Unity側のテストは、`UnityProject` をエディタで開いていないときに、次のコマンドで実行する（Git Bash、1〜3分）。開いているときは、閉じてもらうかTest Runnerでの実行を頼む。結果は `UnityProject/Logs/` のXMLで確かめる。
+
+  ```bash
+  "/c/Program Files/Unity/Hub/Editor/6000.3.16f1/Editor/Unity.exe" -batchmode -projectPath "$(pwd -W)/UnityProject" -runTests -testPlatform EditMode -testResults "$(pwd -W)/UnityProject/Logs/test-results.xml" -logFile "$(pwd -W)/UnityProject/Logs/test.log"
+  ```
+
+- Unity Hubでは `UnityProject` を開く。リポジトリのルートを開くと、ルートに `Assets` や `Library` が作られてしまう。
 - Claude からUnityエディタでの表示や再生を直接確かめられないので、動作確認はユーザーに依頼する。コードだけで判断したことは「未確認」と明記する。
 
 ## 構成
 
-次の配置にする（まだ作っていない）。詳細と理由は `docs/claude/specs/2026-12-23-project-structure-design.md`。
+詳細と理由は `docs/claude/specs/2026-12-23-project-structure-design.md`。
 
-- `Packages/com.eyunya11.roadgenerator/`: 配布するUnity用パッケージ。Coreのソースは、この中の `Runtime/Core/` だけに置く。
+- `Packages/com.eyunya11.roadgenerator/`: 配布するUnity用パッケージ。Coreのソースは、この中の `Runtime/Core/` だけに置く。`Runtime/Unity/`（`UnityRuntime`）と `Editor/`（`UnityEditorTools`）は、最初のコードを書くときに作る。
 - `src/RoadGenerator.Core/`: 上のCoreのソースをコンパイルする.NET用のcsproj。ソースは置かない。
 - `tests/RoadGenerator.Core.Tests/`: Coreのテスト。
 - `UnityProject/`: 動作確認用のUnityプロジェクト。
@@ -73,8 +80,8 @@
 - この節: 現在の状況と次の候補だけを数行で簡単に書く。
 - `progress.md`: 次の会話が読むだけで再開できるように、作業中のブランチとPR、次の最初の一手、決めたことと理由、未解決の点、ハマりやすい点を書く。経緯や会話のログは書かない。
 
-- 現在: フォルダ構成の計画書を実行中（ブランチ `feature/project-structure`）。Coreの.NET側は完了。
+- 現在: フォルダ構成とCoreの参照は完了（ブランチ `feature/project-structure`）。次はCI。
 - 次の候補:
-  - 計画書の残り（Unityからの参照、CI）を進める。
+  - 計画書のTask 3（CIとGitHubのリポジトリ）を進める。
   - 3種類の入力のうち、最初に作るものを決める。
 - 詳細: `docs/claude/progress.md`

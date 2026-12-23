@@ -16,6 +16,7 @@
 /UnityProject/*.csproj
 /UnityProject/*.sln
 /UnityProject/*.slnx
+/UnityProject/.vscode/
 
 # エディタ
 .vs/
