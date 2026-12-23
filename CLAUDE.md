@@ -68,6 +68,7 @@
 ## 注意点
 
 - ライセンス: MIT。公開する予定なので、取り込むコードや素材がMITでの配布と両立するかを確かめる。
+- `UnityProject` にあるUnityのテンプレートのファイルはUnity Companion Licenseで、MITの対象外（`UnityProject/NOTICE.md`）。
 - 実在の地図データには、提供元ごとのライセンスがある（例: OpenStreetMap は ODbL）。取り込む前に、条件をユーザーに確認する。
 - Core は .NET Standard 2.1 と C# 9.0 で書き、NuGetパッケージに依存させない。Unity側でも同じソースをコンパイルするため。
 - `Packages/` にファイルを追加したら、Unityで一度開いてもらい、生成された `.meta` も一緒にコミットする。`.meta` がないファイルは、Git URLで導入した側のUnityで無視される。
@@ -81,8 +82,8 @@
 - この節: 現在の状況と次の候補だけを数行で簡単に書く。
 - `progress.md`: 次の会話が読むだけで再開できるように、作業中のブランチとPR、次の最初の一手、決めたことと理由、未解決の点、ハマりやすい点を書く。経緯や会話のログは書かない。
 
-- 現在: フォルダ構成、Coreの参照、CIのファイルは完了（ブランチ `feature/project-structure`）。GitHubへの公開前。
+- 現在: フォルダ構成、Coreの参照、CIを作り、`feature/project-structure` のPRがマージ待ち。
 - 次の候補:
-  - GitHubのリポジトリとPRを作り、CIが動くことを確かめる（計画書のTask 3）。
+  - Git URLからパッケージを導入できるかを確かめる。
   - 3種類の入力のうち、最初に作るものを決める。
 - 詳細: `docs/claude/progress.md`

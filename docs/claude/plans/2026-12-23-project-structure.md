@@ -243,12 +243,14 @@ public void Core_IsCompiledAsItsOwnAssembly()
 
 - [x] **手順4（ユーザー）: Unityプロジェクトを作る**
 
+> 実際には、エディタ付属のURPテンプレートからClaudeが作った。Unity Hubでの操作でルートがプロジェクトとして開かれたため、ユーザーの了解を得て変えた。
+
 Unity Hubの「New project」で、次のとおり作ってもらう。
 
 - エディタのバージョン: 6000.3.16f1
 - テンプレート: Universal 3D
 - プロジェクト名: `UnityProject`
-- 場所: `C:\Users\eyuny\projects\RoadGenerator`
+- 場所: リポジトリのルート
 - Unity CloudやUnity Version Controlへの接続: 使わない
 
 確認: `UnityProject/ProjectSettings/ProjectVersion.txt` に `6000.3.16f1` と書かれている。
@@ -265,6 +267,8 @@ Unity Hubの「New project」で、次のとおり作ってもらう。
 ```
 
 - [x] **手順6（ユーザー）: Unityで確かめる**
+
+> 実際には、Claudeが画面なしのモードでテストを実行した。エディタでの表示は、まだ誰も確かめていない。
 
 1. Unityのウィンドウに戻り、読み込みが終わるのを待つ。
 2. Consoleに赤いエラーがないことを見る。
@@ -386,11 +390,11 @@ git add tools .github CLAUDE.md docs/claude
 git commit -m "ci: Coreのテストと.metaの確認をGitHub Actionsで動かす"
 ```
 
-- [ ] **手順5: 全体をレビューする**
+- [x] **手順5: 全体をレビューする**
 
 superpowers:requesting-code-review に沿って、`main` からの差分全体をレビューし、見つかった問題を直す。
 
-- [ ] **手順6（ユーザーに確認）: GitHubのリポジトリを作る**
+- [x] **手順6（ユーザーに確認）: GitHubのリポジトリを作る**
 
 作る前に、名前（`eyunya11/RoadGenerator`）、公開範囲、コミットに残るメールアドレスが見えてよいかをユーザーに確認する。了解を得たら、次を実行する。公開範囲を非公開にするときは `--private` にする。
 
