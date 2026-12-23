@@ -304,7 +304,7 @@ git commit -m "feat: CoreをUnityパッケージとして参照できるよう�
 
 **前のタスクから使うもの:** ルートで動く `dotnet test`、`.meta` がそろった `Packages/com.eyunya11.roadgenerator`
 
-- [ ] **手順1: `tools/check-meta.sh` を書く**
+- [x] **手順1: `tools/check-meta.sh` を書く**
 
 名前が `.` で始まるものと `~` で終わるものは、Unityが読み込まないので調べない。
 
@@ -329,7 +329,7 @@ done < <(find "$package" -mindepth 1 \( -name '.*' -o -name '*~' \) -prune -o -p
 exit "$status"
 ```
 
-- [ ] **手順2: スクリプトが間違いを見つけることを確かめる**
+- [x] **手順2: スクリプトが間違いを見つけることを確かめる**
 
 `Runtime/Core/` に次のファイルを1つずつ一時的に作り、`bash tools/check-meta.sh; echo $?` を実行する。終わったら消す。
 
@@ -339,7 +339,7 @@ exit "$status"
 | `Extra.cs` だけがある | `.metaがない` と表示して `1` |
 | `Gone.cs.meta` だけがある | `元のファイルがない` と表示して `1` |
 
-- [ ] **手順3: `.github/workflows/ci.yml` を書く**
+- [x] **手順3: `.github/workflows/ci.yml` を書く**
 
 ```yaml
 name: CI
@@ -373,7 +373,7 @@ jobs:
       - run: bash tools/check-meta.sh
 ```
 
-- [ ] **手順4: `CLAUDE.md` を更新してコミットする**
+- [x] **手順4: `CLAUDE.md` を更新してコミットする**
 
 「実行・確認」に次の行を足す。`progress.md` の現在の状況も合わせる。
 

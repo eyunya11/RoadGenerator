@@ -36,6 +36,7 @@
   "/c/Program Files/Unity/Hub/Editor/6000.3.16f1/Editor/Unity.exe" -batchmode -projectPath "$(pwd -W)/UnityProject" -runTests -testPlatform EditMode -testResults "$(pwd -W)/UnityProject/Logs/test-results.xml" -logFile "$(pwd -W)/UnityProject/Logs/test.log"
   ```
 
+- `.meta` の過不足は `bash tools/check-meta.sh` で調べる。GitHubのCIは、PRと `main` の更新で `dotnet test` とこのスクリプトを動かす。Unityのテストは、ライセンス情報の登録が必要なのでCIでは動かさない。
 - Unity Hubでは `UnityProject` を開く。リポジトリのルートを開くと、ルートに `Assets` や `Library` が作られてしまう。
 - Claude からUnityエディタでの表示や再生を直接確かめられないので、動作確認はユーザーに依頼する。コードだけで判断したことは「未確認」と明記する。
 
@@ -80,8 +81,8 @@
 - この節: 現在の状況と次の候補だけを数行で簡単に書く。
 - `progress.md`: 次の会話が読むだけで再開できるように、作業中のブランチとPR、次の最初の一手、決めたことと理由、未解決の点、ハマりやすい点を書く。経緯や会話のログは書かない。
 
-- 現在: フォルダ構成とCoreの参照は完了（ブランチ `feature/project-structure`）。次はCI。
+- 現在: フォルダ構成、Coreの参照、CIのファイルは完了（ブランチ `feature/project-structure`）。GitHubへの公開前。
 - 次の候補:
-  - 計画書のTask 3（CIとGitHubのリポジトリ）を進める。
+  - GitHubのリポジトリとPRを作り、CIが動くことを確かめる（計画書のTask 3）。
   - 3種類の入力のうち、最初に作るものを決める。
 - 詳細: `docs/claude/progress.md`

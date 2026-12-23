@@ -4,15 +4,17 @@
 
 - 計画書 `docs/claude/plans/2026-12-23-project-structure.md` を、この会話でまとめて実行する方法で進めている。
 - Task 1（Coreの.NET側）とTask 2（Unityからの参照）は完了。`dotnet test` もUnityのEditModeのテストも成功した。
+- Task 3は、CIのファイルまで作った。GitHubで動くことは未確認。
 
 ## ブランチ・PR
 
 - ブランチ: `feature/project-structure`（`main` から作成）
-- GitHubのリモートはない。PRもない。リポジトリは、計画書のタスク3で公開範囲を確認してから作る。
+- GitHubのリモートはない。PRもない。リポジトリは、計画書のTask 3で公開範囲を確認してから作る。
 
 ## 次にやること
 
-1. 計画書のTask 3（CI、全体のレビュー、GitHubのリポジトリ、PR）を進める。
+1. 全体のレビューが終わっていなければ行う（計画書のTask 3の手順5）。
+2. 公開範囲とメールアドレスの扱いをユーザーに確認し、GitHubのリポジトリとPRを作る（手順6と7）。
 
 ## 決めたことと理由
 
