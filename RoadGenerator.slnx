@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RoadGenerator.Core/RoadGenerator.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RoadGenerator.Core.Tests/RoadGenerator.Core.Tests.csproj" />
+  </Folder>
+</Solution>

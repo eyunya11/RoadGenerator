@@ -32,7 +32,7 @@
 
 ---
 
-### タスク1: Coreを.NETでビルド・テストできるようにする
+### Task 1: Coreを.NETでビルド・テストできるようにする
 
 **ファイル:**
 
@@ -44,7 +44,7 @@
 
 **タスク2に渡すもの:** `RoadGenerator.Core.CoreProbe`（`public static class`）の `public static string AssemblyName { get; }`
 
-- [ ] **手順1: `.gitignore` を書く**
+- [x] **手順1: `.gitignore` を書く**
 
 ```gitignore
 # .NET
@@ -72,7 +72,7 @@
 *.user
 ```
 
-- [ ] **手順2: Coreのcsprojを書く**
+- [x] **手順2: Coreのcsprojを書く**
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -87,7 +87,7 @@
 </Project>
 ```
 
-- [ ] **手順3: テスト用のcsprojとソリューションを作る**
+- [x] **手順3: テスト用のcsprojとソリューションを作る**
 
 テスト用のcsprojは `net10.0`、`IsPackable` は `false` とし、Coreのcsprojを参照する。入れるパッケージは `Microsoft.NET.Test.Sdk` 17.14.0、`NUnit` 4.3.2、`NUnit3TestAdapter` 5.0.0 の3つだけにする。
 
@@ -96,7 +96,7 @@ dotnet new sln -n RoadGenerator
 dotnet sln add src/RoadGenerator.Core tests/RoadGenerator.Core.Tests
 ```
 
-- [ ] **手順4: 失敗するテストを書く**
+- [x] **手順4: 失敗するテストを書く**
 
 UnityのNUnitは古い版なので、両方で動く `Assert.That` の書き方だけを使う。
 
@@ -116,21 +116,21 @@ namespace RoadGenerator.Core.Tests
 }
 ```
 
-- [ ] **手順5: 失敗を確かめる**
+- [x] **手順5: 失敗を確かめる**
 
 実行: `dotnet test`
 期待: `CoreProbe` が見つからないというコンパイルエラーになる。
 
-- [ ] **手順6: `CoreProbe` を書く**
+- [x] **手順6: `CoreProbe` を書く**
 
 `AssemblyName` は、文字列を直接書かず、`CoreProbe` が入っているアセンブリの名前を返す。クラスのコメントに「接続確認用の仮の型。最初の機能を作るときに消す」と書く。
 
-- [ ] **手順7: 成功を確かめる**
+- [x] **手順7: 成功を確かめる**
 
 実行: `dotnet test`
 期待: 成功1、失敗0。
 
-- [ ] **手順8: 混ざってはいけないコードで、ビルドが失敗することを確かめる**
+- [x] **手順8: 混ざってはいけないコードで、ビルドが失敗することを確かめる**
 
 `Runtime/Core/Bad.cs` を一時的に作り、次の2つを1つずつ試す。終わったら `Bad.cs` を消す。
 
@@ -139,7 +139,7 @@ namespace RoadGenerator.Core.Tests
 | `using UnityEngine;` | CS0246 |
 | `namespace RoadGenerator.Core;` | CS8773 |
 
-- [ ] **手順9: 生成物とgitの状態を確かめる**
+- [x] **手順9: 生成物とgitの状態を確かめる**
 
 ```bash
 find Packages -name bin -o -name obj
@@ -149,7 +149,7 @@ git status --short --untracked-files=all
 
 期待: 最初の2つは何も表示しない。3つ目に `bin`、`obj`、`Bad.cs` が出ない。
 
-- [ ] **手順10: `CLAUDE.md` に、動くことを確かめたコマンドを書く**
+- [x] **手順10: `CLAUDE.md` に、動くことを確かめたコマンドを書く**
 
 「実行・確認」の「ビルドとテストのコマンドはまだない」の行を、次に置き換える。
 
@@ -163,7 +163,7 @@ git status --short --untracked-files=all
 - TDD: Coreのテストは、Claudeが `dotnet test` で失敗と成功を確かめる。Unity側のテストはClaudeが実行できないので、Test Runnerでの実行をユーザーに頼む。
 ```
 
-- [ ] **手順11: コミットする**
+- [x] **手順11: コミットする**
 
 ```bash
 git add .gitignore RoadGenerator.slnx src tests Packages CLAUDE.md
@@ -172,7 +172,7 @@ git commit -m "feat: Coreを.NETでビルド・テストできるようにする
 
 ---
 
-### タスク2: 同じCoreをUnityから使えるようにする
+### Task 2: 同じCoreをUnityから使えるようにする
 
 **ファイル:**
 
@@ -295,7 +295,7 @@ git add Packages UnityProject CLAUDE.md docs/claude
 git commit -m "feat: CoreをUnityパッケージとして参照できるようにする"
 ```
 
-### タスク3: GitHubのCIで確認する
+### Task 3: GitHubのCIで確認する
 
 **ファイル:**
 
