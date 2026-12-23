@@ -14,7 +14,7 @@
 
 ## 次にやること
 
-1. PRがマージされたら、Git URL（`?path=/Packages/com.eyunya11.roadgenerator`）で導入できるかを、別のUnityプロジェクトで確かめる。
+1. PRがマージされたら、`main` から新しいブランチを切る。
 2. 3種類の入力のうち、最初に作るものを決めて設計する。
 
 ## 決めたことと理由
@@ -23,6 +23,7 @@
 - 「Unity以外」は、C#（.NET）のプロジェクトを想定する。この前提で案を示し、ユーザーが案Aを選んだ。
 - CIで動かすのは `dotnet test` と `.meta` の確認だけ。Unityのテストは、ライセンス情報をGitHubに登録する必要があるので動かさない。
 - `UnityProject` は、エディタ付属のURPテンプレートから作り、パッケージをUnity 6000.3の推奨バージョンに上げた。テンプレートのInput System 1.12.0は、6000.3でコンパイルできない。
+- Git URLでの導入は、一時的なUnityプロジェクトで確認済み。URLは `https://github.com/eyunya11/RoadGenerator.git?path=/Packages/com.eyunya11.roadgenerator`。
 
 ## レビューで見送った点
 
@@ -37,7 +38,6 @@
 
 - 3種類の入力のうち、どれから作るか。
 - `UnityProject` をエディタで開いたときの表示とConsoleは未確認。一度ユーザーに開いてもらう。
-- Git URLでの導入は未確認。PRのマージ後に確かめる。
 
 ## ハマりやすい点
 

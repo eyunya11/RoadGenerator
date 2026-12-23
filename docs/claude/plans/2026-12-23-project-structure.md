@@ -404,7 +404,7 @@ git push -u origin main
 git push -u origin feature/project-structure
 ```
 
-- [ ] **手順7: PRを作り、CIの結果を確かめる**
+- [x] **手順7: PRを作り、CIの結果を確かめる**
 
 PRの文章は日本語で書き、`CLAUDE.md` で決めたスキルで整える。
 
@@ -412,4 +412,4 @@ PRの文章は日本語で書き、`CLAUDE.md` で決めたスキルで整える
 
 ## 完了後
 
-PRのマージはユーザーが行う。マージされたら、GitHubのURLからパッケージを導入できるかを、別のUnityプロジェクトで確かめてもらう。
+PRのマージはユーザーが行う。GitHubのURLからの導入は、Claudeが一時的なUnityプロジェクトで確かめた。

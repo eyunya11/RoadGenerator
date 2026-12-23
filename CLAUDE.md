@@ -84,6 +84,5 @@
 
 - 現在: フォルダ構成、Coreの参照、CIを作り、`feature/project-structure` のPRがマージ待ち。
 - 次の候補:
-  - Git URLからパッケージを導入できるかを確かめる。
   - 3種類の入力のうち、最初に作るものを決める。
 - 詳細: `docs/claude/progress.md`
