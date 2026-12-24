@@ -3,6 +3,7 @@
   "rootNamespace": "RoadGenerator.UnityEditorTools.Tests",
   "references": [
     "RoadGenerator.Core",
+    "RoadGenerator.UnityRuntime",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
