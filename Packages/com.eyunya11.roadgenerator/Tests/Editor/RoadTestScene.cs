@@ -46,6 +46,15 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public static Transform[] Roads(Component component) =>
             component.transform.Cast<Transform>().ToArray();
 
+        /// <summary>番号で選んだ道路の部品。仮の表示は選ばない。</summary>
+        public static Transform Road(Component component, int id) =>
+            Roads(component).Single(road => road.name == $"道路 {id}");
+
+        /// <summary>道路の部品の、いちばん細かい形の大きさ。長さ100 mまでの道路で使う。</summary>
+        public static Vector3 Size(RoadNetworkComponent component, int index) =>
+            Road(component, component.Network.Roads[index].Id)
+                .GetComponentInChildren<MeshFilter>(true).sharedMesh.bounds.size;
+
         public static LODGroup[] Chunks(Component component) => component.GetComponentsInChildren<LODGroup>(true);
     }
 }

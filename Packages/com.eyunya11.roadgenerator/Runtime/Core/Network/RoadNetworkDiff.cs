@@ -1,0 +1,60 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>2つの道路網を比べて、作り直しが要る道路を見つける。</summary>
+    public static class RoadNetworkDiff
+    {
+        /// <returns>足した道路、消えた道路、中身か端の位置が変わった道路の番号。小さい順。</returns>
+        public static IReadOnlyList<int> ChangedRoadIds(RoadNetwork before, RoadNetwork after)
+        {
+            Dictionary<int, Road> oldRoads = FirstRoads(before);
+            Dictionary<int, Road> newRoads = FirstRoads(after);
+            Dictionary<int, RoadNode> oldNodes = FirstNodes(before);
+            Dictionary<int, RoadNode> newNodes = FirstNodes(after);
+            return oldRoads.Keys.Union(newRoads.Keys)
+                .Where(id => !oldRoads.TryGetValue(id, out Road a) || !newRoads.TryGetValue(id, out Road b)
+                    || !HasSameValues(a, b)
+                    || !HasSamePlace(oldNodes, newNodes, a.StartNodeId)
+                    || !HasSamePlace(oldNodes, newNodes, a.EndNodeId))
+                .OrderBy(id => id)
+                .ToArray();
+        }
+
+        // 同じ番号が2つ以上あれば、表示と同じように、先のものだけを使う。
+        private static Dictionary<int, Road> FirstRoads(RoadNetwork network) =>
+            network.Roads.GroupBy(road => road.Id).ToDictionary(same => same.Key, same => same.First());
+
+        private static Dictionary<int, RoadNode> FirstNodes(RoadNetwork network) =>
+            network.Nodes.GroupBy(node => node.Id).ToDictionary(same => same.Key, same => same.First());
+
+        private static bool HasSamePlace(
+            Dictionary<int, RoadNode> before, Dictionary<int, RoadNode> after, int nodeId)
+        {
+            before.TryGetValue(nodeId, out RoadNode a);
+            after.TryGetValue(nodeId, out RoadNode b);
+            return a == null || b == null ? a == b : a.Position.Equals(b.Position);
+        }
+
+        private static bool HasSameValues(Road a, Road b) =>
+            a.StartNodeId == b.StartNodeId && a.EndNodeId == b.EndNodeId
+            && a.TypeId == b.TypeId && a.HasCollider == b.HasCollider
+            && HasSameItems(a.Corners, b.Corners, HasSameValues)
+            && HasSameItems(a.Ranges, b.Ranges, HasSameValues);
+
+        private static bool HasSameItems<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>
+            a.Count == b.Count && a.Zip(b, isSame).All(same => same);
+
+        private static bool HasSameValues(RoadCorner a, RoadCorner b) =>
+            a.Position.Equals(b.Position) && a.Mode == b.Mode && a.Radius.Equals(b.Radius)
+            && a.ModeBeforeFree == b.ModeBeforeFree
+            && a.StartLength.Equals(b.StartLength) && a.StartHandle.Equals(b.StartHandle)
+            && a.EndHandle.Equals(b.EndHandle) && a.EndLength.Equals(b.EndLength);
+
+        private static bool HasSameValues(RoadRange a, RoadRange b) =>
+            a.Start.Equals(b.Start) && a.End.Equals(b.End) && a.Side == b.Side && a.Kind == b.Kind
+            && a.Style == b.Style && a.Color == b.Color && a.Form == b.Form;
+    }
+}

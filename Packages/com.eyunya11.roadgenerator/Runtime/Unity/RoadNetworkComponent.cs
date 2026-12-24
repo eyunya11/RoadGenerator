@@ -28,8 +28,15 @@ namespace RoadGenerator.UnityRuntime
 
         [SerializeField] private bool _hasColliders = true;
 
+        // すべてを作り直すか。変わった道路だけでよければ、_isChanged のほうを使う。
         [NonSerialized] private bool _isDirty;
+        [NonSerialized] private bool _isChanged;
+
+        // 最後に表示したときの中身。変わった道路を見つけるために比べる。
+        [NonSerialized] private RoadNetwork _shownNetwork = new RoadNetwork();
+        [NonSerialized] private object _shownSettings;
         [NonSerialized] private int _shownLayer;
+        [NonSerialized] private RoadIndex _index;
         [NonSerialized] private IReadOnlyList<NetworkProblem> _problems;
         [NonSerialized] private string _reported = "";
 
@@ -93,7 +100,32 @@ namespace RoadGenerator.UnityRuntime
         public IReadOnlyList<NetworkProblem> Problems =>
             _problems ??= RoadNetworkValidator.Validate(_network, TypeSource);
 
-        private IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
+        /// <summary>道路の形と、指した道路を調べる。編集のたびに取り直す。</summary>
+        public RoadIndex Index => _index ??= new RoadIndex(_network, TypeSource);
+
+        /// <summary>この道路網で使う種類。<see cref="Types"/> が null なら、最初から用意してある種類。</summary>
+        public IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
+
+        // 部品を作ることは、材質と種類のアセットのほかは、この値だけで決まる。
+        // 空の欄は、元に戻したあとに null とは別の値になるので、番号で比べる。
+        private object Settings =>
+            (IdOf(_types), IdOf(_materials), JsonUtility.ToJson(_quality), _hasColliders, gameObject.layer, _network.Version);
+
+        /// <summary>Unityが、元に戻す操作かやり直しの途中か。</summary>
+        private static bool IsUndoing
+        {
+            get
+            {
+#if UNITY_EDITOR
+                return UnityEditor.Undo.isProcessing;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>道路の当たり判定か。</summary>
+        public static bool IsRoad(Collider collider) => collider.GetComponentInParent<RoadView>() != null;
 
         /// <summary>道路を引く。Ctrl+Zと保存については、<see cref="Edit"/> を参照。</summary>
         /// <param name="points">道路網から見た位置（ローカル座標）。途中の点は角になる。</param>
@@ -129,16 +161,21 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
-        /// <summary>指定した道路だけを作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
+        /// <summary>指定した道路と、最後の表示から変わった道路を作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
         public void Rebuild(IEnumerable<int> roadIds)
         {
             _problems = null;
+            var ids = new HashSet<int>(roadIds);
             if (!isActiveAndEnabled || !CanEdit)
             {
+                _index = null;
                 return;
             }
 
-            var ids = new HashSet<int>(roadIds);
+            EndPreview();
+            ids.UnionWith(RoadNetworkDiff.ChangedRoadIds(_shownNetwork, _network));
+            _shownNetwork = _network.Clone();
+            _index?.Refresh(ids);
             RemoveViews(view => ids.Contains(view.RoadId));
             foreach (int id in ids)
             {
@@ -150,12 +187,57 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
+        /// <summary>
+        /// 編集を決める前のできあがりを、仮に表示する。保存するデータは変えない。続けて呼ぶと、前の仮の表示と入れ替わる。
+        /// ほかの理由で道路を作り直すと、仮の表示は終わる。
+        /// </summary>
+        /// <param name="edited"><see cref="Network"/> の写しを編集したもの。</param>
+        /// <param name="changedRoadIds"><paramref name="edited"/> で、変わった道路と消えた道路。</param>
+        public void ShowPreview(RoadNetwork edited, IReadOnlyCollection<int> changedRoadIds)
+        {
+            if (!isActiveAndEnabled || !CanEdit)
+            {
+                return;
+            }
+
+            // あとの Update で作り直すと、仮の表示が消えてしまう。
+            ApplyChanges();
+            RemoveViews(view => view.IsPreview);
+            foreach (RoadView view in Views())
+            {
+                view.gameObject.SetActive(!changedRoadIds.Contains(view.RoadId));
+            }
+
+            foreach (int id in changedRoadIds)
+            {
+                Road road = edited.FindRoad(id);
+                if (road != null)
+                {
+                    Show(road, edited, true);
+                }
+            }
+        }
+
+        /// <summary>仮の表示を消し、元の表示に戻す。</summary>
+        public void EndPreview()
+        {
+            RemoveViews(view => view.IsPreview);
+            foreach (RoadView view in Views())
+            {
+                view.gameObject.SetActive(true);
+            }
+        }
+
         /// <summary>すべての道路を作り直す。無効なときは何もしない。</summary>
         public void RebuildAll()
         {
             _isDirty = false;
+            _isChanged = false;
             _problems = null;
+            _index = null;
+            _shownSettings = Settings;
             _shownLayer = gameObject.layer;
+            _shownNetwork = _network.Clone();
             if (!isActiveAndEnabled)
             {
                 return;
@@ -178,7 +260,15 @@ namespace RoadGenerator.UnityRuntime
         public void MarkDirty()
         {
             _isDirty = true;
+            MarkChanged();
+        }
+
+        /// <summary>次の Update で、最後の表示から変わったものだけを作り直す。</summary>
+        private void MarkChanged()
+        {
+            _isChanged = true;
             _problems = null;
+            _index = null;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
 #endif
@@ -196,7 +286,15 @@ namespace RoadGenerator.UnityRuntime
         private void OnEnable()
         {
             Active.Add(this);
-            RebuildAll();
+            if (IsUndoing && _shownSettings != null)
+            {
+                MarkChanged();
+            }
+            else
+            {
+                RebuildAll();
+            }
+
             string text = string.Join("\n", Problems.Select(ProblemText.For));
             if (text != "" && text != _reported)
             {
@@ -209,28 +307,68 @@ namespace RoadGenerator.UnityRuntime
         private void OnDisable()
         {
             Active.Remove(this);
-            RemoveViews(view => true);
+            if (!IsUndoing)
+            {
+                RemoveViews(view => true);
+                return;
+            }
+
+#if UNITY_EDITOR
+            // 元に戻すたびに、Unityはこの部品をいったん無効にして、すぐ有効に戻す。
+            // 全部を作り直さないように、無効のまま終わったときだけ表示を消す。
+            Transform parent = transform;
+            UnityEditor.Undo.undoRedoPerformed += RemoveIfDisabled;
+
+            void RemoveIfDisabled()
+            {
+                UnityEditor.Undo.undoRedoPerformed -= RemoveIfDisabled;
+                if (parent != null && (this == null || !isActiveAndEnabled))
+                {
+                    RemoveViews(parent, view => true);
+                }
+            }
+#endif
         }
 
         private void OnValidate()
         {
             _quality.ChunkLength = Math.Max(ShortestChunk, _quality.ChunkLength);
-            MarkDirty();
+            MarkChanged();
         }
 
         private void Reset() => MarkDirty();
 
         private void Update()
         {
-            if (_isDirty || _shownLayer != gameObject.layer)
+            if (_isChanged || _shownLayer != gameObject.layer)
             {
-                RebuildAll();
+                ApplyChanges();
             }
         }
 
-        private void Show(Road road)
+        private void ApplyChanges()
         {
-            RoadShape shape = RoadShapeBuilder.Build(_network, road, TypeSource);
+            if (_isDirty || !Settings.Equals(_shownSettings))
+            {
+                RebuildAll();
+            }
+            else if (_isChanged)
+            {
+                _isChanged = false;
+
+                // プレハブを元に戻したときなど、表示だけが消えていることがある。
+                var shown = new HashSet<int>(Views().Select(view => view.RoadId));
+                Rebuild(_network.Roads.Select(road => road.Id).Where(id => !shown.Contains(id)).ToArray());
+            }
+        }
+
+        private static int IdOf(UnityEngine.Object asset) => asset != null ? asset.GetInstanceID() : 0;
+
+        private void Show(Road road) => Show(road, _network, false);
+
+        private void Show(Road road, RoadNetwork network, bool isPreview)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(network, road, TypeSource);
             if (shape == null)
             {
                 return;
@@ -240,19 +378,23 @@ namespace RoadGenerator.UnityRuntime
             bool isMissing = type == null || !type.IsValid;
             RoadView.Create(transform, road, shape, type, _quality,
                 surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface),
-                _hasColliders && road.HasCollider);
+                _hasColliders && road.HasCollider, isPreview);
         }
 
         // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
-        private void RemoveViews(Predicate<RoadView> isTarget)
+        private void RemoveViews(Predicate<RoadView> isTarget) => RemoveViews(transform, isTarget);
+
+        private static void RemoveViews(Transform parent, Predicate<RoadView> isTarget)
         {
-            for (int i = transform.childCount - 1; i >= 0; i--)
+            foreach (RoadView view in Views(parent).Where(view => isTarget(view)))
             {
-                if (transform.GetChild(i).TryGetComponent(out RoadView view) && isTarget(view))
-                {
-                    view.Remove();
-                }
+                view.Remove();
             }
         }
+
+        private RoadView[] Views() => Views(transform);
+
+        private static RoadView[] Views(Transform parent) => parent.Cast<Transform>()
+            .Select(child => child.GetComponent<RoadView>()).Where(view => view != null).ToArray();
     }
 }

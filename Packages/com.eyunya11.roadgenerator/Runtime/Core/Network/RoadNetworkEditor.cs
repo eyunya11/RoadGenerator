@@ -36,10 +36,22 @@ namespace RoadGenerator.Core
         /// <summary>この編集で変わったすべての道路の番号。小さい順。消えた道路も入る。</summary>
         public IReadOnlyCollection<int> ChangedRoadIds => _changedRoadIds;
 
-        /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。</summary>
-        public EditResult AddRoad(string typeId, IReadOnlyList<Vec3> points)
+        internal IRoadTypeSource Types => _types;
+
+        /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。途中の点は「いつも最大」の角になる。</summary>
+        public EditResult AddRoad(string typeId, IReadOnlyList<Vec3> points) =>
+            points.Count < 2
+                ? EditResult.Failed(EditError.TooShort)
+                : AddRoad(
+                    typeId, points[0],
+                    points.Skip(1).Take(points.Count - 2).Select(point => new RoadCorner { Position = point }).ToList(),
+                    points[points.Count - 1]);
+
+        /// <summary>角の決め方を指定して、道路を引く。つながり方は、点だけを渡すときと同じ。</summary>
+        /// <param name="corners">写して使うので、あとで変えても道路は変わらない。</param>
+        public EditResult AddRoad(string typeId, Vec3 start, IReadOnlyList<RoadCorner> corners, Vec3 end)
         {
-            if (!points.All(point => point.IsFinite))
+            if (!start.IsFinite || !end.IsFinite || !corners.All(corner => corner.IsFinite))
             {
                 return EditResult.Failed(EditError.NotFinite);
             }
@@ -49,25 +61,24 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.UnknownType);
             }
 
-            List<Vec3> kept = RemoveRepeats(points);
-            if (Measure(kept) < ShortestRoad)
+            List<RoadCorner> kept = RemoveRepeats(start, corners, end);
+            if (Measure(kept.Select(corner => corner.Position).Prepend(start).Append(end).ToList()) < ShortestRoad)
             {
                 return EditResult.Failed(EditError.TooShort);
             }
 
-            RoadNode start = FindOrAddNode(kept[0]);
-            RoadNode end = FindOrAddNode(kept[kept.Count - 1]);
-            var road = new Road { Id = TakeId(), StartNodeId = start.Id, EndNodeId = end.Id, TypeId = typeId };
-            road.Corners.AddRange(
-                kept.Skip(1).Take(kept.Count - 2).Select(point => new RoadCorner { Position = point }));
+            RoadNode startNode = FindOrAddNode(start);
+            RoadNode endNode = FindOrAddNode(end);
+            var road = new Road { Id = TakeId(), StartNodeId = startNode.Id, EndNodeId = endNode.Id, TypeId = typeId };
+            road.Corners.AddRange(kept);
             _network.Roads.Add(road);
 
             var removed = new List<int>();
-            Road merged = MergeAt(start, road, removed);
-            merged = MergeAt(end, merged, removed);
+            Road merged = MergeAt(startNode, road, removed);
+            merged = MergeAt(endNode, merged, removed);
 
-            AttachToItself(start, merged);
-            AttachToItself(end, merged);
+            AttachToItself(startNode, merged);
+            AttachToItself(endNode, merged);
 
             // 引いた道路の番号は、まだ誰にも知らせていない。まとまって消えたら、知らせない。
             removed.Remove(road.Id);
@@ -209,19 +220,28 @@ namespace RoadGenerator.Core
         private static bool HasCorner(Road road, int index) =>
             road != null && index >= 0 && index < road.Corners.Count;
 
-        private static List<Vec3> RemoveRepeats(IReadOnlyList<Vec3> points)
+        /// <summary>同じ場所に続く角を1つにし、写しを返す。</summary>
+        private static List<RoadCorner> RemoveRepeats(Vec3 start, IReadOnlyList<RoadCorner> corners, Vec3 end)
         {
-            var kept = new List<Vec3>();
-            foreach (Vec3 point in points)
+            var kept = new List<RoadCorner>();
+            foreach (RoadCorner corner in corners)
             {
-                if (kept.Count == 0 || (point.Plan - kept[kept.Count - 1].Plan).Length > SamePoint)
+                Vec3 last = kept.Count == 0 ? start : kept[kept.Count - 1].Position;
+                if (!IsSamePlace(corner.Position, last))
                 {
-                    kept.Add(point);
+                    kept.Add(corner.Clone());
                 }
+            }
+
+            while (kept.Count > 0 && IsSamePlace(kept[kept.Count - 1].Position, end))
+            {
+                kept.RemoveAt(kept.Count - 1);
             }
 
             return kept;
         }
+
+        private static bool IsSamePlace(Vec3 a, Vec3 b) => (a.Plan - b.Plan).Length <= SamePoint;
 
         private static double Measure(IReadOnlyList<Vec3> points)
         {
@@ -399,13 +419,14 @@ namespace RoadGenerator.Core
             return new Vec2(0, 0);
         }
 
-        /// <summary>点に集まる端が、同じ種類の2本だけなら、1本にまとめる。</summary>
+        /// <summary>点に集まる端が、同じ種類で当たり判定の有無も同じ2本だけなら、1本にまとめる。</summary>
         /// <param name="removed">まとまって消えた道路の番号を足す。</param>
         /// <returns><paramref name="road"/> か、まとめて残った道路。</returns>
         private Road MergeAt(RoadNode node, Road road, List<int> removed)
         {
             Road[] roads = _network.Roads.Where(r => r.Uses(node.Id)).ToArray();
             if (node.OnRoadId != 0 || roads.Length != 2 || roads[0].TypeId != roads[1].TypeId
+                || roads[0].HasCollider != roads[1].HasCollider
                 || roads.Any(r => r.StartNodeId == r.EndNodeId) || IsFoldedBack(node, roads[0], roads[1]))
             {
                 return road;

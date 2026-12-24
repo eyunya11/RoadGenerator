@@ -245,6 +245,125 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [UnityTest]
+        public IEnumerator Undo_RebuildsOnlyTheChangedRoad()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Transform other = RoadTestScene.Roads(component)[1];
+            Vector3 size = RoadTestScene.Size(component, 0);
+            int node = component.Network.Roads[0].EndNodeId;
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(component, "道路を動かす");
+            component.Edit(editor => editor.MoveNode(node, new Vec3(60, 0, 0)));
+            Undo.FlushUndoRecordObjects();
+            Transform moved = RoadTestScene.Road(component, component.Network.Roads[0].Id);
+            Assert.That(RoadTestScene.Size(component, 0).x, Is.EqualTo(60).Within(0.01f));
+
+            Undo.PerformUndo();
+            yield return null;
+            Assert.That(moved == null);
+            Assert.That(RoadTestScene.Roads(component), Does.Contain(other));
+            Assert.That(RoadTestScene.Size(component, 0), Is.EqualTo(size));
+
+            Undo.PerformRedo();
+            yield return null;
+            Assert.That(RoadTestScene.Roads(component), Does.Contain(other));
+            Assert.That(RoadTestScene.Size(component, 0).x, Is.EqualTo(60).Within(0.01f));
+        }
+
+        [UnityTest]
+        public IEnumerator ChangedSettings_RebuildEveryRoad()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Transform[] before = RoadTestScene.Roads(component);
+            var fields = new SerializedObject(component);
+            fields.FindProperty("_hasColliders").boolValue = false;
+            fields.ApplyModifiedProperties();
+            yield return null;
+            Assert.That(component.GetComponentsInChildren<MeshCollider>(true), Is.Empty);
+            Assert.That(before.All(road => road == null));
+
+            before = RoadTestScene.Roads(component);
+            fields.FindProperty("_quality.CurveError").doubleValue = 0.05;
+            fields.ApplyModifiedProperties();
+            yield return null;
+            Assert.That(before.All(road => road == null));
+            Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingEnable_RemovesTheRoads()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            component.enabled = false;
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(component, "有効にする");
+            component.enabled = true;
+            Undo.FlushUndoRecordObjects();
+
+            Undo.PerformUndo();
+            yield return null;
+            Assert.That(component.enabled, Is.False);
+            Assert.That(RoadTestScene.Roads(component), Is.Empty);
+
+            Undo.PerformRedo();
+            yield return null;
+            Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingAddComponent_RemovesTheRoads()
+        {
+            var roads = new GameObject("Roads");
+            Undo.IncrementCurrentGroup();
+            var component = Undo.AddComponent<RoadNetworkComponent>(roads);
+            component.Network = RoadTestScene.TwoRoads();
+            Undo.FlushUndoRecordObjects();
+
+            Undo.PerformUndo();
+            yield return null;
+            Assert.That(component == null);
+            Assert.That(RoadTestScene.Roads(roads.transform), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator UndoingACopy_LeavesNothingBehind()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            int meshes = RoadTestScene.MeshCount;
+            Undo.IncrementCurrentGroup();
+            GameObject copy = Object.Instantiate(component.gameObject);
+            Undo.RegisterCreatedObjectUndo(copy, "複製");
+            Assert.That(RoadTestScene.Roads(copy.transform), Has.Length.EqualTo(2));
+
+            Undo.PerformUndo();
+            yield return null;
+            Assert.That(copy == null);
+            Assert.That(RoadTestScene.MeshCount, Is.EqualTo(meshes));
+            LogAssert.NoUnexpectedReceived();
+
+            Undo.PerformRedo();
+            yield return null;
+            Transform[] roads = Object.FindObjectsByType<RoadNetworkComponent>(FindObjectsSortMode.None)
+                .SelectMany(RoadTestScene.Roads).ToArray();
+            Assert.That(roads, Has.Length.EqualTo(4));
+            Assert.That(RoadTestScene.MeshCount, Is.EqualTo(meshes * 2));
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator LostViews_AreMadeAgain()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Object.DestroyImmediate(RoadTestScene.Roads(component)[0].gameObject);
+            var fields = new SerializedObject(component);
+            fields.FindProperty("_network.NextId").intValue += 1;
+            fields.ApplyModifiedProperties();
+            yield return null;
+
+            Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(2));
+        }
+
+        [UnityTest]
         public IEnumerator ChangingAType_ChangesTheRoads()
         {
             var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();

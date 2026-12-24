@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>
+    /// 道路の形を覚えておき、指した道路を探す。道路網が変わったら <see cref="Refresh"/> を呼ぶ。
+    /// 種類が変わったら、作り直す。
+    /// </summary>
+    public sealed class RoadIndex
+    {
+        private const double CurveError = 0.1;
+
+        private readonly IRoadTypeSource _types;
+        private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
+
+        public RoadIndex(RoadNetwork network, IRoadTypeSource types)
+        {
+            Network = network;
+            _types = types;
+        }
+
+        public RoadNetwork Network { get; }
+
+        /// <returns>道路がないか、形を作れなければ null。</returns>
+        public RoadShape Shape(int roadId) => Find(roadId)?.Shape;
+
+        /// <summary>中心線から端までの幅。左右で違えば広いほう。形を作れなければ0。</summary>
+        public double HalfWidth(int roadId) => Find(roadId)?.HalfWidth ?? 0;
+
+        /// <summary>指定した道路を忘れ、次に使うときに計算し直す。</summary>
+        public void Refresh(IEnumerable<int> changedRoadIds)
+        {
+            foreach (int id in changedRoadIds)
+            {
+                _entries.Remove(id);
+            }
+        }
+
+        /// <summary>上から見て近くにあるかもしれない道路。中心線を囲む四角で大まかに選ぶ。</summary>
+        public IEnumerable<int> Near(Vec2 position, double reach) =>
+            from id in RoadIds()
+            let entry = Find(id)
+            where entry != null && entry.IsNear(position, reach)
+            select id;
+
+        /// <summary>光線が当たる、いちばん手前の道路を探す。</summary>
+        public bool TryPick(Ray3 ray, out RoadHit hit)
+        {
+            hit = default;
+            double nearest = double.PositiveInfinity;
+            foreach (int id in RoadIds())
+            {
+                Entry entry = Find(id);
+                if (entry != null && entry.TryPick(ray, ref nearest, out double distance))
+                {
+                    hit = new RoadHit(id, distance, entry.Shape.PointAt(distance).Position, nearest);
+                }
+            }
+
+            return !double.IsPositiveInfinity(nearest);
+        }
+
+        /// <summary>中心線を細かく分けた距離。となり合う距離の間では、ほぼまっすぐ。</summary>
+        internal IReadOnlyList<double> Samples(int roadId) => Find(roadId)?.Distances ?? Array.Empty<double>();
+
+        private IEnumerable<int> RoadIds() => Network.Roads.Select(road => road.Id).Distinct();
+
+        private Entry Find(int roadId)
+        {
+            if (!_entries.TryGetValue(roadId, out Entry entry))
+            {
+                Road road = Network.FindRoad(roadId);
+                RoadShape shape = road == null ? null : RoadShapeBuilder.Build(Network, road, _types);
+                entry = shape == null ? null : new Entry(shape, StandardRoadTypes.OrMissing(_types.Find(road.TypeId)));
+                _entries[roadId] = entry;
+            }
+
+            return entry;
+        }
+
+        private sealed class Entry
+        {
+            private readonly Vec3[] _left;
+            private readonly Vec3[] _right;
+            private readonly Vec2 _min;
+            private readonly Vec2 _max;
+
+            public Entry(RoadShape shape, RoadType type)
+            {
+                SectionLayout layout = SectionLayout.Build(type.SectionFor(RoadForm.Auto), false);
+                Shape = shape;
+                HalfWidth = Math.Max(layout.LeftWidth, layout.RightWidth);
+                Distances = RoadSampler.Sample(
+                    shape, CurveError, layout.LeftWidth, layout.RightWidth, Array.Empty<double>());
+                RoadPoint[] points = Distances.Select(shape.PointAt).ToArray();
+                _left = points.Select(point => RoadSampler.Edge(point, layout.LeftWidth)).ToArray();
+                _right = points.Select(point => RoadSampler.Edge(point, -layout.RightWidth)).ToArray();
+                _min = new Vec2(points.Min(p => p.Position.X), points.Min(p => p.Position.Z));
+                _max = new Vec2(points.Max(p => p.Position.X), points.Max(p => p.Position.Z));
+            }
+
+            public RoadShape Shape { get; }
+
+            public double HalfWidth { get; }
+
+            public double[] Distances { get; }
+
+            public bool IsNear(Vec2 position, double reach) =>
+                _min.X - reach <= position.X && position.X <= _max.X + reach
+                && _min.Z - reach <= position.Z && position.Z <= _max.Z + reach;
+
+            /// <param name="nearest">今までに見つかった中で、いちばん手前。もっと手前に当たれば書き換える。</param>
+            public bool TryPick(Ray3 ray, ref double nearest, out double distance)
+            {
+                distance = 0;
+                bool isFound = false;
+                for (int i = 1; i < Distances.Length; i++)
+                {
+                    if (TryHit(ray, _left[i - 1], _right[i - 1], _left[i], ref nearest)
+                        | TryHit(ray, _right[i - 1], _right[i], _left[i], ref nearest))
+                    {
+                        isFound = true;
+                        Vec2 start = Shape.Plan.PointAt(Distances[i - 1]).Position;
+                        Vec2 line = Shape.Plan.PointAt(Distances[i]).Position - start;
+                        double along = Vec2.Dot(ray.PointAt(nearest).Plan - start, line) / Vec2.Dot(line, line);
+                        distance = Distances[i - 1]
+                            + (Distances[i] - Distances[i - 1]) * Math.Max(0, Math.Min(1, along));
+                    }
+                }
+
+                return isFound;
+            }
+
+            /// <summary>光線と三角形の交点を求める。面の裏からも当たる。</summary>
+            private static bool TryHit(Ray3 ray, Vec3 a, Vec3 b, Vec3 c, ref double nearest)
+            {
+                const double Edge = 1e-9;
+                Vec3 ab = b - a;
+                Vec3 ac = c - a;
+                Vec3 cross = Vec3.Cross(ray.Direction, ac);
+                double scale = Vec3.Dot(ab, cross);
+                Vec3 toOrigin = ray.Origin - a;
+                double u = Vec3.Dot(toOrigin, cross) / scale;
+                Vec3 other = Vec3.Cross(toOrigin, ab);
+                double v = Vec3.Dot(ray.Direction, other) / scale;
+                double distance = Vec3.Dot(ac, other) / scale;
+
+                // 面が光線と平行なら scale は0になり、どの比較も false になる。
+                if (u >= -Edge && v >= -Edge && u + v <= 1 + Edge && distance >= 0 && distance < nearest)
+                {
+                    nearest = distance;
+                    return true;
+                }
+
+                return false;
+            }
+        }
+    }
+}

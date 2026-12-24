@@ -27,12 +27,17 @@ namespace RoadGenerator.UnityRuntime
 
         public int RoadId { get; private set; }
 
+        /// <summary>編集を決める前の、仮の表示か。</summary>
+        public bool IsPreview { get; private set; }
+
         /// <param name="materialFor">面の種類から材質を選ぶ。</param>
+        /// <param name="isPreview">仮の表示なら、すばやく作れるように、細かい形だけにして当たり判定も付けない。</param>
         public static RoadView Create(
             Transform parent, Road road, RoadShape shape, RoadType type, MeshQuality quality,
-            Func<SurfaceKind, Material> materialFor, bool hasCollider)
+            Func<SurfaceKind, Material> materialFor, bool hasCollider, bool isPreview)
         {
-            RoadMesh[] levels = Enumerable.Range(0, LevelCount)
+            hasCollider &= !isPreview;
+            RoadMesh[] levels = Enumerable.Range(0, isPreview ? 1 : LevelCount)
                 .Select(level => RoadMeshBuilder.Build(shape, type, road.Ranges, quality.AtLevel(level)))
                 .ToArray();
             MeshQuality collisionQuality = MeshQuality.Collision;
@@ -40,10 +45,11 @@ namespace RoadGenerator.UnityRuntime
             RoadMesh collision = hasCollider
                 ? RoadMeshBuilder.Build(shape, type, road.Ranges, collisionQuality)
                 : null;
-            GameObject root = CreateObject($"道路 {road.Id}", parent);
+            GameObject root = CreateObject(isPreview ? $"仮の道路 {road.Id}" : $"道路 {road.Id}", parent);
             root.transform.localPosition = levels[0].Origin.ToVector3();
             var view = root.AddComponent<RoadView>();
             view.RoadId = road.Id;
+            view.IsPreview = isPreview;
             for (int i = 0; i < levels[0].Chunks.Count; i++)
             {
                 GameObject chunk = view.AddChunk(levels.Select(level => level.Chunks[i]).ToArray(), materialFor);
@@ -85,14 +91,19 @@ namespace RoadGenerator.UnityRuntime
         private GameObject AddChunk(RoadMeshChunk[] levels, Func<SurfaceKind, Material> materialFor)
         {
             GameObject chunk = CreateObject($"{levels[0].StartDistance:F0} m", transform);
-            var lods = new LOD[LevelCount];
-            for (int i = 0; i < LevelCount; i++)
+            var lods = new LOD[levels.Length];
+            for (int i = 0; i < levels.Length; i++)
             {
                 GameObject level = CreateObject($"粗さ {i}", chunk.transform);
                 level.AddComponent<MeshFilter>().sharedMesh = Keep(RoadMeshConverter.ToMesh(levels[i], true));
                 var renderer = level.AddComponent<MeshRenderer>();
                 renderer.sharedMaterials = levels[i].Parts.Select(part => materialFor(part.Surface)).ToArray();
                 lods[i] = new LOD((LevelCount - 1 - i) * 0.1f, new Renderer[] { renderer });
+            }
+
+            if (levels.Length < LevelCount)
+            {
+                return chunk;
             }
 
             var group = chunk.AddComponent<LODGroup>();
