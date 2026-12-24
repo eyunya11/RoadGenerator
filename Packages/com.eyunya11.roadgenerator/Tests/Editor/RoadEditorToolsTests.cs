@@ -1,0 +1,142 @@
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using RoadGenerator.Core;
+using RoadGenerator.UnityRuntime;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using Object = UnityEngine.Object;
+
+namespace RoadGenerator.UnityEditorTools.Tests
+{
+    public class RoadEditorToolsTests
+    {
+        private const string ScenePath = "Assets/RoadEditorToolsTests.unity";
+        private const string OtherScenePath = "Assets/RoadEditorToolsTests2.unity";
+        private const string PrefabPath = "Assets/RoadEditorToolsTests.prefab";
+
+        [SetUp]
+        public void SetUp() => EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+        [TearDown]
+        public void TearDown()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.DeleteAsset(ScenePath);
+            AssetDatabase.DeleteAsset(OtherScenePath);
+            AssetDatabase.DeleteAsset(PrefabPath);
+        }
+
+        [Test]
+        public void Menu_CreatesANetworkReadyToUse()
+        {
+            Undo.IncrementCurrentGroup();
+            GameObject created = RoadNetworkMenu.Create(null);
+            var component = created.GetComponent<RoadNetworkComponent>();
+
+            Assert.That(component.Types.Types, Has.Count.EqualTo(5));
+            Assert.That(component.Materials, Is.EqualTo(RoadTestScene.Materials));
+            Assert.That(Selection.activeGameObject, Is.EqualTo(created));
+
+            Undo.PerformUndo();
+            Assert.That(created == null, Is.True);
+        }
+
+        [Test]
+        public void Menu_PutsTheNetworkUnderTheSelectedObject()
+        {
+            var parent = new GameObject("Parent");
+            GameObject created = RoadNetworkMenu.Create(parent);
+
+            Assert.That(created.transform.parent, Is.EqualTo(parent.transform));
+        }
+
+        [Test]
+        public void QualityPreset_CanBeUndone()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Undo.IncrementCurrentGroup();
+            RoadNetworkComponentEditor.SetQuality(component, MeshQuality.Simple);
+            Assert.That(component.Quality.CurveError, Is.EqualTo(0.05));
+            Assert.That(component.Quality.Crown, Is.False);
+
+            Undo.PerformUndo();
+            Assert.That(component.Quality.CurveError, Is.EqualTo(0.02));
+            Assert.That(component.Quality.Crown, Is.True);
+        }
+
+        [Test]
+        public void Inspector_ShowsTheProblems()
+        {
+            RoadNetwork network = RoadTestScene.TwoRoads();
+            network.Roads[1].TypeId = "unknown";
+            RoadNetworkComponent component = RoadTestScene.Show(network);
+            Editor editor = Editor.CreateEditor(component);
+            VisualElement root = editor.CreateInspectorGUI();
+            string[] messages = root.Query<HelpBox>().ToList().Select(box => box.text).ToArray();
+            Object.DestroyImmediate(editor);
+
+            Assert.That(root.Query<Label>().ToList().Select(label => label.text), Has.Some.Contains("2"));
+            Assert.That(messages.Single(), Does.Contain(ProblemText.For(component.Problems.Single())));
+        }
+
+        [Test]
+        public void NewerScene_IsNotOverwritten()
+        {
+            SaveScene();
+            string before = File.ReadAllText(ScenePath).Replace(
+                $"Version: {RoadNetwork.CurrentVersion}\n", $"Version: {RoadNetwork.CurrentVersion + 1}\n");
+            File.WriteAllText(ScenePath, before);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.ImportAsset(ScenePath, ImportAssetOptions.ForceUpdate);
+            Scene scene = EditorSceneManager.OpenScene(ScenePath);
+            new GameObject("Added");
+            EditorSceneManager.MarkSceneDirty(scene);
+            LogAssert.Expect(LogType.Error, new Regex("新しい版"));
+
+            Assert.That(EditorSceneManager.SaveScene(scene), Is.False);
+            Assert.That(File.ReadAllText(ScenePath), Is.EqualTo(before));
+
+            // 名前を付けて保存しても、知らないデータが欠けたファイルができてしまう。
+            LogAssert.Expect(LogType.Error, new Regex("新しい版"));
+            Assert.That(EditorSceneManager.SaveScene(scene, OtherScenePath), Is.False);
+            Assert.That(File.Exists(OtherScenePath), Is.False);
+        }
+
+        [Test]
+        public void CurrentScene_IsSavedAsUsual()
+        {
+            SaveScene();
+            Scene scene = SceneManager.GetActiveScene();
+            new GameObject("Added");
+
+            Assert.That(EditorSceneManager.SaveScene(scene), Is.True);
+            Assert.That(File.ReadAllText(ScenePath), Does.Contain("Added"));
+        }
+
+        [Test]
+        public void Menu_PutsTheNetworkInTheOpenPrefab()
+        {
+            GameObject source = new GameObject("Prefab");
+            PrefabUtility.SaveAsPrefabAsset(source, PrefabPath);
+            PrefabStage stage = PrefabStageUtility.OpenPrefab(PrefabPath);
+            GameObject created = RoadNetworkMenu.Create(null);
+            bool isInPrefab = created.scene == stage.scene;
+            stage.ClearDirtiness();
+            StageUtility.GoToMainStage();
+
+            Assert.That(isInPrefab, Is.True);
+        }
+
+        private static void SaveScene()
+        {
+            RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Assert.That(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath), Is.True);
+        }
+    }
+}

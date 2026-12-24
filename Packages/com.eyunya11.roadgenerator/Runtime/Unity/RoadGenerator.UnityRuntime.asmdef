@@ -1,0 +1,6 @@
+{
+  "name": "RoadGenerator.UnityRuntime",
+  "rootNamespace": "RoadGenerator.UnityRuntime",
+  "references": ["RoadGenerator.Core"],
+  "autoReferenced": true
+}

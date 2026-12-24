@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c300ef565c5d47c43a994f36f54206c3, type: 3}
+  m_Name: rural-narrow
+  m_EditorClassIdentifier: RoadGenerator.UnityRuntime::RoadGenerator.UnityRuntime.RoadTypeAsset
+  _type:
+    Id: rural-narrow
+    Name: "\u7530\u820E\u306E\u7D30\u3044\u9053"
+    DesignSpeed: 20
+    Ground:
+      Bands:
+      - Kind: 0
+        Width: 3
+        Direction: 2
+        RightLine: 0
+        RightLineColor: 0
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05
+    HasBridge: 0
+    Bridge:
+      Bands: []
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05
+    HasTunnel: 0
+    Tunnel:
+      Bands: []
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05

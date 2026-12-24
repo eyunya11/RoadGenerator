@@ -1,0 +1,78 @@
+using System.Linq;
+using RoadGenerator.Core;
+using RoadGenerator.UnityRuntime;
+using UnityEditor;
+using UnityEditor.UIElements;
+using UnityEngine.UIElements;
+
+namespace RoadGenerator.UnityEditorTools
+{
+    /// <summary>道路網の設定画面（Inspector）。</summary>
+    [CustomEditor(typeof(RoadNetworkComponent))]
+    public sealed class RoadNetworkComponentEditor : Editor
+    {
+        private const long RefreshInterval = 500;
+
+        /// <summary>画質をまとめて変える。Ctrl+Zで戻せる。</summary>
+        public static void SetQuality(RoadNetworkComponent component, MeshQuality quality)
+        {
+            Undo.RecordObject(component, "画質を変える");
+            component.Quality = quality;
+            EditorUtility.SetDirty(component);
+        }
+
+        public override VisualElement CreateInspectorGUI()
+        {
+            var component = (RoadNetworkComponent)target;
+            var root = new VisualElement();
+            var count = new Label();
+            var problems = new HelpBox("", HelpBoxMessageType.Warning);
+            root.Add(count);
+            root.Add(problems);
+            Refresh();
+            root.schedule.Execute(Refresh).Every(RefreshInterval);
+
+            AddField(root, "_types", "道路の種類");
+            AddField(root, "_materials", "材質");
+            AddField(root, "_hasColliders", "当たり判定");
+
+            var quality = new Foldout { text = "画質" };
+            var presets = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            presets.Add(new Button(() => SetQuality(component, MeshQuality.Realistic)) { text = "リアル寄り" });
+            presets.Add(new Button(() => SetQuality(component, MeshQuality.Simple)) { text = "低品質寄り" });
+            quality.Add(presets);
+            AddNumber(quality, "_quality.CurveError", "カーブのずれの上限（m）");
+            AddField(quality, "_quality.Crown", "車道の中央を高くする");
+            AddField(quality, "_quality.KerbShape", "縁石の段差");
+            AddField(quality, "_quality.Lines", "線");
+            AddField(quality, "_quality.DashedLines", "破線");
+            AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
+            root.Add(quality);
+            return root;
+
+            void Refresh()
+            {
+                if (component == null)
+                {
+                    return;
+                }
+
+                count.text = $"道路: {component.Network.Roads.Count} 本";
+                problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
+                problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        // 打っている途中の数で作り直さないように、入力が終わってから反映する。
+        private void AddNumber(VisualElement parent, string path, string label)
+        {
+            var field = new DoubleField(label) { isDelayed = true };
+            field.AddToClassList(DoubleField.alignedFieldUssClassName);
+            field.BindProperty(serializedObject.FindProperty(path));
+            parent.Add(field);
+        }
+
+        private void AddField(VisualElement parent, string path, string label) =>
+            parent.Add(new PropertyField(serializedObject.FindProperty(path), label));
+    }
+}

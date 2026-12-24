@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c300ef565c5d47c43a994f36f54206c3, type: 3}
+  m_Name: city-two-lane
+  m_EditorClassIdentifier: RoadGenerator.UnityRuntime::RoadGenerator.UnityRuntime.RoadTypeAsset
+  _type:
+    Id: city-two-lane
+    Name: "\u8857\u306E2\u8ECA\u7DDA"
+    DesignSpeed: 40
+    Ground:
+      Bands:
+      - Kind: 3
+        Width: 2
+        Direction: 0
+        RightLine: 0
+        RightLineColor: 0
+      - Kind: 1
+        Width: 0.5
+        Direction: 0
+        RightLine: 0
+        RightLineColor: 0
+      - Kind: 0
+        Width: 3
+        Direction: 0
+        RightLine: 0
+        RightLineColor: 0
+      - Kind: 0
+        Width: 3
+        Direction: 1
+        RightLine: 0
+        RightLineColor: 0
+      - Kind: 1
+        Width: 0.5
+        Direction: 0
+        RightLine: 0
+        RightLineColor: 0
+      - Kind: 3
+        Width: 2
+        Direction: 0
+        RightLine: 0
+        RightLineColor: 0
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05
+    HasBridge: 0
+    Bridge:
+      Bands: []
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05
+    HasTunnel: 0
+    Tunnel:
+      Bands: []
+      KerbHeight: 0.15
+      KerbWidth: 0.15
+      SidewalkHeight: 0.05

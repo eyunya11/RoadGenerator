@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RoadGenerator.Core;
+using UnityEngine;
+
+namespace RoadGenerator.UnityRuntime
+{
+    /// <summary>シーンに置く道路網。データだけを保存し、立体は有効になるたびに作り直す。</summary>
+    [ExecuteAlways]
+    [SelectionBase]
+    [DisallowMultipleComponent]
+    [AddComponentMenu("Road Generator/道路網")]
+    public sealed class RoadNetworkComponent : MonoBehaviour
+    {
+        /// <summary>設定画面で入れられる、区切る長さの下限（m）。短すぎると、部品が増えて動かなくなる。</summary>
+        private const double ShortestChunk = 10;
+
+        private static readonly RoadTypeLibrary StandardTypes = new RoadTypeLibrary(StandardRoadTypes.All);
+
+        // 種類や材質のアセットが変わったときに、作り直す相手。
+        private static readonly List<RoadNetworkComponent> Active = new List<RoadNetworkComponent>();
+
+        [SerializeField] private RoadNetwork _network = new RoadNetwork();
+        [SerializeField] private RoadTypeCatalog _types;
+        [SerializeField] private RoadMaterialSet _materials;
+        [SerializeField] private MeshQuality _quality = new MeshQuality();
+
+        [SerializeField] private bool _hasColliders = true;
+
+        [NonSerialized] private bool _isDirty;
+        [NonSerialized] private int _shownLayer;
+        [NonSerialized] private IReadOnlyList<NetworkProblem> _problems;
+        [NonSerialized] private string _reported = "";
+
+        public RoadNetwork Network
+        {
+            get => _network;
+            set
+            {
+                _network = value ?? throw new ArgumentNullException(nameof(value));
+                RebuildAll();
+            }
+        }
+
+        /// <summary>道路の種類。null なら、最初から用意してある種類を使う。</summary>
+        public RoadTypeCatalog Types
+        {
+            get => _types;
+            set
+            {
+                _types = value;
+                RebuildAll();
+            }
+        }
+
+        public RoadMaterialSet Materials
+        {
+            get => _materials;
+            set
+            {
+                _materials = value;
+                RebuildAll();
+            }
+        }
+
+        /// <summary>形の細かさ。中の項目を直接変えたら、<see cref="RebuildAll"/> を呼ぶ。</summary>
+        public MeshQuality Quality
+        {
+            get => _quality;
+            set
+            {
+                _quality = value ?? throw new ArgumentNullException(nameof(value));
+                RebuildAll();
+            }
+        }
+
+        /// <summary>当たり判定を付けるか。切ると、<see cref="Road.HasCollider"/> に関係なく全部なくす。</summary>
+        public bool HasColliders
+        {
+            get => _hasColliders;
+            set
+            {
+                _hasColliders = value;
+                RebuildAll();
+            }
+        }
+
+        /// <summary>編集できるか。新しい版で保存されたデータは、壊さないように編集させない。</summary>
+        public bool CanEdit => _network.Version <= RoadNetwork.CurrentVersion;
+
+        /// <summary>データの問題。作り直すたびに調べ直す。</summary>
+        public IReadOnlyList<NetworkProblem> Problems =>
+            _problems ??= RoadNetworkValidator.Validate(_network, TypeSource);
+
+        private IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
+
+        /// <summary>道路を引く。Ctrl+Zと保存については、<see cref="Edit"/> を参照。</summary>
+        /// <param name="points">道路網から見た位置（ローカル座標）。途中の点は角になる。</param>
+        /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
+        public EditResult AddRoad(string typeId, IReadOnlyList<Vector3> points)
+        {
+            Vec3[] converted = points.Select(point => point.ToVec3()).ToArray();
+            return Edit(editor => editor.AddRoad(typeId, converted));
+        }
+
+        /// <summary>
+        /// 道路網を編集し、変わった道路だけを作り直す。断られた操作は何も変えない。
+        /// エディタから使うときは、先に <c>Undo.RecordObject</c> を呼ぶ。呼ばないと、Ctrl+Zで戻せず、
+        /// シーンに未保存の印も付かない。
+        /// </summary>
+        /// <param name="edit">いくつ操作してもよい。返した結果が、そのまま戻り値になる。</param>
+        /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
+        public EditResult Edit(Func<RoadNetworkEditor, EditResult> edit)
+        {
+            if (!CanEdit)
+            {
+                throw new InvalidOperationException("新しい版で保存された道路網は編集できません。");
+            }
+
+            var editor = new RoadNetworkEditor(_network, TypeSource);
+            try
+            {
+                return edit(editor);
+            }
+            finally
+            {
+                Rebuild(editor.ChangedRoadIds);
+            }
+        }
+
+        /// <summary>指定した道路だけを作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
+        public void Rebuild(IEnumerable<int> roadIds)
+        {
+            _problems = null;
+            if (!isActiveAndEnabled || !CanEdit)
+            {
+                return;
+            }
+
+            var ids = new HashSet<int>(roadIds);
+            RemoveViews(view => ids.Contains(view.RoadId));
+            foreach (int id in ids)
+            {
+                Road road = _network.FindRoad(id);
+                if (road != null)
+                {
+                    Show(road);
+                }
+            }
+        }
+
+        /// <summary>すべての道路を作り直す。無効なときは何もしない。</summary>
+        public void RebuildAll()
+        {
+            _isDirty = false;
+            _problems = null;
+            _shownLayer = gameObject.layer;
+            if (!isActiveAndEnabled)
+            {
+                return;
+            }
+
+            RemoveViews(view => true);
+            if (!CanEdit)
+            {
+                return;
+            }
+
+            // 同じ番号の道路があれば、先のものだけを使う。
+            foreach (Road road in _network.Roads.GroupBy(road => road.Id).Select(same => same.First()))
+            {
+                Show(road);
+            }
+        }
+
+        /// <summary>次の Update で、すべての道路を作り直す。部品を作れない OnValidate の中からも呼べる。</summary>
+        public void MarkDirty()
+        {
+            _isDirty = true;
+            _problems = null;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+#endif
+        }
+
+        /// <summary>種類か材質のアセットが変わったときに呼ぶ。</summary>
+        internal static void MarkAllDirty()
+        {
+            foreach (RoadNetworkComponent component in Active)
+            {
+                component.MarkDirty();
+            }
+        }
+
+        private void OnEnable()
+        {
+            Active.Add(this);
+            RebuildAll();
+            string text = string.Join("\n", Problems.Select(ProblemText.For));
+            if (text != "" && text != _reported)
+            {
+                Debug.LogWarning($"道路網「{name}」に問題があります。\n{text}", this);
+            }
+
+            _reported = text;
+        }
+
+        private void OnDisable()
+        {
+            Active.Remove(this);
+            RemoveViews(view => true);
+        }
+
+        private void OnValidate()
+        {
+            _quality.ChunkLength = Math.Max(ShortestChunk, _quality.ChunkLength);
+            MarkDirty();
+        }
+
+        private void Reset() => MarkDirty();
+
+        private void Update()
+        {
+            if (_isDirty || _shownLayer != gameObject.layer)
+            {
+                RebuildAll();
+            }
+        }
+
+        private void Show(Road road)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(_network, road, TypeSource);
+            if (shape == null)
+            {
+                return;
+            }
+
+            RoadType type = TypeSource.Find(road.TypeId);
+            bool isMissing = type == null || !type.IsValid;
+            RoadView.Create(transform, road, shape, type, _quality,
+                surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface),
+                _hasColliders && road.HasCollider);
+        }
+
+        // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
+        private void RemoveViews(Predicate<RoadView> isTarget)
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                if (transform.GetChild(i).TryGetComponent(out RoadView view) && isTarget(view))
+                {
+                    view.Remove();
+                }
+            }
+        }
+    }
+}
