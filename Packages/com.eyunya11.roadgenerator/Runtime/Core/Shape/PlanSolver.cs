@@ -68,6 +68,7 @@ namespace RoadGenerator.Core
                 {
                     RoadCorner source = corners[indexes[i]];
                     double smallest = SmallestRadius(corner.Turn, leftWidth, rightWidth);
+                    corner.SmallestRadius = smallest;
                     double largest = Math.Min(
                         LegSharing.RoomBefore(legs, demands, i), LegSharing.RoomAfter(legs, demands, i));
                     corner.LargestRadius = largest / TangentRatio(corner.Turn);
@@ -79,6 +80,8 @@ namespace RoadGenerator.Core
                     else
                     {
                         AddArc(builder, corner, demand, directions[i]);
+                        corner.RequestedRadius =
+                            source.Mode == CornerMode.Fixed ? source.Radius : double.PositiveInfinity;
                         corner.Issue = FindIssue(source, corner.Radius, smallest);
                     }
                 }
@@ -132,6 +135,12 @@ namespace RoadGenerator.Core
                 position - before * corner.StartHandle,
                 position + after * corner.EndHandle,
                 position + after * corner.EndLength);
+            corner.RequestedRadius = BezierSegment.Create(
+                0,
+                position - before * demand.WantedBefore,
+                position - before * ScaleHandle(source.StartHandle, demand.WantedBefore, demand.WantedBefore),
+                position + after * ScaleHandle(source.EndHandle, demand.WantedAfter, demand.WantedAfter),
+                position + after * demand.WantedAfter).SmallestRadius;
         }
 
         private static double ScaleHandle(double handle, double wanted, double given) =>

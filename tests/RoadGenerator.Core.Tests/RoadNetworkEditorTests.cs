@@ -176,13 +176,13 @@ namespace RoadGenerator.Core.Tests
         {
             // 横道は、本線と枝道の両方に付く。番号は枝道より小さいので、番号順に直すと枝道の動きを取りこぼす。
             int main = Add(City, (0, 0), (100, 0));
-            int link = Add(Rural, (70, 0), (70, 60), (40, 60));
+            int link = Add(Rural, (70, 0), (40, 60));
             int branch = Add(City, (40, 0), (40, 90));
             _editor.Detach(End(link).Id, link);
             RoadNode node = End(link);
             node.OnRoadId = branch;
             node.OnRoadDistance = 60;
-            int twig = Add(Rural, (70, 10), (90, 10));
+            int twig = Add(Rural, (55, 30), (95, 30));
 
             _editor.MoveNode(End(main).Id, new Vec3(100, 0, 40));
 

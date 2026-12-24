@@ -21,6 +21,12 @@ namespace RoadGenerator.Core
         /// <summary>この場所に入る、いちばん大きい半径。</summary>
         public double LargestRadius { get; internal set; } = double.PositiveInfinity;
 
+        /// <summary>頼まれた半径。いつも最大にする角では無限大。</summary>
+        public double RequestedRadius { get; internal set; } = double.PositiveInfinity;
+
+        /// <summary>道路の内側がとがらない、最小の半径。</summary>
+        public double SmallestRadius { get; internal set; }
+
         public double StartDistance { get; internal set; }
 
         public double MiddleDistance { get; internal set; }

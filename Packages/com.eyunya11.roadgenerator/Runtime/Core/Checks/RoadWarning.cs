@@ -1,0 +1,25 @@
+namespace RoadGenerator.Core
+{
+    /// <summary>基準から外れた所。</summary>
+    public readonly struct RoadWarning
+    {
+        public RoadWarning(RoadWarningKind kind, double distance, double value, double limit)
+        {
+            Kind = kind;
+            Distance = distance;
+            Value = value;
+            Limit = limit;
+        }
+
+        public RoadWarningKind Kind { get; }
+
+        /// <summary>道路の始点から測った距離。</summary>
+        public double Distance { get; }
+
+        /// <summary>実際の半径（m）か勾配。勾配は、下り坂でも正の値にする。</summary>
+        public double Value { get; }
+
+        /// <summary>比べた相手。目安の値、頼まれた半径、内側がとがらない最小の半径のどれか。</summary>
+        public double Limit { get; }
+    }
+}
