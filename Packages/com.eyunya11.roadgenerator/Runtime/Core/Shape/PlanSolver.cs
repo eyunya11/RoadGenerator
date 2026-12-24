@@ -11,7 +11,7 @@ namespace RoadGenerator.Core
 
         private const double SamePoint = 0.01;
         private const double FlatTurn = 0.5 * Math.PI / 180;
-        private const double SharpestTurn = 178 * Math.PI / 180;
+        internal const double SharpestTurn = 178 * Math.PI / 180;
         private const double Tolerance = 1e-6;
         private const double ShortestLine = 1e-9;
         private const double ShortestFreeSide = 0.01;
