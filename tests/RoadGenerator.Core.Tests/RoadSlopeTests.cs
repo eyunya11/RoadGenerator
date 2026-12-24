@@ -171,6 +171,50 @@ namespace RoadGenerator.Core.Tests
             Assert.That(Road(road).Heights, Is.Empty);
         }
 
+        /// <summary>坂を整えた道路のまっすぐな所をつかんで少し曲げても、坂に段ができない。</summary>
+        [TestCase(SlopeKind.EaseEnds, 150, 6, 15)]
+        [TestCase(SlopeKind.EaseEnds, 150, 6, 20)]
+        [TestCase(SlopeKind.EaseEnds, 150, 6, 130)]
+        [TestCase(SlopeKind.Hill, 200, 0, 95)]
+        [TestCase(SlopeKind.Hill, 200, 0, 105)]
+        public void Bending_KeepsTheSlopeSmooth(SlopeKind kind, double length, double height, double grabbed)
+        {
+            int road = Add(City, (0, 0, 0), (length, height, 0));
+            Slope(Whole(road), kind, 0, 4);
+            double before = Math.Abs(Shape(road).Heights.SteepestGrade);
+
+            RoadGrip grip = RoadGripFinder.Find(new RoadIndex(Network, Types), new SnapQuery
+            {
+                Ray = new Ray3(new Vec3(grabbed, 50, 0), new Vec3(0, -1, 0)), Reach = 1,
+            }, new RoadSelection());
+            Assert.That(grip.Kind, Is.EqualTo(GripKind.Line));
+            EditResult result = RoadEditing.Drag(
+                Editor, grip, new RoadSelection(), grip.Position + new Vec3(0, 0, 3), false);
+
+            Assert.That(result.Success, result.Error.ToString());
+            Assert.That(Road(road).Corners, Has.Count.EqualTo(1));
+            Assert.That(Math.Abs(Shape(road).Heights.SteepestGrade), Is.LessThan(before * 1.1));
+        }
+
+        /// <summary>区間の端の高さが、区間の坂で決まってしまうとき。</summary>
+        [Test]
+        public void EndOnThePathItself_IsRefused([Values] bool isOneRoad)
+        {
+            int first = isOneRoad
+                ? Add("residential", (0, 0, 0), (100, 0, 0), (100, 0, 60), (50, 0, 60), (50, 0, 0))
+                : Add("residential", (0, 0, 0), (100, 0, 0));
+            int last = isOneRoad ? first : Add(City, (100, 0, 0), (100, 0, 60), (50, 0, 60), (50, 0, 0));
+            Assert.That(End(last).OnRoadId, Is.EqualTo(first));
+
+            RoadPath path = Whole(new[] { first, last }.Distinct().ToArray());
+            AssertRefused(
+                EditError.AttachedEnd,
+                () => RoadTidying.Slope(Editor, path, new SlopePlan { Kind = SlopeKind.Even }));
+            AssertRefused(EditError.AttachedEnd, () => RoadTidying.Straighten(Editor, path));
+
+            Slope(Between(RoadPointId.Node(Start(first).Id), RoadPointId.Corner(last, 1)), SlopeKind.Hill, 0, 2);
+        }
+
         [Test]
         public void BrokenNumbers_AreRefused()
         {

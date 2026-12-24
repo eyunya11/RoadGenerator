@@ -20,7 +20,7 @@ namespace RoadGenerator.Core
         /// <summary>選んだものが、ひと続きの区間にならない。</summary>
         NoPath,
 
-        /// <summary>途中に、ほかの道路に付いた端がある。その端の位置と高さは、相手の道路で決まる。</summary>
+        /// <summary>区間の中に、道路の途中に付いた端がある。その端の位置と高さは、相手の道路で決まる。</summary>
         AttachedEnd,
 
         /// <summary>ほぼ真後ろへ折り返すことになり、カーブを作れない。</summary>

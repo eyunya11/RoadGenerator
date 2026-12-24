@@ -137,13 +137,14 @@ namespace RoadGenerator.Core
             // 端が落ち着くまで何度も作り直すので、毎回、変える前の高さから求める。
             DistanceMapper mapper = before.MapTo(shape);
             road.Heights = before.Heights.Select(mapper.Map).ToList();
-            if (road.Corners.Count == before.CornerCount)
+            var line = new HeightLine(_network, road, shape.Plan);
+            if (road.Corners.Count == before.CornerCount && line.Count == before.Line.Count)
             {
-                var line = new HeightLine(_network, road, shape.Plan);
-                for (int i = 0; i < road.Heights.Count; i++)
+                // 端と角の高さが変わった分だけを分ける。横に動いて長さが変わっただけなら、高さは変えない。
+                HeightLine rise = line.RiseFrom(before.Line);
+                foreach (RoadHeight height in road.Heights)
                 {
-                    road.Heights[i].Height +=
-                        line.At(road.Heights[i].Distance) - before.Line.At(before.Heights[i].Distance);
+                    height.Height += rise.At(height.Distance);
                 }
             }
 

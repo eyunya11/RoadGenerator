@@ -17,9 +17,15 @@ namespace RoadGenerator.Core
         private const double SmallestCosine = 0.5;
 
         /// <summary>区間をまっすぐにする。途中の角を消し、途中の端は、両端を結ぶ直線の上へ移す。高さも直線にする。</summary>
+        /// <returns>区間の端が区間の中の道路に付いていれば <see cref="EditError.AttachedEnd"/>。</returns>
         public static EditResult Straighten(RoadNetworkEditor editor, RoadPath path)
         {
             RoadNetwork network = editor.Network;
+            if (path.EndsOnItself(network))
+            {
+                return EditResult.Failed(EditError.AttachedEnd);
+            }
+
             (Vec3 from, Vec3 to) = EndsOf(network, path);
             var nodes = new Dictionary<int, Vec3>();
             var flattened = new Dictionary<int, RoadLine>();
@@ -57,11 +63,17 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>区間の坂を整える。区間の両端の高さと、上から見た形は変えない。</summary>
+        /// <returns>区間の端が区間の中の道路に付いていれば <see cref="EditError.AttachedEnd"/>。</returns>
         public static EditResult Slope(RoadNetworkEditor editor, RoadPath path, SlopePlan plan)
         {
             if (!Vec3.IsNumber(plan.EaseLength) || !Vec3.IsNumber(plan.Rise))
             {
                 return EditResult.Failed(EditError.NotFinite);
+            }
+
+            if (path.EndsOnItself(editor.Network))
+            {
+                return EditResult.Failed(EditError.AttachedEnd);
             }
 
             switch (plan.Kind)
@@ -209,13 +221,13 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.UnknownType);
             }
 
-            Vec3 start = network.FindNode(firstNodeId).Position;
-            Vec3 end = network.FindNode(secondNodeId).Position;
+            RoadNode start = network.FindNode(firstNodeId);
+            RoadNode end = network.FindNode(secondNodeId);
             double radius = DesignStandard.For(StandardRoadTypes.OrMissing(type).DesignSpeed).MinRadius;
             return EndConnection.TryFind(
-                start, ExtensionOf(editor, firstNodeId), end, ExtensionOf(editor, secondNodeId), radius,
+                start.Position, ExtensionOf(editor, firstNodeId), end.Position, ExtensionOf(editor, secondNodeId), radius,
                 out List<RoadCorner> corners)
-                ? editor.AddRoad(typeId, start, corners, end)
+                ? editor.AddRoad(new Road { TypeId = typeId, Corners = corners }, start, end)
                 : EditResult.Failed(EditError.TooSharp);
         }
 

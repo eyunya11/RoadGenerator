@@ -185,7 +185,7 @@ namespace RoadGenerator.UnityEditorTools
             EditError.UnknownType => "道路の種類がありません。設定画面で種類の一覧を選んでください",
             EditError.TooShort => "短すぎて道路を作れません",
             EditError.NoPath => "ひと続きの道路か、その上の点を2つ選んでください",
-            EditError.AttachedEnd => "途中に、ほかの道路に付いた端があります。その端を含まない所を選んでください",
+            EditError.AttachedEnd => "区間の中に、道路の途中に付いた端があります。その端を含まない所を選んでください",
             EditError.TooSharp => "ほぼ真後ろへ折り返すので、道路を作れません",
             _ => "道路を作れません",
         };

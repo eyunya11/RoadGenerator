@@ -56,7 +56,16 @@ namespace RoadGenerator.Core
             AddRoad(new Road { TypeId = typeId, Corners = corners.ToList() }, start, end);
 
         /// <param name="template">種類、角、高さの点、当たり判定を写して使う。場所ごとの変更も写す。</param>
-        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end)
+        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end) =>
+            AddRoad(template, start, end, () => (FindOrAddNode(start), FindOrAddNode(end)));
+
+        /// <summary>今ある2つの端を結ぶ。同じ場所にほかの端が重なっていても、渡した端につなぐ。</summary>
+        internal EditResult AddRoad(Road template, RoadNode start, RoadNode end) =>
+            AddRoad(template, start.Position, end.Position, () => (start, end));
+
+        /// <param name="takeNodes">端の点を決める。道路を作れると分かってから呼ぶ。</param>
+        private EditResult AddRoad(
+            Road template, Vec3 start, Vec3 end, Func<(RoadNode Start, RoadNode End)> takeNodes)
         {
             if (!start.IsFinite || !end.IsFinite || !template.Corners.All(corner => corner.IsFinite)
                 || !template.Heights.All(height => height.IsFinite))
@@ -75,8 +84,7 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.TooShort);
             }
 
-            RoadNode startNode = FindOrAddNode(start);
-            RoadNode endNode = FindOrAddNode(end);
+            (RoadNode startNode, RoadNode endNode) = takeNodes();
             Road road = template.Clone();
             road.Id = TakeId();
             road.StartNodeId = startNode.Id;

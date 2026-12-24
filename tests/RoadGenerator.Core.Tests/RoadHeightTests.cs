@@ -30,6 +30,24 @@ namespace RoadGenerator.Core.Tests
             AssertHeight(100, 5);
         }
 
+        /// <summary>端も角も高さが変わらないときは、道路の長さが変わっても、坂の形はそのまま残る。</summary>
+        [Test]
+        public void MovingWithoutLifting_KeepsTheHeights([Values(false, true)] bool isCorner)
+        {
+            Use(new RoadNetwork());
+            _road = isCorner ? Add(City, (0, 0, 0), (75, 3, 0), (150, 6, 0)) : Add(City, (0, 0, 0), (150, 6, 0));
+            SetHeights(_road, (17.5, 0), (132.5, 6));
+
+            RoadPointId point = isCorner ? RoadPointId.Corner(_road, 0) : RoadPointId.Node(End(_road).Id);
+            Assert.That(Editor.MovePoints(new[] { point }, isCorner ? new Vec3(0, 0, 60) : new Vec3(150, 0, 0)).Success);
+
+            Assert.That(Road(_road).Heights.Select(h => h.Height), Is.EqualTo(new[] { 0.0, 6 }).Within(1e-9));
+            RoadShape shape = Shape(_road);
+            Assert.That(
+                Enumerable.Range(0, 100).Min(i => shape.PointAt(i * shape.Length / 100).Position.Y),
+                Is.GreaterThanOrEqualTo(-1e-9));
+        }
+
         [Test]
         public void ExtendingAtTheStart_KeepsThePlace()
         {

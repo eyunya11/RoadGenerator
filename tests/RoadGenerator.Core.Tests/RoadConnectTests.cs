@@ -99,6 +99,28 @@ namespace RoadGenerator.Core.Tests
             Assert.That(made, Is.GreaterThan(400));
         }
 
+        /// <summary>切り離した端は、同じ場所にほかの端が残っている。</summary>
+        [Test]
+        public void DetachedEnd_IsNotMistakenForItsNeighbour([Values] bool isFirst)
+        {
+            int left = Add(City, (-80, 0, 0), (0, 0, 0));
+            int up = Add(Rural, (0, 0, 0), (0, 0, 100));
+            int far = Add(City, (80, 0, -160), (80, 0, -80));
+            int joint = Start(up).Id;
+            Assert.That(Editor.Detach(joint, up).Success);
+            int detached = Start(up).Id;
+            Assert.That(detached, Is.Not.EqualTo(End(left).Id));
+
+            EditResult result = isFirst
+                ? RoadTidying.Connect(Editor, detached, End(far).Id, City)
+                : RoadTidying.Connect(Editor, End(far).Id, detached, City);
+
+            Assert.That(result.Success, result.Error.ToString());
+            Assert.That(Road(left).Corners, Is.Empty);
+            Assert.That(result.RoadId, Is.EqualTo(far));
+            Assert.That(End(far), Is.SameAs(Start(up)));
+        }
+
         [Test]
         public void EndsBackToBack_AreTooSharp()
         {

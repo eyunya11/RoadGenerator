@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -28,6 +29,14 @@ namespace RoadGenerator.Core
 
             Add(plan.Length, network.FindNode(road.EndNodeId).Position.Y);
         }
+
+        /// <summary>前の折れ線から、点ごとに高さがどれだけ変わったか。点の場所は、この折れ線のもの。</summary>
+        /// <param name="before">点の数が同じもの。</param>
+        public HeightLine RiseFrom(HeightLine before) => new HeightLine(
+            _distances.Select((distance, i) => (distance, _heights[i] - before._heights[i])));
+
+        /// <summary>点の数。同じ場所に続く角は、1つに数える。</summary>
+        public int Count => _distances.Count;
 
         public double At(double distance)
         {

@@ -19,6 +19,18 @@ namespace RoadGenerator.Core
         /// <summary>どの道路も、端から端まで入っているか。</summary>
         public bool CoversWholeRoads => Parts.All(part => part.IsWhole);
 
+        /// <summary>区間の端が、区間の中の道路に付いているか。端の高さが区間の坂で決まるので、坂を整えられない。</summary>
+        internal bool EndsOnItself(RoadNetwork network)
+        {
+            var inside = new HashSet<int>(Parts.Select(part => part.RoadId));
+            return Parts.Any(part =>
+            {
+                Road road = network.FindRoad(part.RoadId);
+                return (part.StartCorner < 0 && inside.Contains(network.FindNode(road.StartNodeId).OnRoadId))
+                    || (part.EndCorner < 0 && inside.Contains(network.FindNode(road.EndNodeId).OnRoadId));
+            });
+        }
+
         /// <summary>
         /// 選んだものから区間を決める。点を2つだけ選んでいれば、その間。道路だけなら、枝分かれせずにつながっているときの全体。
         /// </summary>
