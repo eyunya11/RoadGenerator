@@ -4,6 +4,7 @@
   "references": [
     "RoadGenerator.Core",
     "RoadGenerator.UnityRuntime",
+    "RoadGenerator.UnityEditorTools",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

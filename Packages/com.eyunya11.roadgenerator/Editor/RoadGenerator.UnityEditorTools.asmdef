@@ -1,0 +1,7 @@
+{
+  "name": "RoadGenerator.UnityEditorTools",
+  "rootNamespace": "RoadGenerator.UnityEditorTools",
+  "references": ["RoadGenerator.Core", "RoadGenerator.UnityRuntime"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}
