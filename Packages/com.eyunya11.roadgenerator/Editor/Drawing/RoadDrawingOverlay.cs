@@ -74,6 +74,14 @@ namespace RoadGenerator.UnityEditorTools
             {
                 formatListItemCallback = NameOf, formatSelectedValueCallback = NameOf,
             };
+            var editTypes = new Button(() =>
+            {
+                RoadNetworkComponent component = findComponent();
+                if (component != null)
+                {
+                    RoadTypeWindow.Open(component, settings.TypeFor(component)?.Id);
+                }
+            }) { name = "EditTypes", text = "種類を作る・直す" };
             var height = new DoubleField("地面からの高さ（m）") { isDelayed = true };
             var parallel = new Toggle("2本同時");
             var gap = new DoubleField("間隔（m、0で自動）") { isDelayed = true };
@@ -101,7 +109,7 @@ namespace RoadGenerator.UnityEditorTools
             gap.RegisterValueChangedCallback(change => Change(() => settings.Gap = Math.Max(0, Clean(change.newValue))));
             left.RegisterValueChangedCallback(change => Change(() => settings.IsOnLeft = change.newValue));
 
-            foreach (VisualElement field in new VisualElement[] { type, height, parallel, gap, left, snaps })
+            foreach (VisualElement field in new VisualElement[] { type, editTypes, height, parallel, gap, left, snaps })
             {
                 root.Add(field);
             }

@@ -47,6 +47,14 @@ namespace RoadGenerator.UnityEditorTools
                 () => Run(tool, "種類を替える", editor => RoadEditing.SetType(editor, roads, type.Id)),
                 type.Id == road.TypeId)));
 
+            // 左右が同じ道路は、入れ替えても見た目が変わらない。
+            int[] uneven = roads.Where(id =>
+                component.TypeSource.Find(network.FindRoad(id).TypeId)?.IsSymmetric == false).ToArray();
+            items.Add(new RoadMenuItem(
+                "左右を入れ替える",
+                () => Run(tool, "左右を入れ替える", editor => RoadEditing.Reverse(editor, uneven)),
+                isEnabled: uneven.Length > 0));
+
             if (grip.Kind == GripKind.End)
             {
                 // 閉じた輪では、1本の道路の両端が同じ点になる。

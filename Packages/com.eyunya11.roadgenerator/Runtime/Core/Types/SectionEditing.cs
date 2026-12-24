@@ -92,7 +92,8 @@ namespace RoadGenerator.Core
             section.Bands = isLeftToRight ? mirrored.Bands : mirrored.Reversed().Bands;
         }
 
-        private static bool IsLastLane(RoadSection section, int index) =>
+        /// <summary>残り1本の車線か。車線がないと形を作れないので、消したり、ほかの種類に変えたりはできない。</summary>
+        public static bool IsLastLane(RoadSection section, int index) =>
             section.Bands[index].Kind == BandKind.Lane && section.Bands.Count(IsLane) == 1;
 
         private static bool IsLane(SectionBand band) => band.Kind == BandKind.Lane;

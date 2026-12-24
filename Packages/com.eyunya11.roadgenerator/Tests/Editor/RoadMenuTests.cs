@@ -40,7 +40,9 @@ namespace RoadGenerator.UnityEditorTools.Tests
             string[] paths = Open(OnSecond).Select(item => item.Path).ToArray();
 
             Assert.That(Selected.RoadIds, Is.EquivalentTo(new[] { Second.Id }));
-            Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(new[] { "ここで分ける", "道路を消す" }));
+            Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(
+                new[] { "左右を入れ替える", "ここで分ける", "道路を消す" }));
+            Assert.That(Item("左右を入れ替える").IsEnabled, Is.False);
             Assert.That(paths.Count(path => path.StartsWith("種類/")), Is.EqualTo(StandardRoadTypes.All.Count));
             Assert.That(
                 _shown[0].Single(item => item.IsChecked).Path, Is.EqualTo("種類/田舎の細い道"));
@@ -54,11 +56,36 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(paths, Is.EqualTo(new[]
             {
-                "半径/いつも最大", "半径/10 m", "半径/15 m", "半径/20 m", "半径/30 m", "半径/50 m", "半径/100 m",
+                "左右を入れ替える", "半径/いつも最大", "半径/10 m", "半径/15 m", "半径/20 m", "半径/30 m", "半径/50 m", "半径/100 m",
                 "カーブを細かく直す", "角を消す", "道路を消す",
             }));
             Assert.That(Item("半径/いつも最大").IsChecked);
             Assert.That(Selected.Points.Single(), Is.EqualTo(RoadPointId.Corner(RoadId, 0)));
+        }
+
+        [Test]
+        public void SwappingSides_MovesTheSidewalk()
+        {
+            RoadType oneSided = StandardRoadTypes.All.Single(type => type.Id == RoadTestScene.City);
+            oneSided.Ground.Bands.RemoveAt(0);
+            var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
+            asset.Type = oneSided;
+            var catalog = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            catalog.Types.Add(asset);
+            Component.Types = catalog;
+            Component.RebuildAll();
+            float before = Bottom();
+
+            RoadMenuItem item = OpenAndFind(new Vector3(20, 0, 0), "左右を入れ替える");
+            Assert.That(item.IsEnabled);
+            item.Run();
+            Assert.That(Bottom(), Is.EqualTo(before + 2).Within(1e-3), "右（-Z側）の歩道がなくなる");
+            Undo.PerformUndo();
+            Component.RebuildAll();
+            Assert.That(Bottom(), Is.EqualTo(before).Within(1e-3));
+
+            float Bottom() => RoadTestScene.Road(Component, RoadId)
+                .GetComponentsInChildren<MeshRenderer>(true).Min(mesh => mesh.bounds.min.z);
         }
 
         [Test]

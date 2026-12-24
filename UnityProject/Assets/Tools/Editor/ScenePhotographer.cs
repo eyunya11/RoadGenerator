@@ -1,7 +1,10 @@
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using RoadGenerator.Core;
+using RoadGenerator.UnityEditorTools;
 using RoadGenerator.UnityRuntime;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -33,6 +36,54 @@ namespace RoadGenerator.DevTools
             TakeEditing(component, "9-editing");
             TakeTidying(component, "10-tidying");
             component.EndPreview();
+            TakeOneSided(component, "11-one-sided");
+            TakeWindow(component, "12-window-standard", "city-two-lane");
+            TakeWindow(component, "13-window-median", "city-avenue");
+        }
+
+        /// <summary>片側だけに歩道がある道路と、その左右を入れ替えた道路を撮る。</summary>
+        private static void TakeOneSided(RoadNetworkComponent component, string name)
+        {
+            RoadType type = component.TypeSource.Find("city-two-lane").Clone();
+            type.Id = "one-sided";
+            type.Name = "片側だけ歩道";
+            type.Ground.Bands.RemoveAt(0);
+            var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
+            asset.Type = type;
+            var catalog = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            catalog.Types.AddRange(component.Types.Types);
+            catalog.Types.Add(asset);
+            component.Types = catalog;
+            component.Edit(editor => editor.AddRoad(type.Id, new[] { new Vec3(400, 0, 0), new Vec3(400, 0, 60) }));
+            component.Edit(editor =>
+            {
+                int road = editor.AddRoad(type.Id, new[] { new Vec3(420, 0, 0), new Vec3(420, 0, 60) }).RoadId;
+                return editor.Reverse(road);
+            });
+            Take(name, new Vector3(410, 14, -14), new Vector3(410, 0, 20));
+            TakeWindow(component, "14-window-one-sided", type.Id);
+        }
+
+        /// <summary>種類を作る画面を撮る。画面を画像にする公開の方法がないので、Unityの内部の処理を呼ぶ。</summary>
+        private static void TakeWindow(RoadNetworkComponent component, string name, string typeId)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            RoadTypeWindow window = RoadTypeWindow.Open(component, typeId);
+            window.position = new Rect(50, 50, 760, 760);
+            object view = typeof(EditorWindow).GetField("m_Parent", hidden).GetValue(window);
+            view.GetType().GetMethod("RepaintImmediately", hidden, null, System.Type.EmptyTypes, null)
+                .Invoke(view, null);
+            var texture = new RenderTexture(760, 780, 24);
+            view.GetType().GetMethod("GrabPixels", hidden)
+                .Invoke(view, new object[] { texture, new Rect(0, 0, texture.width, texture.height) });
+
+            // 画面は、上下が逆に写る。
+            var upright = new RenderTexture(texture.width, texture.height, 0);
+            Graphics.Blit(texture, upright, new Vector2(1, -1), new Vector2(0, 1));
+            Save(name, upright);
+            window.Close();
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(upright);
         }
 
         /// <summary>引いている途中の、仮の表示を撮る。</summary>
@@ -115,11 +166,16 @@ namespace RoadGenerator.DevTools
             var texture = new RenderTexture(Width, Height, 24) { antiAliasing = 4 };
             camera.targetTexture = texture;
             camera.Render();
-            RenderTexture.active = texture;
-            var image = new Texture2D(Width, Height);
-            image.ReadPixels(new Rect(0, 0, Width, Height), 0, 0);
-            File.WriteAllBytes($"{Folder}/{name}.png", image.EncodeToPNG());
             camera.targetTexture = null;
+            Save(name, texture);
+        }
+
+        private static void Save(string name, RenderTexture texture)
+        {
+            RenderTexture.active = texture;
+            var image = new Texture2D(texture.width, texture.height);
+            image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
+            File.WriteAllBytes($"{Folder}/{name}.png", image.EncodeToPNG());
             RenderTexture.active = null;
             Object.DestroyImmediate(image);
             Object.DestroyImmediate(texture);
