@@ -35,6 +35,6 @@ namespace RoadGenerator.Core
 
         public override string ToString() => $"({X}, {Y}, {Z})";
 
-        private static bool IsNumber(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        internal static bool IsNumber(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
     }
 }

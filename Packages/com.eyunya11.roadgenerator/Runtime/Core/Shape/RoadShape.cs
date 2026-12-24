@@ -18,5 +18,13 @@ namespace RoadGenerator.Core
 
         public RoadPoint PointAt(double distance) =>
             new RoadPoint(Plan.PointAt(distance), Heights.HeightAt(distance), Heights.GradeAt(distance));
+
+        /// <summary>付いている点の距離を、いちばん近い所に直す。</summary>
+        /// <returns>点を置く位置。</returns>
+        internal Vec3 PlaceOn(RoadNode node, Vec2 position)
+        {
+            node.OnRoadDistance = Plan.Nearest(position).Distance;
+            return PointAt(node.OnRoadDistance).Position;
+        }
     }
 }

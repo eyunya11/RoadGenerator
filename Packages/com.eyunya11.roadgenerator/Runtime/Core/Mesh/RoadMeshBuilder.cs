@@ -8,6 +8,7 @@ namespace RoadGenerator.Core
     {
         private const double ShortestChunk = 1;
 
+        /// <param name="type">null か、設定がおかしければ、代わりの種類で作る。</param>
         /// <param name="ranges">場所ごとの変更。後ろのものほど優先する。</param>
         public static RoadMesh Build(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality)
@@ -18,8 +19,7 @@ namespace RoadGenerator.Core
                 return new RoadMesh(origin, Array.Empty<RoadMeshChunk>());
             }
 
-            RoadType usable = type.IsValid ? type : StandardRoadTypes.Missing;
-            var sections = new SectionPlan(usable, ranges, quality, shape.Length);
+            var sections = new SectionPlan(StandardRoadTypes.OrMissing(type), ranges, quality, shape.Length);
             double left = sections.LeftWidth;
             double right = sections.RightWidth;
 

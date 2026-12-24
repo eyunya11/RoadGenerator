@@ -1,0 +1,36 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>道路と、そのつながり。保存するデータ。書き換えるときは <see cref="RoadNetworkEditor"/> を使う。</summary>
+    [Serializable]
+    public class RoadNetwork
+    {
+        /// <summary>いまのデータの版。これより新しいデータは読み込まない。</summary>
+        public const int CurrentVersion = 1;
+
+        public int Version = CurrentVersion;
+
+        /// <summary>次に作る点か道路の番号。</summary>
+        public int NextId = 1;
+
+        public List<RoadNode> Nodes = new List<RoadNode>();
+        public List<Road> Roads = new List<Road>();
+
+        /// <returns>なければ null。</returns>
+        public RoadNode FindNode(int id) => Nodes.Find(node => node.Id == id);
+
+        /// <returns>なければ null。</returns>
+        public Road FindRoad(int id) => Roads.Find(road => road.Id == id);
+
+        public RoadNetwork Clone()
+        {
+            var copy = (RoadNetwork)MemberwiseClone();
+            copy.Nodes = Nodes.Select(node => node.Clone()).ToList();
+            copy.Roads = Roads.Select(road => road.Clone()).ToList();
+            return copy;
+        }
+    }
+}

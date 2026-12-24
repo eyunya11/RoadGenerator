@@ -21,6 +21,22 @@ namespace RoadGenerator.Core
         public double EndHandle;
         public double EndLength;
 
+        public bool IsFinite =>
+            Position.IsFinite && Vec3.IsNumber(Radius)
+            && Vec3.IsNumber(StartLength) && Vec3.IsNumber(StartHandle)
+            && Vec3.IsNumber(EndHandle) && Vec3.IsNumber(EndLength);
+
         public RoadCorner Clone() => (RoadCorner)MemberwiseClone();
+
+        /// <summary>道路の向きを逆にしたときの角。</summary>
+        internal RoadCorner Reversed()
+        {
+            RoadCorner reversed = Clone();
+            reversed.StartLength = EndLength;
+            reversed.StartHandle = EndHandle;
+            reversed.EndHandle = StartHandle;
+            reversed.EndLength = StartLength;
+            return reversed;
+        }
     }
 }

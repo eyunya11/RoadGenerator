@@ -28,6 +28,9 @@ namespace RoadGenerator.Core
         /// <summary>種類が見つからない道路に使う、代わりの種類。</summary>
         public static RoadType Missing => Create("", "見つからない種類", 20, BothWays(4));
 
+        /// <summary>使えない種類なら、代わりの種類を返す。</summary>
+        internal static RoadType OrMissing(RoadType type) => type != null && type.IsValid ? type : Missing;
+
         private static RoadType Create(string id, string name, int speed, params SectionBand[] bands) => new RoadType
         {
             Id = id,
