@@ -45,6 +45,7 @@ namespace RoadGenerator.UnityEditorTools
         {
             var root = new VisualElement();
             root.Add(SelectionPanel.Create(() => RoadDrawingTool.Active));
+            root.Add(TidyPanel.Create(() => RoadDrawingTool.Active));
             root.Add(CreatePanel(() => RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Component));
             return root;
         }

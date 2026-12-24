@@ -29,6 +29,15 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>2本の中心線の間隔（m）。0なら、道路の幅から決める。</summary>
         public double Gap;
 
+        /// <summary>坂の整え方。</summary>
+        public SlopePlan Slope = NewSlope();
+
+        /// <summary>平行なコピーの作り方。間隔は、0なら道路の幅から決め、負にはしない。</summary>
+        public CopyPlan Copy = new CopyPlan();
+
+        /// <summary>コピーを、進む向きの左に作るか。</summary>
+        public bool IsCopyOnLeft;
+
         /// <summary>使わない吸い付き。最初は、どれも使う。</summary>
         public List<SnapKind> SnapsOff = new List<SnapKind>();
 
@@ -49,6 +58,9 @@ namespace RoadGenerator.UnityEditorTools
             IsParallel = false;
             IsOnLeft = false;
             Gap = 0;
+            Slope = NewSlope();
+            Copy = new CopyPlan();
+            IsCopyOnLeft = false;
         }
 
         /// <summary>その道路網で選べる種類。</summary>
@@ -73,8 +85,32 @@ namespace RoadGenerator.UnityEditorTools
                 return Math.Max(0, Gap);
             }
 
+            return WidthOf(type, true) + WidthOf(type, false) + SpaceBetween;
+        }
+
+        /// <summary>コピーで実際に使う間隔。自動なら、向かい合う側の幅から決める。いつも正の数。</summary>
+        /// <param name="copy">コピーの種類。元と同じなら null。</param>
+        /// <param name="isSourceReversed">元の道路の向きが、区間の進む向きと逆か。</param>
+        public double CopyGapFor(RoadType source, RoadType copy, bool isSourceReversed = false)
+        {
+            if (Copy.Gap > 0 || source == null)
+            {
+                return Math.Max(0, Copy.Gap);
+            }
+
+            bool isCopyReversed = isSourceReversed != Copy.IsReversed;
+            return WidthOf(source, IsCopyOnLeft != isSourceReversed)
+                + WidthOf(copy ?? source, IsCopyOnLeft == isCopyReversed) + SpaceBetween;
+        }
+
+        // 高さが0のままだと、「山なり・くぼみ」を選んでも何も変わらず、使い方が伝わらない。
+        private static SlopePlan NewSlope() => new SlopePlan { Rise = 2 };
+
+        /// <summary>中心線から、片側の端までの幅。</summary>
+        private static double WidthOf(RoadType type, bool isLeft)
+        {
             SectionLayout layout = SectionLayout.Build(type.SectionFor(RoadForm.Auto), false);
-            return layout.LeftWidth + layout.RightWidth + SpaceBetween;
+            return isLeft ? layout.LeftWidth : layout.RightWidth;
         }
     }
 }

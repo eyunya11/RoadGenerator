@@ -28,7 +28,11 @@ namespace RoadGenerator.UnityEditorTools
         {
             using (new Handles.DrawingScope(component.transform.localToWorldMatrix))
             {
-                if (tool.Grabber.Grip != null)
+                if (tool.Tidier.Preview != null)
+                {
+                    DrawingGuides.DrawWarnings(tool.Tidier.Preview.Warnings, new List<Rect>());
+                }
+                else if (tool.Grabber.Grip != null)
                 {
                     DrawDrag(tool);
                 }

@@ -160,12 +160,23 @@ namespace RoadGenerator.UnityEditorTools
             _ => "",
         };
 
+        public static string Slope(SlopeKind kind) => kind switch
+        {
+            SlopeKind.Even => "一定の勾配",
+            SlopeKind.EaseEnds => "両端をなだらかに",
+            SlopeKind.Hill => "山なり・くぼみ",
+            _ => "隣の道路に合わせる",
+        };
+
         /// <summary>道路を作れない理由。</summary>
         public static string Error(EditError error) => error switch
         {
             EditError.None => "",
             EditError.UnknownType => "道路の種類がありません。設定画面で種類の一覧を選んでください",
             EditError.TooShort => "短すぎて道路を作れません",
+            EditError.NoPath => "ひと続きの道路か、その上の点を2つ選んでください",
+            EditError.AttachedEnd => "途中に、ほかの道路に付いた端があります。その端を含まない所を選んでください",
+            EditError.TooSharp => "ほぼ真後ろへ折り返すので、道路を作れません",
             _ => "道路を作れません",
         };
 
