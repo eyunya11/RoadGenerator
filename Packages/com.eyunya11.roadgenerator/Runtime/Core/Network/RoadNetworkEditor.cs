@@ -36,6 +36,8 @@ namespace RoadGenerator.Core
         /// <summary>この編集で変わったすべての道路の番号。小さい順。消えた道路も入る。</summary>
         public IReadOnlyCollection<int> ChangedRoadIds => _changedRoadIds;
 
+        internal IRoadTypeSource Types => _types;
+
         /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。途中の点は「いつも最大」の角になる。</summary>
         public EditResult AddRoad(string typeId, IReadOnlyList<Vec3> points) =>
             points.Count < 2
