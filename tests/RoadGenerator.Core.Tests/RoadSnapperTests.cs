@@ -173,6 +173,45 @@ namespace RoadGenerator.Core.Tests
             Assert.That(slanted.RoadId, Is.EqualTo(high));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void EndUnderABridge_IsNotSnappedTo(bool isSlanted)
+        {
+            // 橋の下に、下の道路の端 (100, 0, 0) が隠れている。
+            int bridge = Add(new Vec3(100, 6, -50), new Vec3(100, 6, 50));
+            SnapResult snap = isSlanted ? Slanted(new Vec3(100.4, 0, 0.3)) : Snap(100.4, 0.3);
+
+            Assert.That(snap.RoadId, Is.EqualTo(bridge));
+            Assert.That(snap.Position.Y, Is.EqualTo(6).Within(1e-9));
+        }
+
+        [Test]
+        public void EndAboveARoad_IsStillFound()
+        {
+            Add(new Vec3(40, 6, 30), new Vec3(40, 6, 2));
+
+            // 高架の端から0.6 m外れた所。光線は、下の道路に当たる。
+            AssertSnap(Snap(40, 1.4), SnapKind.RoadEnd, 40, 2, 6);
+        }
+
+        [TestCase(0)]
+        [TestCase(8)]
+        public void EveryPlaceOnARoad_ConnectsToIt(double height)
+        {
+            _network = new RoadNetwork();
+            int road = Add(new Vec3(0, height, 0), new Vec3(100, height, 0));
+            for (double x = 41; x < 95; x += 0.7)
+            {
+                for (double z = -5; z <= 5; z += 0.5)
+                {
+                    SnapResult snap = Snap(x, z, (2, 20), (30, 3));
+                    Assert.That(snap.RoadId, Is.EqualTo(road), $"({x}, {z}) {snap.Kind}");
+                    Assert.That(snap.Position.Y, Is.EqualTo(height).Within(1e-9));
+                    Assert.That(snap.Position.Z, Is.Zero.Within(1e-6));
+                }
+            }
+        }
+
         [Test]
         public void RoadFarAboveTheGround_IsNotSnappedFromBeside()
         {

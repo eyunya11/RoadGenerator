@@ -59,6 +59,15 @@ namespace RoadGenerator.UnityEditorTools
             _ => "",
         };
 
+        /// <summary>道路を作れない理由。</summary>
+        public static string Error(EditError error) => error switch
+        {
+            EditError.None => "",
+            EditError.UnknownType => "道路の種類がありません。設定画面で種類の一覧を選んでください",
+            EditError.TooShort => "短すぎて道路を作れません",
+            _ => "道路を作れません",
+        };
+
         private static string Name(SnapKind kind) => kind switch
         {
             SnapKind.RoadEnd => "道路の端",

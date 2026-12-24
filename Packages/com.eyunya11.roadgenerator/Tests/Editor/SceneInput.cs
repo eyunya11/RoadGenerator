@@ -80,6 +80,11 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         public void Repaint() => Send(new Event { type = EventType.Repaint });
 
+        public void Press(Vector3 world) => Mouse(EventType.MouseDown, PositionOf(world), 0, EventModifiers.None, 1);
+
+        public void Release(Vector3 world, EventModifiers modifiers) =>
+            Mouse(EventType.MouseUp, PositionOf(world), 0, modifiers, 1);
+
         private void Mouse(EventType type, Vector2 position, int button, EventModifiers modifiers, int count) =>
             Send(new Event
             {

@@ -74,7 +74,8 @@ namespace RoadGenerator.UnityEditorTools
                     return;
                 }
 
-                draw.SetEnabled(component.CanEdit);
+                // Projectにあるプレハブそのものには、引く画面がない。
+                draw.SetEnabled(component.CanEdit && !EditorUtility.IsPersistent(component));
                 count.text = $"道路: {component.Network.Roads.Count} 本";
                 problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
                 problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;

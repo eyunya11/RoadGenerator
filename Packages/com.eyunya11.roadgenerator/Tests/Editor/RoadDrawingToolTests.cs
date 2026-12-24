@@ -8,6 +8,7 @@ using UnityEditor.EditorTools;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace RoadGenerator.UnityEditorTools.Tests
@@ -15,6 +16,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
     public class RoadDrawingToolTests
     {
         private const string ScenePath = "Assets/RoadDrawingToolTests.unity";
+
+        private const string PrefabPath = "Assets/RoadDrawingToolTests.prefab";
 
         private SceneInput _input;
         private RoadNetworkComponent _component;
@@ -36,6 +39,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Selection.activeObject = null;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.DeleteAsset(ScenePath);
+            AssetDatabase.DeleteAsset(PrefabPath);
             RoadDrawingSettings.instance.Reset();
         }
 
@@ -351,15 +355,62 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void NewerData_CannotBeDrawnOn()
         {
-            var network = new RoadNetwork { Version = RoadNetwork.CurrentVersion + 1 };
             ToolManager.RestorePreviousPersistentTool();
-            _component.Network = network;
-            var tool = ScriptableObject.CreateInstance<RoadDrawingTool>();
+            _component.Network = new RoadNetwork { Version = RoadNetwork.CurrentVersion + 1 };
+            ActiveEditorTracker.sharedTracker.ForceRebuild();
+            try
+            {
+                ToolManager.SetActiveTool<RoadDrawingTool>();
+            }
+            catch (InvalidOperationException)
+            {
+                // 使えない道具は、Unityが断ることがある。
+            }
 
-            Assert.That(tool.IsAvailable(), Is.False);
-            Object.DestroyImmediate(tool);
-            _input.Click(new Vector3(0, 0, 0));
-            Assert.That(network.Roads, Is.Empty);
+            Assert.That(RoadDrawingTool.Active, Is.Null);
+        }
+
+        [Test]
+        public void AltBeforeTheRelease_StillPlacesThePoint()
+        {
+            _input.Press(new Vector3(20, 0, 0));
+            Assert.That(GUIUtility.hotControl, Is.Not.Zero);
+            _input.Release(new Vector3(20, 0, 0), EventModifiers.Alt);
+
+            Assert.That(GUIUtility.hotControl, Is.Zero);
+            Assert.That(Points, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void LeavingWhilePressing_ReleasesTheMouse()
+        {
+            _input.Press(new Vector3(20, 0, 0));
+            Tools.current = Tool.Move;
+
+            Assert.That(GUIUtility.hotControl, Is.Zero);
+        }
+
+        [Test]
+        public void NoTypes_KeepsThePoints()
+        {
+            _component.Types = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            DrawCorner();
+            _input.Key(KeyCode.Return);
+
+            Assert.That(Points, Is.EqualTo(3));
+            Assert.That(_component.Network.Roads, Is.Empty);
+        }
+
+        [Test]
+        public void PrefabAsset_CannotBeDrawnOn()
+        {
+            ToolManager.RestorePreviousPersistentTool();
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(_component.gameObject, PrefabPath);
+            Button Find(RoadNetworkComponent component) => Editor.CreateEditor(component).CreateInspectorGUI()
+                .Query<Button>().Where(button => button.text == "道路を引く").First();
+
+            Assert.That(Find(_component).enabledSelf, Is.True);
+            Assert.That(Find(prefab.GetComponent<RoadNetworkComponent>()).enabledSelf, Is.False);
         }
 
         private int Points => RoadDrawingTool.Active == null ? 0 : RoadDrawingTool.Active.Points.Count;

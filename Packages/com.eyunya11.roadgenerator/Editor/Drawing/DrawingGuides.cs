@@ -53,9 +53,11 @@ namespace RoadGenerator.UnityEditorTools
                 {
                     string name = DrawingText.Snap(snap.Kind, snap.Second);
                     string label = DrawingText.Label(tool.Preview, heightOffset);
+                    string error = tool.Preview?.Error == EditError.UnknownType
+                        ? DrawingText.Error(EditError.UnknownType) : "";
                     DrawText(
                         snap.Position.ToVector3(),
-                        string.Join("\n", new[] { name, label }.Where(text => text != "")), Color.white, used);
+                        string.Join("\n", new[] { name, label, error }.Where(text => text != "")), Color.white, used);
                 }
 
                 if (tool.Preview != null)

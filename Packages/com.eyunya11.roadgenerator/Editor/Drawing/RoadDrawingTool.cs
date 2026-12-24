@@ -34,6 +34,7 @@ namespace RoadGenerator.UnityEditorTools
         private Vector2 _pressPosition;
         private Vector2 _rightPressPosition;
         private int _pressCount;
+        private int _pressControl;
 
         /// <summary>今使っている道具。使っていなければ null。</summary>
         public static RoadDrawingTool Active { get; private set; }
@@ -66,6 +67,11 @@ namespace RoadGenerator.UnityEditorTools
         public override void OnWillBeDeactivated()
         {
             Undo.undoRedoPerformed -= Refresh;
+            if (_pressControl != 0 && GUIUtility.hotControl == _pressControl)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
             Cancel();
             DestroyImmediate(_draft);
             _aim = null;
@@ -142,7 +148,11 @@ namespace RoadGenerator.UnityEditorTools
         {
             // 右のドラッグなどで視点を動かしている間は、標準の操作に任せる。
             bool isBusy = GUIUtility.hotControl != 0 && GUIUtility.hotControl != control;
-            if (Tools.viewToolActive || input.alt || isBusy)
+
+            // 押したあとにAltを押しても、離したことは必ず受け取る。
+            bool isRelease = input.type == EventType.MouseUp && input.button == 0
+                && GUIUtility.hotControl == control;
+            if (!isRelease && (Tools.viewToolActive || input.alt || isBusy))
             {
                 return;
             }
@@ -157,12 +167,13 @@ namespace RoadGenerator.UnityEditorTools
             {
                 case EventType.MouseDown when input.button == 0:
                     GUIUtility.hotControl = control;
+                    _pressControl = control;
                     _pressAim = _aim;
                     _pressPosition = input.mousePosition;
                     _pressCount = input.clickCount;
                     input.Use();
                     break;
-                case EventType.MouseUp when input.button == 0 && GUIUtility.hotControl == control:
+                case EventType.MouseUp when isRelease:
                     GUIUtility.hotControl = 0;
                     Release(input.mousePosition);
                     input.Use();
@@ -284,17 +295,29 @@ namespace RoadGenerator.UnityEditorTools
         private void Finish()
         {
             RoadDraft draft = CurrentDraft();
-            Cancel();
             if (draft.Points.Count < 2)
             {
+                Cancel();
                 return;
             }
 
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(_component, UndoName);
-            _component.Edit(editor => RoadDrawing.Commit(editor, draft));
+            EditResult result = _component.Edit(editor => RoadDrawing.Commit(editor, draft));
+            if (!result.Success)
+            {
+                // 置いた点は残し、設定を直してから引き終われるようにする。
+                if (SceneView.lastActiveSceneView != null)
+                {
+                    SceneView.lastActiveSceneView.ShowNotification(new GUIContent(DrawingText.Error(result.Error)));
+                }
+
+                return;
+            }
+
             PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
             Undo.FlushUndoRecordObjects();
+            Cancel();
             Undo.IncrementCurrentGroup();
         }
 

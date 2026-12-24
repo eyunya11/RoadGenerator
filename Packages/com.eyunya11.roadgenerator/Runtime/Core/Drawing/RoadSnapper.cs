@@ -62,8 +62,15 @@ namespace RoadGenerator.Core
                 .Where(line => line.GapTo(aim.Plan) <= reach * PointReach && line.IsAhead(aim.Plan))
                 .ToList();
 
-            FindEnds(index, query, best);
-            FindRoads(index, query, reach, isOnRoad ? hit.Position.Y : (double?)null, last, lines, best);
+            double? level = isOnRoad ? hit.Position.Y : (double?)null;
+            FindEnds(index, query, level, best);
+            FindRoads(index, query, reach, level, last, lines, best);
+            if (best.Result != null && isOnRoad)
+            {
+                // 道路の上を指しているのに、つながらない点や、橋の下の地面の点を選ばない。
+                return best.Result;
+            }
+
             FindCrossings(reach, height, lines, best);
             foreach (Line line in lines)
             {
@@ -147,7 +154,8 @@ namespace RoadGenerator.Core
         }
 
         // 高架の端は、地面に当たった位置から離れて見えるので、光線との離れで比べる。
-        private static void FindEnds(RoadIndex index, SnapQuery query, Choice best)
+        /// <param name="level">マウスが載っている道路の高さ。載っていなければ null。</param>
+        private static void FindEnds(RoadIndex index, SnapQuery query, double? level, Choice best)
         {
             double bestGap = double.PositiveInfinity;
             double bestDepth = double.PositiveInfinity;
@@ -163,7 +171,8 @@ namespace RoadGenerator.Core
                 {
                     double gap = query.Ray.GapTo(position);
                     double depth = query.Ray.DistanceTo(position);
-                    if (gap > query.ReachAt(depth) * PointReach)
+                    bool isHidden = level != null && position.Y < level.Value - SameLevel;
+                    if (isHidden || gap > query.ReachAt(depth) * PointReach)
                     {
                         continue;
                     }
