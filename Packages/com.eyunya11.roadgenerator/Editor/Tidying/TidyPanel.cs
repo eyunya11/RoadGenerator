@@ -42,12 +42,14 @@ namespace RoadGenerator.UnityEditorTools
             {
                 formatListItemCallback = NameOfType, formatSelectedValueCallback = NameOfType,
             };
+            var grade = new Label { name = "Grade" };
+            var graph = new GradeGraph();
             var error = new Label { style = { whiteSpace = WhiteSpace.Normal } };
             var ends = new VisualElement { style = { flexDirection = FlexDirection.Row } };
             ends.Add(new Button(() => Run(tidier => tidier.Decide())) { name = "Decide", text = "決める（Enter）" });
             ends.Add(new Button(() => Run(tidier => tidier.Cancel())) { name = "Cancel", text = "やめる（Esc）" });
             foreach (VisualElement element in new VisualElement[]
-                { title, shape, ease, rise, gap, left, height, reversed, type, error, ends })
+                { title, shape, ease, rise, gap, left, height, reversed, type, grade, graph, error, ends })
             {
                 preview.Add(element);
             }
@@ -171,6 +173,10 @@ namespace RoadGenerator.UnityEditorTools
                     SetShown(field, kind == TidyKind.Copy);
                 }
 
+                grade.text = DrawingText.GradeChange(tool.Tidier.Before, tool.Tidier.After);
+                graph.Show(tool.Tidier.Before, tool.Tidier.After);
+                SetShown(grade, grade.text != "");
+                SetShown(graph, grade.text != "");
                 error.text = DrawingText.Error(tool.Tidier.Preview.Error);
                 SetShown(error, error.text != "");
             }

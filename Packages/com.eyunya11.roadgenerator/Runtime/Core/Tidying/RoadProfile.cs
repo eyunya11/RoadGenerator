@@ -39,7 +39,6 @@ namespace RoadGenerator.Core
             double length = shapes.Sum(shape => shape.Length);
             var distances = new double[Count];
             var heights = new double[Count];
-            double steepest = 0;
             int part = 0;
             double before = 0;
             for (int i = 0; i < Count; i++)
@@ -53,12 +52,13 @@ namespace RoadGenerator.Core
 
                 double along = distances[i] - before;
                 HeightProfile profile = shapes[part].Heights;
-                bool isReversed = parts[part].IsReversed;
-                double distance = isReversed ? shapes[part].Length - along : along;
-                heights[i] = profile.HeightAt(distance);
-                double grade = profile.GradeAt(distance) * (isReversed ? -1 : 1);
-                steepest = Math.Abs(grade) > Math.Abs(steepest) ? grade : steepest;
+                heights[i] = profile.HeightAt(parts[part].IsReversed ? shapes[part].Length - along : along);
             }
+
+            // 警告の数字と同じになるように、道路ごとの値を使う。
+            double steepest = shapes.Zip(
+                    parts, (shape, item) => shape.Heights.SteepestGrade * (item.IsReversed ? -1 : 1))
+                .OrderByDescending(Math.Abs).First();
 
             return new RoadProfile(distances, heights, steepest);
         }

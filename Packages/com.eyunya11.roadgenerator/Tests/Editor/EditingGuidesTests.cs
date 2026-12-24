@@ -75,6 +75,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [TestCase("end")]
         [TestCase("group")]
         [TestCase("box")]
+        [TestCase("heights")]
+        [TestCase("tidying")]
         [TestCase("broken")]
         public void Repaint_LeavesNoErrors(string state)
         {
@@ -106,6 +108,20 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 case "box":
                     Input.Press(Input.PositionOf(new Vector3(70, 0, -20)), EventModifiers.Shift);
                     Input.Pull(Input.PositionOf(new Vector3(30, 0, 60)), EventModifiers.Shift);
+                    break;
+                case "heights":
+                    RoadDrawingSettings.instance.Slope.Kind = SlopeKind.Hill;
+                    Active.Selection.SelectRoad(Component.Network, RoadId);
+                    Active.Tidier.Begin(TidyKind.Slope);
+                    Active.Tidier.Decide();
+                    Assert.That(Road.Heights, Is.Not.Empty);
+                    break;
+                case "tidying":
+                    RoadDrawingSettings.instance.Slope.Kind = SlopeKind.Hill;
+                    RoadDrawingSettings.instance.Slope.Rise = 20;
+                    Active.Selection.SelectRoad(Component.Network, RoadId);
+                    Active.Tidier.Begin(TidyKind.Slope);
+                    Assert.That(Active.Tidier.Preview.Warnings, Is.Not.Empty);
                     break;
                 case "broken":
                     Active.Selection.SelectRoad(Component.Network, RoadId);

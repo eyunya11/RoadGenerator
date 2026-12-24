@@ -7,6 +7,7 @@ using RoadGenerator.UnityRuntime;
 using UnityEditor;
 using UnityEditor.EditorTools;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
@@ -314,6 +315,67 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(IsShown(ease), Is.False);
             Assert.That(IsShown(panel.Q<DoubleField>("Rise")));
             Assert.That(Tidier.Preview.Network.Roads[0].Heights, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void Grade_IsShownBeforeAndAfter()
+        {
+            Component.Edit(editor => editor.MovePoints(
+                new[] { RoadPointId.Node(Road.EndNodeId) }, new Vec3(0, -8, 0)));
+            Selected.SelectRoad(Component.Network, RoadId);
+            Settings.Slope.Kind = SlopeKind.Even;
+            Tidier.Begin(TidyKind.Slope);
+            Assert.That(
+                DrawingText.GradeChange(Tidier.Before, Tidier.After), Is.EqualTo("いちばん急な勾配 5.0 % → 5.0 %"));
+            Assert.That(DrawingText.GradeChange(null, Tidier.After), Is.EqualTo("いちばん急な勾配 5.0 %"));
+            Assert.That(DrawingText.GradeChange(null, null), Is.Empty);
+
+            VisualElement panel = AddPanel();
+            Assert.That(IsShown(panel.Q<GradeGraph>()));
+            Assert.That(panel.Q<Label>("Grade").text, Does.StartWith("いちばん急な勾配"));
+        }
+
+        [Test]
+        public void DrawingSettings_AreHiddenWhileTheyAreNotUsed()
+        {
+            Assert.That(IsDrawingShown());
+            Begin(TidyKind.Copy);
+            Assert.That(IsDrawingShown(), Is.False);
+            Tidier.Cancel();
+            Assert.That(IsDrawingShown());
+
+            // 端をつなぐときは、「種類」を使う。
+            Use(RoadTestScene.TwoRoads());
+            SelectNodes(Component.Network.Roads[0].EndNodeId, Component.Network.Roads[1].EndNodeId);
+            Tidier.Begin(TidyKind.Connect);
+            Assert.That(IsDrawingShown());
+
+            static bool IsDrawingShown() =>
+                IsShown(new RoadDrawingOverlay().CreatePanelContent().Q("Drawing"));
+        }
+
+        [Test]
+        public void Graph_DrawsAnything()
+        {
+            Tidier.Cancel();
+            Selected.SelectRoad(Component.Network, RoadId);
+            Tidier.Begin(TidyKind.Slope);
+            RoadProfile hill = Tidier.After;
+            Use(RoadTestScene.Network(RoadTestScene.City, new Vec3(0, 0, 0), new Vec3(80, 0, 0)));
+            Selected.SelectRoad(Component.Network, RoadId);
+            Tidier.Begin(TidyKind.Slope);
+            RoadProfile flat = Tidier.After;
+
+            var graph = new GradeGraph();
+            Input.View.rootVisualElement.Add(graph);
+            foreach ((RoadProfile before, RoadProfile after) in new[]
+                { (null, null), (null, hill), (hill, flat), (flat, flat), (flat, null) })
+            {
+                graph.Show(before, after);
+                Input.Repaint();
+            }
+
+            LogAssert.NoUnexpectedReceived();
         }
 
         [Test]

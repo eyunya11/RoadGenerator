@@ -55,10 +55,22 @@ namespace RoadGenerator.UnityEditorTools
                     || network.Roads.Sum(other =>
                         (other.StartNodeId == id ? 1 : 0) + (other.EndNodeId == id ? 1 : 0)) > 1;
                 items.Add(new RoadMenuItem("切り離す", () => Detach(tool, grip), isEnabled: isJoined));
+                items.Add(new RoadMenuItem(
+                    "1本につなぐ", () => Run(tool, "1本につなぐ", editor => editor.Join(id)),
+                    isEnabled: new RoadNetworkEditor(network, component.TypeSource).CanJoin(id)));
             }
-            else if (grip.Kind != GripKind.Line)
+            else
             {
-                AddCornerItems(tool, grip, road.Corners[grip.CornerIndex], items);
+                // 制御点で直したカーブの上は、角の扱いになるので、ここには来ない。
+                if (grip.Kind == GripKind.Line || grip.Kind == GripKind.Curve)
+                {
+                    items.Add(new RoadMenuItem("ここで分ける", () => Split(tool, grip)));
+                }
+
+                if (grip.Kind != GripKind.Line)
+                {
+                    AddCornerItems(tool, grip, road.Corners[grip.CornerIndex], items);
+                }
             }
 
             items.Add(new RoadMenuItem(
@@ -115,6 +127,31 @@ namespace RoadGenerator.UnityEditorTools
             {
                 // 制御点は、その角だけを選んでいるときに出る。
                 tool.Selection.Select(tool.Component.Network, grip.Point);
+                tool.Refresh();
+            }
+        }
+
+        private static void Split(RoadDrawingTool tool, RoadGrip grip)
+        {
+            RoadShape shape = tool.Component == null ? null : tool.Component.Index.Shape(grip.RoadId);
+            if (shape == null)
+            {
+                return;
+            }
+
+            double distance = shape.Plan.Nearest(grip.Position.Plan).Distance;
+            int made = 0;
+            bool isDone = Run(tool, "道路を分ける", editor =>
+            {
+                EditResult result = editor.Split(grip.RoadId, distance);
+                made = result.RoadId;
+                return result;
+            });
+            if (isDone)
+            {
+                tool.Selection.Select(
+                    tool.Component.Network,
+                    RoadPointId.Node(tool.Component.Network.FindRoad(made).StartNodeId));
                 tool.Refresh();
             }
         }

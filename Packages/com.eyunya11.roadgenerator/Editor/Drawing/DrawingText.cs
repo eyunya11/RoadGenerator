@@ -168,6 +168,16 @@ namespace RoadGenerator.UnityEditorTools
             _ => "隣の道路に合わせる",
         };
 
+        /// <summary>いちばん急な勾配が、どう変わるか。上りか下りかは区別しない。</summary>
+        /// <param name="before">なければ null。</param>
+        /// <param name="after">なければ null。</param>
+        public static string GradeChange(RoadProfile before, RoadProfile after)
+        {
+            string[] grades = new[] { before, after }.Where(profile => profile != null)
+                .Select(profile => $"{Math.Abs(profile.SteepestGrade) * 100:F1} %").ToArray();
+            return grades.Length == 0 ? "" : $"いちばん急な勾配 {string.Join(" → ", grades)}";
+        }
+
         /// <summary>道路を作れない理由。</summary>
         public static string Error(EditError error) => error switch
         {

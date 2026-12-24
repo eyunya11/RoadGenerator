@@ -5,6 +5,18 @@ namespace RoadGenerator.Core.Tests
 {
     public class RoadProfileTests : TidyingFixture
     {
+        [TestCase(8)]
+        [TestCase(-8)]
+        public void SteepestGrade_IsTheSameAsTheWarnings(double height)
+        {
+            // いちばん急な所が1点だけになり、一定の間隔で測ると見落とす。
+            int road = Add(City, (0, 0, 0), (61, height / 2, 0), (120, height, 0));
+            SetHeights(road, (45, 0), (70.3, height));
+            double expected = Shape(road).Heights.SteepestGrade;
+            RoadProfile profile = RoadProfile.Along(Network, Types, Whole(road).Parts);
+            Assert.That(profile.SteepestGrade, Is.EqualTo(expected).Within(1e-9));
+        }
+
         [Test]
         public void Profile_FollowsTheHill()
         {
