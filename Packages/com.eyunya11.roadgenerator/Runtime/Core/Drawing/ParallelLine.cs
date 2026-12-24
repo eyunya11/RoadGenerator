@@ -7,6 +7,7 @@ namespace RoadGenerator.Core
     internal static class ParallelLine
     {
         private const double SmallestGap = 0.01;
+        private const double ShortestFreeCurve = 0.5;
 
         /// <param name="main">引いている線だけで作った、1本目の道路。</param>
         /// <param name="plan">1本目の中心線。角の半径を、2本目の半径の基準にする。</param>
@@ -40,9 +41,11 @@ namespace RoadGenerator.Core
 
                 // 前後の区間をずらした線の交点。
                 Vec2 miter = (right + nextRight) * (gap / (1 + Vec2.Dot(right, nextRight)));
-                corners.Add(CreateCorner(
-                    new Vec3(solved.Position + miter, main[solved.Index].Position.Y),
-                    solved.Radius + Math.Sign(solved.Turn) * gap));
+                RoadCorner source = main[solved.Index];
+                var position = new Vec3(solved.Position + miter, source.Position.Y);
+                corners.Add(
+                    (source.Mode == CornerMode.Free ? CreateFree(position, source, solved, gap) : null)
+                    ?? CreateCorner(position, solved.Radius + Math.Sign(solved.Turn) * gap));
                 previous = solved.Position;
             }
 
@@ -53,6 +56,27 @@ namespace RoadGenerator.Core
         }
 
         private static Vec2 RightOf(Vec2 from, Vec2 to) => (to - from).Normalized().Left() * -1;
+
+        /// <summary>制御点で直した角を、同じ形のまま、外側なら伸ばし、内側なら縮める。</summary>
+        /// <returns>内側で、カーブを作る長さが残らなければ null。</returns>
+        private static RoadCorner CreateFree(Vec3 position, RoadCorner source, SolvedCorner solved, double gap)
+        {
+            double shift = Math.Tan(solved.Turn / 2) * gap;
+            double start = solved.StartLength + shift;
+            double end = solved.EndLength + shift;
+            if (solved.StartLength <= 0 || start < ShortestFreeCurve || end < ShortestFreeCurve)
+            {
+                return null;
+            }
+
+            RoadCorner corner = source.Clone();
+            corner.Position = position;
+            corner.StartLength = start;
+            corner.StartHandle = solved.StartHandle * start / solved.StartLength;
+            corner.EndHandle = solved.EndHandle * end / solved.EndLength;
+            corner.EndLength = end;
+            return corner;
+        }
 
         private static RoadCorner CreateCorner(Vec3 position, double radius) =>
             Vec3.IsNumber(radius) && radius > 0

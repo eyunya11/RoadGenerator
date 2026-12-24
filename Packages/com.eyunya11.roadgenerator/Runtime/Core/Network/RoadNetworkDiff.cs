@@ -42,6 +42,7 @@ namespace RoadGenerator.Core
             a.StartNodeId == b.StartNodeId && a.EndNodeId == b.EndNodeId
             && a.TypeId == b.TypeId && a.HasCollider == b.HasCollider
             && HasSameItems(a.Corners, b.Corners, HasSameValues)
+            && HasSameItems(a.Heights, b.Heights, HasSameValues)
             && HasSameItems(a.Ranges, b.Ranges, HasSameValues);
 
         private static bool HasSameItems<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>
@@ -52,6 +53,9 @@ namespace RoadGenerator.Core
             && a.ModeBeforeFree == b.ModeBeforeFree
             && a.StartLength.Equals(b.StartLength) && a.StartHandle.Equals(b.StartHandle)
             && a.EndHandle.Equals(b.EndHandle) && a.EndLength.Equals(b.EndLength);
+
+        private static bool HasSameValues(RoadHeight a, RoadHeight b) =>
+            a.Distance.Equals(b.Distance) && a.Height.Equals(b.Height);
 
         private static bool HasSameValues(RoadRange a, RoadRange b) =>
             a.Start.Equals(b.Start) && a.End.Equals(b.End) && a.Side == b.Side && a.Kind == b.Kind

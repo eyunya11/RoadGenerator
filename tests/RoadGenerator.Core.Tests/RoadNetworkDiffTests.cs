@@ -27,6 +27,7 @@ namespace RoadGenerator.Core.Tests
             _second = editor.AddRoad(Rural, Points((50, 50), (90, 50))).RoadId;
             editor.AddRoad(City, Points((0, 200), (50, 200)));
             _before.FindRoad(_first).Ranges.Add(new RoadRange { Start = 10, End = 20 });
+            _before.FindRoad(_first).Heights.Add(new RoadHeight { Distance = 10, Height = 1 });
             _after = _before.Clone();
             _editor = new RoadNetworkEditor(_after, new RoadTypeLibrary(StandardRoadTypes.All));
         }
@@ -74,14 +75,15 @@ namespace RoadGenerator.Core.Tests
         {
             Road road = _after.FindRoad(_first);
             object target = owner == typeof(Road) ? road
-                : owner == typeof(RoadCorner) ? (object)road.Corners[0] : road.Ranges[0];
+                : owner == typeof(RoadCorner) ? (object)road.Corners[0]
+                : owner == typeof(RoadHeight) ? (object)road.Heights[0] : road.Ranges[0];
             field.SetValue(target, Changed(field.GetValue(target)));
 
             Assert.That(RoadNetworkDiff.ChangedRoadIds(_before, _after), Does.Contain(_first));
         }
 
         private static IEnumerable<TestCaseData> Fields() =>
-            from owner in new[] { typeof(Road), typeof(RoadCorner), typeof(RoadRange) }
+            from owner in new[] { typeof(Road), typeof(RoadCorner), typeof(RoadRange), typeof(RoadHeight) }
             from field in owner.GetFields(BindingFlags.Public | BindingFlags.Instance)
             where field.Name != nameof(Road.Id)
             select new TestCaseData(owner, field).SetName($"EveryField_IsCompared({owner.Name}.{field.Name})");
@@ -96,6 +98,7 @@ namespace RoadGenerator.Core.Tests
             Enum choice => Enum.GetValues(choice.GetType()).Cast<object>().First(other => !other.Equals(choice)),
             List<RoadCorner> _ => new List<RoadCorner>(),
             List<RoadRange> _ => new List<RoadRange>(),
+            List<RoadHeight> _ => new List<RoadHeight>(),
             _ => throw new NotSupportedException($"{value} を変える方法を、このテストに足す"),
         };
 

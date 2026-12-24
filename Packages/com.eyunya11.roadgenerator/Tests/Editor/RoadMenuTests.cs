@@ -40,7 +40,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             string[] paths = Open(OnSecond).Select(item => item.Path).ToArray();
 
             Assert.That(Selected.RoadIds, Is.EquivalentTo(new[] { Second.Id }));
-            Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(new[] { "道路を消す" }));
+            Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(new[] { "ここで分ける", "道路を消す" }));
             Assert.That(paths.Count(path => path.StartsWith("種類/")), Is.EqualTo(StandardRoadTypes.All.Count));
             Assert.That(
                 _shown[0].Single(item => item.IsChecked).Path, Is.EqualTo("種類/田舎の細い道"));
@@ -62,10 +62,55 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
-        public void Curve_OffersTheSameAsItsCorner()
+        public void Curve_OffersTheSameAsItsCornerAndSplitting()
         {
-            int count = Open(Corner).Count;
-            Assert.That(Open(Middle()), Has.Count.EqualTo(count));
+            string[] corner = Open(Corner).Select(item => item.Path).ToArray();
+            string[] curve = Open(Middle()).Select(item => item.Path).ToArray();
+            Assert.That(curve.Except(corner), Is.EqualTo(new[] { "ここで分ける" }));
+            Assert.That(corner.Except(curve), Is.Empty);
+        }
+
+        [Test]
+        public void Split_SelectsTheNewEndAndCanBeUndone([Values] bool isOnCurve)
+        {
+            string before = JsonUtility.ToJson(Component.Network);
+            double length = Length();
+            Vector3 place = isOnCurve ? Middle() : new Vector3(6, 0, 0);
+            OpenAndFind(place, "ここで分ける").Run();
+
+            Assert.That(Component.Network.Roads, Has.Count.EqualTo(3));
+            Assert.That(Selected.Points.Single(), Is.EqualTo(RoadPointId.Node(Road.EndNodeId)));
+            AssertNear(NodeAt(Road.EndNodeId), place);
+            Assert.That(
+                Length() + Component.Index.Shape(Component.Network.Roads[2].Id).Length,
+                Is.EqualTo(length).Within(0.01));
+
+            Undo.PerformUndo();
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void FreeCurve_CannotBeSplit()
+        {
+            Component.Edit(editor => RoadEditing.BeginFree(editor, RoadPointId.Corner(RoadId, 0)));
+            Assert.That(Open(Middle()).Any(item => item.Path == "ここで分ける"), Is.False);
+        }
+
+        [Test]
+        public void SplitEnd_CanBeJoinedAgain()
+        {
+            OpenAndFind(new Vector3(6, 0, 0), "ここで分ける").Run();
+            OpenAndFind(new Vector3(6, 0, 0), "1本につなぐ").Run();
+            Assert.That(Component.Network.Roads, Has.Count.EqualTo(2));
+            Assert.That(Road.Corners, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void DifferentTypes_CannotBeJoined()
+        {
+            Component.Edit(editor =>
+                editor.AddRoad("residential", new[] { new Vec3(50, 0, 40), new Vec3(90, 0, 40) }));
+            Assert.That(OpenAndFind(new Vector3(50.8f, 0, 40), "1本につなぐ").IsEnabled, Is.False);
         }
 
         [Test]

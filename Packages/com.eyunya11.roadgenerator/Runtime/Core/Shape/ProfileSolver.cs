@@ -1,31 +1,71 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
-    /// <summary>端と角の高さから、道路に沿った高さを決める。</summary>
+    /// <summary>端、角、高さの点から、道路に沿った高さを決める。</summary>
     public static class ProfileSolver
     {
         private const double SameGrade = 1e-6;
         private const double ShortestLeg = 1e-9;
+        private const double SamePoint = 0.01;
 
         public static HeightProfile Solve(
-            PlanCurve plan, double startHeight, IReadOnlyList<RoadCorner> corners, double endHeight,
-            DesignStandard standard)
+            PlanCurve plan, double startHeight, IReadOnlyList<RoadCorner> corners,
+            IReadOnlyList<RoadHeight> heights, double endHeight, DesignStandard standard)
         {
-            int last = plan.Corners.Count + 1;
-            var distances = new double[last + 1];
-            var heights = new double[last + 1];
-            heights[0] = startHeight;
-            distances[last] = plan.Length;
-            heights[last] = endHeight;
-            for (int i = 1; i < last; i++)
+            var points = new List<(double Distance, double Height)> { (0, startHeight) };
+            points.AddRange(plan.Corners.Select(
+                corner => (corner.MiddleDistance, corners[corner.Index].Position.Y)));
+            points.Add((plan.Length, endHeight));
+            foreach (RoadHeight height in heights.OrderBy(height => height.Distance))
             {
-                SolvedCorner corner = plan.Corners[i - 1];
-                distances[i] = corner.MiddleDistance;
-                heights[i] = corners[corner.Index].Position.Y;
+                int next = points.FindIndex(point => point.Distance >= height.Distance);
+                if (next > 0 && points[next].Distance - height.Distance > SamePoint
+                    && height.Distance - points[next - 1].Distance > SamePoint)
+                {
+                    points.Insert(next, (height.Distance, height.Height));
+                }
             }
 
+            return Solve(points, standard);
+        }
+
+        /// <param name="points">距離の順。両端を含む。</param>
+        internal static HeightProfile Solve(List<(double Distance, double Height)> points, DesignStandard standard)
+        {
+            RemoveUnbent(points);
+            return Round(points, standard);
+        }
+
+        /// <summary>勾配が変わらない点を外す。残すと、隣の点を丸める長さが足りなくなる。</summary>
+        private static void RemoveUnbent(List<(double Distance, double Height)> points)
+        {
+            for (int i = 1; i < points.Count - 1;)
+            {
+                double before = points[i].Distance - points[i - 1].Distance;
+                double after = points[i + 1].Distance - points[i].Distance;
+                bool isUnbent = before > ShortestLeg && after > ShortestLeg
+                    && Math.Abs((points[i + 1].Height - points[i].Height) / after
+                        - (points[i].Height - points[i - 1].Height) / before) < SameGrade;
+                if (isUnbent)
+                {
+                    points.RemoveAt(i);
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+
+        private static HeightProfile Round(
+            IReadOnlyList<(double Distance, double Height)> points, DesignStandard standard)
+        {
+            int last = points.Count - 1;
+            double[] distances = points.Select(point => point.Distance).ToArray();
+            double[] heights = points.Select(point => point.Height).ToArray();
             var legs = new double[last];
             var grades = new double[last];
             for (int i = 0; i < last; i++)
@@ -52,15 +92,7 @@ namespace RoadGenerator.Core
             return new HeightProfile(distances, heights, grades, halfLengths);
         }
 
-        private static double CurveLength(double change, DesignStandard standard)
-        {
-            if (Math.Abs(change) < SameGrade)
-            {
-                return 0;
-            }
-
-            double radius = change < 0 ? standard.CrestRadius : standard.SagRadius;
-            return Math.Max(standard.MinVerticalLength, radius * Math.Abs(change));
-        }
+        private static double CurveLength(double change, DesignStandard standard) =>
+            Math.Abs(change) < SameGrade ? 0 : standard.VerticalLength(change);
     }
 }

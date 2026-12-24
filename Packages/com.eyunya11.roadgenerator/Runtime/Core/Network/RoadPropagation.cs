@@ -13,7 +13,7 @@ namespace RoadGenerator.Core
 
         private readonly RoadNetwork _network;
         private readonly IRoadTypeSource _types;
-        private readonly Dictionary<int, RoadShape> _before = new Dictionary<int, RoadShape>();
+        private readonly Dictionary<int, OldRoad> _before = new Dictionary<int, OldRoad>();
 
         public RoadPropagation(RoadNetwork network, IRoadTypeSource types)
         {
@@ -21,16 +21,19 @@ namespace RoadGenerator.Core
             _types = types;
         }
 
-        /// <summary>変える前の形を覚える。場所ごとの変更と付いている点を、同じ場所へ移すために使う。</summary>
-        public void Remember(IEnumerable<int> roadIds)
+        /// <summary>変える前の形を覚える。場所ごとの変更、高さの点、付いている点を、同じ場所へ移すために使う。</summary>
+        /// <param name="movesHeights">高さの点も移すか。編集で決めた高さをそのまま使うときは false。</param>
+        public void Remember(IEnumerable<int> roadIds, bool movesHeights = true)
         {
             foreach (int id in roadIds)
             {
                 Road road = _network.FindRoad(id);
-                bool isNeeded = road.Ranges.Count > 0 || _network.Nodes.Any(node => node.OnRoadId == id);
+                bool isNeeded = road.Ranges.Count > 0 || (movesHeights && road.Heights.Count > 0)
+                    || _network.Nodes.Any(node => node.OnRoadId == id);
                 if (isNeeded && !_before.ContainsKey(id))
                 {
-                    _before[id] = RoadShapeBuilder.Build(_network, road, _types);
+                    RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
+                    _before[id] = shape == null ? null : new OldRoad(_network, road, shape, movesHeights);
                 }
             }
         }
@@ -57,14 +60,14 @@ namespace RoadGenerator.Core
 
         private void Update(Road road, ISet<int> changed)
         {
-            _before.TryGetValue(road.Id, out RoadShape before);
+            _before.TryGetValue(road.Id, out OldRoad before);
             RoadShape shape = PlaceOwnEnds(road, before, changed);
             if (shape == null)
             {
                 return;
             }
 
-            DistanceMapper mapper = before == null ? null : new DistanceMapper(before, shape);
+            DistanceMapper mapper = before?.MapTo(shape);
             if (mapper != null)
             {
                 road.Ranges = road.Ranges.Select(mapper.Map).ToList();
@@ -84,11 +87,11 @@ namespace RoadGenerator.Core
 
         /// <summary>自分自身の途中に付いている端を置く。端が動くと形も変わるので、落ち着くまで繰り返す。</summary>
         /// <returns>最後の形。</returns>
-        private RoadShape PlaceOwnEnds(Road road, RoadShape before, ISet<int> changed)
+        private RoadShape PlaceOwnEnds(Road road, OldRoad before, ISet<int> changed)
         {
             RoadNode[] nodes = _network.Nodes.Where(n => n.OnRoadId == road.Id && road.Uses(n.Id)).ToArray();
-            RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
-            DistanceMapper mapper = before == null || shape == null ? null : new DistanceMapper(before, shape);
+            RoadShape shape = Rebuild(road, before);
+            DistanceMapper mapper = before?.MapTo(shape);
             for (int pass = 0; pass < SelfPasses && shape != null && nodes.Length > 0; pass++)
             {
                 bool isSettled = true;
@@ -110,7 +113,7 @@ namespace RoadGenerator.Core
                     break;
                 }
 
-                shape = RoadShapeBuilder.Build(_network, road, _types);
+                shape = Rebuild(road, before);
                 mapper = null;
             }
 
@@ -120,6 +123,32 @@ namespace RoadGenerator.Core
             }
 
             return shape;
+        }
+
+        /// <summary>高さの点を移してから、形を作る。</summary>
+        private RoadShape Rebuild(Road road, OldRoad before)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
+            if (shape == null || before == null || before.Heights.Count == 0)
+            {
+                return shape;
+            }
+
+            // 端が落ち着くまで何度も作り直すので、毎回、変える前の高さから求める。
+            DistanceMapper mapper = before.MapTo(shape);
+            road.Heights = before.Heights.Select(mapper.Map).ToList();
+            var line = new HeightLine(_network, road, shape.Plan);
+            if (road.Corners.Count == before.CornerCount && line.Count == before.Line.Count)
+            {
+                // 端と角の高さが変わった分だけを分ける。横に動いて長さが変わっただけなら、高さは変えない。
+                HeightLine rise = line.RiseFrom(before.Line);
+                foreach (RoadHeight height in road.Heights)
+                {
+                    height.Height += rise.At(height.Distance);
+                }
+            }
+
+            return RoadShapeBuilder.Build(_network, road, _types);
         }
 
         /// <summary>道路の上に置けなかった端を、切り離す。</summary>
@@ -206,6 +235,30 @@ namespace RoadGenerator.Core
                 int host = _network.FindNode(nodeId)?.OnRoadId ?? 0;
                 return host != id && remaining.Contains(host);
             }
+        }
+
+        /// <summary>変える前の道路。</summary>
+        private sealed class OldRoad
+        {
+            private readonly RoadShape _shape;
+
+            public OldRoad(RoadNetwork network, Road road, RoadShape shape, bool movesHeights)
+            {
+                _shape = shape;
+                CornerCount = road.Corners.Count;
+                Line = new HeightLine(network, road, shape.Plan);
+                Heights = movesHeights ? road.Clone().Heights : new List<RoadHeight>();
+            }
+
+            public int CornerCount { get; }
+
+            public HeightLine Line { get; }
+
+            /// <summary>移す高さの点。</summary>
+            public IReadOnlyList<RoadHeight> Heights { get; }
+
+            public DistanceMapper MapTo(RoadShape shape) =>
+                shape == null ? null : new DistanceMapper(_shape, shape);
         }
     }
 }

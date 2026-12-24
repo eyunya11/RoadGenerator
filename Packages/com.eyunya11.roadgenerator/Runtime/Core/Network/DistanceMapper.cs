@@ -59,6 +59,10 @@ namespace RoadGenerator.Core
             return mapped;
         }
 
+        /// <summary>場所だけを直す。高さは変えない。</summary>
+        public RoadHeight Map(RoadHeight height) =>
+            new RoadHeight { Distance = Map(height.Distance), Height = height.Height };
+
         public double Map(double distance)
         {
             double mapped = _new.ToDistance(MapLine(_old.ToLine(distance)));

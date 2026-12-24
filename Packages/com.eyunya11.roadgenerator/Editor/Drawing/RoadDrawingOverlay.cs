@@ -45,8 +45,22 @@ namespace RoadGenerator.UnityEditorTools
         {
             var root = new VisualElement();
             root.Add(SelectionPanel.Create(() => RoadDrawingTool.Active));
-            root.Add(CreatePanel(() => RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Component));
+            root.Add(TidyPanel.Create(() => RoadDrawingTool.Active));
+            VisualElement drawing = CreatePanel(
+                () => RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Component);
+            drawing.name = "Drawing";
+            root.Add(drawing);
+            ShowDrawing();
+            root.schedule.Execute(ShowDrawing).Every(RefreshInterval);
             return root;
+
+            // 欄が縦に長いと、その下の道路が見えない。見本を見ている間に使うのは、端をつなぐときの「種類」だけ。
+            void ShowDrawing()
+            {
+                TidyKind? kind = RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Tidier?.Kind;
+                drawing.style.display = kind == null || kind == TidyKind.Connect
+                    ? DisplayStyle.Flex : DisplayStyle.None;
+            }
         }
 
         /// <param name="findComponent">今引いている道路網を返す。なければ null。</param>

@@ -67,6 +67,9 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>つかんで動かしているときの、できあがり。動かしていなければ null。</summary>
         public EditPreview DragPreview => _grabber?.Preview;
 
+        /// <summary>選んだ道路をまとめて整える操作。道具を使い始める前は null。</summary>
+        public RoadTidier Tidier { get; private set; }
+
         internal RoadNetworkComponent Component => _component;
 
         internal RoadGrabber Grabber => _grabber;
@@ -89,6 +92,7 @@ namespace RoadGenerator.UnityEditorTools
             _component = target as RoadNetworkComponent;
             _draft = RoadDraftObject.Create();
             _grabber = new RoadGrabber(this);
+            Tidier = new RoadTidier(this);
             Selection.Clear();
             Undo.undoRedoPerformed += OnUndo;
         }
@@ -121,6 +125,7 @@ namespace RoadGenerator.UnityEditorTools
 
             // 設定画面やスクリプトから、道路が変わっていることがある。
             Selection.Prune(_component.Network);
+            Tidier.StopIfReselected();
 
             Event input = Event.current;
             int control = GUIUtility.GetControlID(ControlHint, FocusType.Passive);
@@ -172,6 +177,13 @@ namespace RoadGenerator.UnityEditorTools
                 return;
             }
 
+            Tidier.Refresh();
+            if (Tidier.Kind != null)
+            {
+                SceneView.RepaintAll();
+                return;
+            }
+
             if (_aim != null && _box == null)
             {
                 Snap = SnapTo(_aim);
@@ -215,6 +227,7 @@ namespace RoadGenerator.UnityEditorTools
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(_component, undoName);
             _component.Edit(edit);
+            Tidier.Cancel();
             PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
             Undo.FlushUndoRecordObjects();
             Undo.IncrementCurrentGroup();
@@ -255,6 +268,7 @@ namespace RoadGenerator.UnityEditorTools
 
             // スクリプトの読み込み直しのあとは、道具が始まる前に呼ばれることがある。
             _grabber?.Cancel();
+            Tidier?.Cancel();
         }
 
         private void OnMouse(Event input, int control)
@@ -279,6 +293,7 @@ namespace RoadGenerator.UnityEditorTools
             switch (input.type)
             {
                 case EventType.MouseDown when input.button == 0:
+                    Tidier.Cancel();
                     GUIUtility.hotControl = control;
                     _pressControl = control;
                     _pressAim = _aim;
@@ -322,11 +337,16 @@ namespace RoadGenerator.UnityEditorTools
                     break;
                 case EventType.MouseUp when input.button == 1 && !IsDragging
                     && (input.mousePosition - _rightPressPosition).magnitude <= ClickPixels:
+                    Tidier.Cancel();
                     RightClick(input);
                     break;
             }
 
-            Refresh();
+            // 見本は、マウスを動かしても変わらない。
+            if (Tidier.Kind == null)
+            {
+                Refresh();
+            }
         }
 
         /// <summary>何も引いていないときに、押したまま動かした。</summary>
@@ -484,6 +504,13 @@ namespace RoadGenerator.UnityEditorTools
                 case KeyCode.PageDown:
                     double step = input.shift ? LargeHeightStep : HeightStep;
                     RoadDrawingSettings.instance.HeightOffset += input.keyCode == KeyCode.PageUp ? step : -step;
+                    break;
+                case KeyCode.Return when Tidier.Kind != null:
+                case KeyCode.KeypadEnter when Tidier.Kind != null:
+                    Tidier.Decide();
+                    break;
+                case KeyCode.Escape when Tidier.Kind != null:
+                    Tidier.Cancel();
                     break;
                 case KeyCode.Return when Points.Count > 0:
                 case KeyCode.KeypadEnter when Points.Count > 0:

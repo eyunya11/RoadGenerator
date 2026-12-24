@@ -14,6 +14,7 @@ namespace RoadGenerator.UnityEditorTools
         private const float EndSize = 0.055f;
         private const float CornerSize = 0.06f;
         private const float HandleSize = 0.045f;
+        private const float HeightSize = 0.06f;
         private const float RoadWidth = 5;
         private const float HoverWidth = 3;
         private const double LineStep = 2;
@@ -28,7 +29,11 @@ namespace RoadGenerator.UnityEditorTools
         {
             using (new Handles.DrawingScope(component.transform.localToWorldMatrix))
             {
-                if (tool.Grabber.Grip != null)
+                if (tool.Tidier.Preview != null)
+                {
+                    DrawingGuides.DrawWarnings(tool.Tidier.Preview.Warnings, new List<Rect>());
+                }
+                else if (tool.Grabber.Grip != null)
                 {
                     DrawDrag(tool);
                 }
@@ -70,6 +75,7 @@ namespace RoadGenerator.UnityEditorTools
             {
                 IReadOnlyList<RoadGrip> grips = RoadGripFinder.GripsOf(component.Index, id, selection);
                 DrawHandleLines(grips);
+                DrawHeights(component, id);
                 foreach (RoadGrip grip in grips)
                 {
                     bool isSelected = selection.RoadIds.Contains(id) || selection.Points.Contains(grip.Point);
@@ -90,6 +96,28 @@ namespace RoadGenerator.UnityEditorTools
             Handles.color = color;
             Handles.DrawAAPolyLine(width, Enumerable.Range(0, count + 1)
                 .Select(i => shape.PointAt(shape.Length * i / count).Position.ToVector3()).ToArray());
+        }
+
+        /// <summary>坂の折れ点の印。つかめないので、角とは違うひし形にする。</summary>
+        private static void DrawHeights(RoadNetworkComponent component, int roadId)
+        {
+            RoadShape shape = component.Index.Shape(roadId);
+            if (shape == null)
+            {
+                return;
+            }
+
+            Transform camera = Camera.current.transform;
+            Vector3 right = Handles.inverseMatrix.MultiplyVector(camera.right).normalized;
+            Vector3 up = Handles.inverseMatrix.MultiplyVector(camera.up).normalized;
+            Handles.color = HoverColor;
+            foreach (RoadHeight height in component.Network.FindRoad(roadId).Heights)
+            {
+                Vector3 point = shape.PointAt(height.Distance).Position.ToVector3();
+                float size = HandleUtility.GetHandleSize(point) * HeightSize;
+                Handles.DrawAAConvexPolygon(
+                    point + up * size, point + right * size, point - up * size, point - right * size);
+            }
         }
 
         /// <summary>制御点と、カーブの端を結ぶ線。</summary>

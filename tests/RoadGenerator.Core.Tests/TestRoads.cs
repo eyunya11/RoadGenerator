@@ -19,7 +19,8 @@ namespace RoadGenerator.Core.Tests
             SectionLayout layout = SectionLayout.Build(type.Ground, true);
             PlanCurve plan = PlanSolver.Solve(start.Plan, corners, end.Plan, layout.LeftWidth, layout.RightWidth);
             return new RoadShape(
-                plan, ProfileSolver.Solve(plan, start.Y, corners, end.Y, DesignStandard.For(type.DesignSpeed)));
+                plan, ProfileSolver.Solve(
+                    plan, start.Y, corners, new RoadHeight[0], end.Y, DesignStandard.For(type.DesignSpeed)));
         }
 
         public static RoadShape Straight(RoadType type, double length = 100) =>

@@ -31,6 +31,7 @@ namespace RoadGenerator.DevTools
             TakeDrawing(component, "7-drawing", false);
             TakeDrawing(component, "8-parallel", true);
             TakeEditing(component, "9-editing");
+            TakeTidying(component, "10-tidying");
             component.EndPreview();
         }
 
@@ -71,6 +72,37 @@ namespace RoadGenerator.DevTools
             RoadEditing.Drag(editor, line, selection, new Vec3(550, 0, 40), true);
             component.ShowPreview(edited, editor.ChangedRoadIds);
             Take(name, new Vector3(470, 90, -60), new Vector3(490, 0, 35));
+        }
+
+        /// <summary>両端をなだらかにした坂、カーブでつないだ2本、平行なコピーを撮る。</summary>
+        private static void TakeTidying(RoadNetworkComponent component, string name)
+        {
+            RoadNetwork edited = component.Network.Clone();
+            var editor = new RoadNetworkEditor(edited, component.TypeSource);
+            int slope = editor.AddRoad(
+                "city-two-lane", new[] { new Vec3(400, 0, 0), new Vec3(400, 8, 120) }).RoadId;
+            RoadTidying.Slope(editor, Path(slope), new SlopePlan { Kind = SlopeKind.EaseEnds });
+
+            Road first = edited.FindRoad(editor.AddRoad(
+                "city-two-lane", new[] { new Vec3(440, 0, 0), new Vec3(440, 0, 40) }).RoadId);
+            Road second = edited.FindRoad(editor.AddRoad(
+                "city-two-lane", new[] { new Vec3(480, 0, 0), new Vec3(480, 0, 40) }).RoadId);
+            RoadTidying.Connect(editor, first.EndNodeId, second.EndNodeId, "city-two-lane");
+
+            int bent = editor.AddRoad(
+                "city-two-lane",
+                new[] { new Vec3(520, 0, 0), new Vec3(520, 0, 60), new Vec3(580, 0, 90) }).RoadId;
+            RoadTidying.CopyParallel(editor, Path(bent), new CopyPlan { Gap = 13 });
+            component.ShowPreview(edited, editor.ChangedRoadIds);
+            Take(name, new Vector3(470, 90, -80), new Vector3(490, 0, 35));
+
+            RoadPath Path(int road)
+            {
+                var selection = new RoadSelection();
+                selection.SelectRoad(edited, road);
+                RoadPath.TryFind(new RoadIndex(edited, component.TypeSource), selection, out RoadPath path);
+                return path;
+            }
         }
 
         private static void TakeStreet(string name) => Take(name, new Vector3(33, 4, 30), new Vector3(39, 0, 58));

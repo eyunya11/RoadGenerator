@@ -201,7 +201,20 @@ namespace RoadGenerator.Core
             (Vec3 before, Vec3 after) = Neighbours(editor.Network, road, grip.CornerIndex, grip.CornerIndex);
             return IsStraight(before, to, after)
                 ? EditResult.Done(road.Id, Array.Empty<int>())
-                : editor.AddCorner(road.Id, grip.CornerIndex, to);
+                : editor.AddCorner(road.Id, grip.CornerIndex, new Vec3(to.Plan, to.Y + ToBend(editor, road, grip)));
+        }
+
+        /// <summary>
+        /// つかんだ所の路面から、丸める前の坂までの高さ。角はこの坂の上に置く。
+        /// 丸めた路面の高さで置くと、すぐ隣に残る折れ点との間に段ができる。
+        /// </summary>
+        private static double ToBend(RoadNetworkEditor editor, Road road, RoadGrip grip)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(editor.Network, road, editor.Types);
+            var place = new RoadNode();
+            return shape != null && RoadLocator.TryPlace(place, road, shape, grip.Position, null)
+                ? new HeightLine(shape.Heights.Points.Select(point => (point.Distance, point.Height))).At(place.OnRoadDistance) - place.Position.Y
+                : 0;
         }
 
         private static EditResult MoveCorner(RoadNetworkEditor editor, RoadGrip grip, Vec3 to)
