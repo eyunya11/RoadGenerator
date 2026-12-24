@@ -11,7 +11,7 @@ namespace RoadGenerator.Core
             RoadNode start = network.FindNode(road.StartNodeId);
             RoadNode end = network.FindNode(road.EndNodeId);
             if (start == null || end == null || !start.Position.IsFinite || !end.Position.IsFinite
-                || !road.Corners.All(corner => corner.IsFinite))
+                || !road.Corners.All(corner => corner.IsFinite) || !road.Heights.All(height => height.IsFinite))
             {
                 return null;
             }
@@ -21,7 +21,8 @@ namespace RoadGenerator.Core
             PlanCurve plan = PlanSolver.Solve(
                 start.Position.Plan, road.Corners, end.Position.Plan, layout.LeftWidth, layout.RightWidth);
             HeightProfile heights = ProfileSolver.Solve(
-                plan, start.Position.Y, road.Corners, end.Position.Y, DesignStandard.For(type.DesignSpeed));
+                plan, start.Position.Y, road.Corners, road.Heights, end.Position.Y,
+                DesignStandard.For(type.DesignSpeed));
             return new RoadShape(plan, heights);
         }
     }

@@ -17,7 +17,7 @@ namespace RoadGenerator.Core.Tests
         public void NewerVersion_IsReported()
         {
             RoadNetwork network = Create();
-            network.Version = 2;
+            network.Version = RoadNetwork.CurrentVersion + 1;
 
             Assert.That(Kinds(network), Is.EqualTo(new[] { NetworkProblemKind.NewerVersion }));
         }
@@ -57,9 +57,10 @@ namespace RoadGenerator.Core.Tests
             network.Nodes[0].Position.Y = double.NaN;
             network.Roads[0].Corners.Add(new RoadCorner { Radius = double.PositiveInfinity });
             network.Roads[0].Ranges.Add(new RoadRange { Start = double.NaN });
+            network.Roads[0].Heights.Add(new RoadHeight { Height = double.NaN });
 
             Assert.That(Kinds(network), Is.All.EqualTo(NetworkProblemKind.InvalidNumber));
-            Assert.That(Kinds(network), Has.Length.EqualTo(3));
+            Assert.That(Kinds(network), Has.Length.EqualTo(4));
             Assert.That(RoadShapeBuilder.Build(network, network.Roads[0], Types), Is.Null);
         }
 

@@ -53,6 +53,7 @@ namespace RoadGenerator.Core
                 }
 
                 int broken = road.Corners.Count(corner => !corner.IsFinite)
+                    + road.Heights.Count(height => !height.IsFinite)
                     + road.Ranges.Count(range => !Vec3.IsNumber(range.Start) || !Vec3.IsNumber(range.End));
                 for (int i = 0; i < broken; i++)
                 {

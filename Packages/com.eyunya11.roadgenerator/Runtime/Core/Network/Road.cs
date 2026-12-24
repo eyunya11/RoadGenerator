@@ -14,6 +14,9 @@ namespace RoadGenerator.Core
         public string TypeId = "";
         public List<RoadCorner> Corners = new List<RoadCorner>();
 
+        /// <summary>途中の高さ。並び順は問わない。</summary>
+        public List<RoadHeight> Heights = new List<RoadHeight>();
+
         /// <summary>場所ごとの変更。後ろのものほど優先する。</summary>
         public List<RoadRange> Ranges = new List<RoadRange>();
 
@@ -24,6 +27,7 @@ namespace RoadGenerator.Core
         {
             var copy = (Road)MemberwiseClone();
             copy.Corners = Corners.Select(corner => corner.Clone()).ToList();
+            copy.Heights = Heights.Select(height => height.Clone()).ToList();
             copy.Ranges = Ranges.Select(range => range.Clone()).ToList();
             return copy;
         }

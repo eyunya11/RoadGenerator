@@ -256,6 +256,40 @@ namespace RoadGenerator.Core
                 : EditResult.Failed(EditError.NotFound);
         }
 
+        /// <summary>
+        /// 端の位置と、道路の角と高さの点を、まとめて置き換える。
+        /// 渡した高さの点は、端が動いてもそのまま使う。端が動いただけの道路の高さの点は、端に付いていく。
+        /// </summary>
+        /// <param name="nodes">端の行き先。</param>
+        /// <param name="lines">道路の番号と、新しい形。写して使う。</param>
+        public EditResult Reshape(IReadOnlyDictionary<int, Vec3> nodes, IReadOnlyDictionary<int, RoadLine> lines)
+        {
+            if (nodes.Keys.Any(id => _network.FindNode(id) == null) || lines.Keys.Any(id => _network.FindRoad(id) == null))
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            bool isFinite = nodes.Values.All(position => position.IsFinite) && lines.Values.All(line =>
+                line.Corners.All(corner => corner.IsFinite) && line.Heights.All(height => height.IsFinite));
+            if (!isFinite)
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            var moved = new Dictionary<int, RoadNode>();
+            foreach (KeyValuePair<int, Vec3> target in nodes)
+            {
+                RoadNode node = _network.FindNode(target.Key).Clone();
+                node.Position = target.Value;
+                moved[node.Id] = node;
+            }
+
+            return Apply(
+                moved,
+                lines.ToDictionary(line => line.Key, line => line.Value.Corners.Select(corner => corner.Clone()).ToList()),
+                lines.ToDictionary(line => line.Key, line => line.Value.Heights.Select(height => height.Clone()).ToList()));
+        }
+
         /// <param name="nodes">端の行き先。</param>
         /// <param name="corners"><paramref name="offset"/> だけ動かす角。</param>
         private EditResult Move(
@@ -299,22 +333,36 @@ namespace RoadGenerator.Core
                 moved[node.Id] = node;
             }
 
-            Road[] roads = _network.Roads
-                .Where(road => moving.Contains(road.Id) || nodes.Keys.Any(road.Uses)).ToArray();
-            Dictionary<int, List<RoadCorner>> edited = roads.ToDictionary(road => road.Id, road => road.Clone().Corners);
+            Dictionary<int, List<RoadCorner>> edited = corners.Select(corner => corner.RoadId).Distinct()
+                .ToDictionary(id => id, id => _network.FindRoad(id).Clone().Corners);
             foreach (RoadPointId corner in corners)
             {
                 edited[corner.RoadId][corner.CornerIndex].Position += offset;
             }
 
-            if (roads.Any(road => Measure(PointsOf(road, moved, edited[road.Id])) < ShortestRoad))
+            return Apply(moved, edited, new Dictionary<int, List<RoadHeight>>());
+        }
+
+        /// <summary>点、角、高さの点をまとめて書き換え、付いているものを1回で直す。</summary>
+        /// <param name="moved">書き換えたあとの点。</param>
+        /// <param name="corners">角を置き換える道路。</param>
+        /// <param name="heights">高さの点を置き換える道路。</param>
+        private EditResult Apply(
+            IReadOnlyDictionary<int, RoadNode> moved, IReadOnlyDictionary<int, List<RoadCorner>> corners,
+            IReadOnlyDictionary<int, List<RoadHeight>> heights)
+        {
+            Road[] roads = _network.Roads
+                .Where(road => corners.ContainsKey(road.Id) || heights.ContainsKey(road.Id) || moved.Keys.Any(road.Uses))
+                .ToArray();
+            if (roads.Any(road => Measure(PointsOf(road, moved, CornersOf(road))) < ShortestRoad))
             {
                 return EditResult.Failed(EditError.TooShort);
             }
 
             int[] ids = roads.Select(road => road.Id).ToArray();
             var propagation = new RoadPropagation(_network, _types);
-            propagation.Remember(ids);
+            propagation.Remember(ids.Where(heights.ContainsKey), false);
+            propagation.Remember(ids.Where(id => !heights.ContainsKey(id)));
             foreach (RoadNode node in moved.Values)
             {
                 RoadNode saved = _network.FindNode(node.Id);
@@ -324,10 +372,14 @@ namespace RoadGenerator.Core
 
             foreach (Road road in roads)
             {
-                road.Corners = edited[road.Id];
+                road.Corners = CornersOf(road);
+                road.Heights = heights.TryGetValue(road.Id, out List<RoadHeight> found) ? found : road.Heights;
             }
 
             return Done(0, propagation.Run(ids));
+
+            List<RoadCorner> CornersOf(Road road) =>
+                corners.TryGetValue(road.Id, out List<RoadCorner> found) ? found : road.Corners;
         }
 
         private static bool HasCorner(Road road, int index) =>
@@ -416,6 +468,11 @@ namespace RoadGenerator.Core
 
         private EditResult Done(int roadId, IEnumerable<int> changedRoadIds)
         {
+            if (_network.Version < RoadNetwork.HeightsVersion && _network.Roads.Any(road => road.Heights.Count > 0))
+            {
+                _network.Version = RoadNetwork.HeightsVersion;
+            }
+
             EditResult result = EditResult.Done(roadId, changedRoadIds);
             _changedRoadIds.UnionWith(result.ChangedRoadIds);
             return result;
@@ -590,6 +647,7 @@ namespace RoadGenerator.Core
             var keptMapper = new DistanceMapper(keptShape, shape, false, isAfter, !isAfter);
             var otherMapper = new DistanceMapper(otherShape, shape, isReversed, otherKeepsStart, !otherKeepsStart);
             kept.Ranges = kept.Ranges.Select(keptMapper.Map).Concat(other.Ranges.Select(otherMapper.Map)).ToList();
+            kept.Heights = kept.Heights.Select(keptMapper.Map).Concat(other.Heights.Select(otherMapper.Map)).ToList();
 
             // 付いている点は、距離だけを直しておく。位置は、このあと道路をたどって直すときに決まる。
             foreach (RoadNode attached in _network.Nodes.Where(n => n.OnRoadId == kept.Id || n.OnRoadId == other.Id))

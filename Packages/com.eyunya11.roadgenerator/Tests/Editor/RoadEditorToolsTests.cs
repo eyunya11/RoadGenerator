@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -90,7 +91,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
         {
             SaveScene();
             string before = File.ReadAllText(ScenePath).Replace(
-                $"Version: {RoadNetwork.CurrentVersion}\n", $"Version: {RoadNetwork.CurrentVersion + 1}\n");
+                "Version: 1\n", $"Version: {RoadNetwork.CurrentVersion + 1}\n");
             File.WriteAllText(ScenePath, before);
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.ImportAsset(ScenePath, ImportAssetOptions.ForceUpdate);
@@ -106,6 +107,30 @@ namespace RoadGenerator.UnityEditorTools.Tests
             LogAssert.Expect(LogType.Error, new Regex("新しい版"));
             Assert.That(EditorSceneManager.SaveScene(scene, OtherScenePath), Is.False);
             Assert.That(File.Exists(OtherScenePath), Is.False);
+        }
+
+        [Test]
+        public void HeightsOfARoad_AreSavedAndShownAgain()
+        {
+            RoadNetwork network = RoadTestScene.TwoRoads();
+            Road road = network.Roads[0];
+            new RoadNetworkEditor(network, new RoadTypeLibrary(StandardRoadTypes.All)).Reshape(
+                new Dictionary<int, Vec3>(),
+                new Dictionary<int, RoadLine>
+                {
+                    [road.Id] = new RoadLine(road.Corners, new[] { new RoadHeight { Distance = 40, Height = 4 } }),
+                });
+            float height = RoadTestScene.Size(RoadTestScene.Show(network), 0).y;
+            Assert.That(height, Is.GreaterThan(2));
+            Assert.That(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath), Is.True);
+
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.OpenScene(ScenePath);
+            var component = Object.FindFirstObjectByType<RoadNetworkComponent>();
+
+            Assert.That(component.Network.Version, Is.EqualTo(2));
+            Assert.That(component.Network.Roads[0].Heights.Single().Height, Is.EqualTo(4));
+            Assert.That(RoadTestScene.Size(component, 0).y, Is.EqualTo(height).Within(1e-3));
         }
 
         [Test]
