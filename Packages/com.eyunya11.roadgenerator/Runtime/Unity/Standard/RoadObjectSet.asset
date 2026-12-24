@@ -1,0 +1,16 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bf6f9662645a804d9517f89cdccf2d9, type: 3}
+  m_Name: RoadObjectSet
+  m_EditorClassIdentifier: RoadGenerator.UnityRuntime::RoadGenerator.UnityRuntime.RoadObjectSet
+  _streetTree: {fileID: 803620728543426036, guid: 9aa3f20f38ccc5c4dbee70b2327d5f2f, type: 3}
+  _streetLight: {fileID: 5329780791541977404, guid: b29151f05c660154a995de9eb788893f, type: 3}

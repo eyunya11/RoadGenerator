@@ -18,12 +18,13 @@ namespace RoadGenerator.UnityRuntime
 
         private static readonly RoadTypeLibrary StandardTypes = new RoadTypeLibrary(StandardRoadTypes.All);
 
-        // 種類や材質のアセットが変わったときに、作り直す相手。
+        // 種類や材質などのアセットが変わったときに、作り直す相手。
         private static readonly List<RoadNetworkComponent> Active = new List<RoadNetworkComponent>();
 
         [SerializeField] private RoadNetwork _network = new RoadNetwork();
         [SerializeField] private RoadTypeCatalog _types;
         [SerializeField] private RoadMaterialSet _materials;
+        [SerializeField] private RoadObjectSet _objects;
         [SerializeField] private MeshQuality _quality = new MeshQuality();
 
         [SerializeField] private bool _hasColliders = true;
@@ -71,6 +72,17 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
+        /// <summary>街路樹や街灯のモデル。null なら置かない。</summary>
+        public RoadObjectSet Objects
+        {
+            get => _objects;
+            set
+            {
+                _objects = value;
+                RebuildAll();
+            }
+        }
+
         /// <summary>形の細かさ。中の項目を直接変えたら、<see cref="RebuildAll"/> を呼ぶ。</summary>
         public MeshQuality Quality
         {
@@ -106,10 +118,11 @@ namespace RoadGenerator.UnityRuntime
         /// <summary>この道路網で使う種類。<see cref="Types"/> が null なら、最初から用意してある種類。</summary>
         public IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
 
-        // 部品を作ることは、材質と種類のアセットのほかは、この値だけで決まる。
+        // 部品を作ることは、種類、材質、モデルのアセットのほかは、この値だけで決まる。
         // 空の欄は、元に戻したあとに null とは別の値になるので、番号で比べる。
         private object Settings =>
-            (IdOf(_types), IdOf(_materials), JsonUtility.ToJson(_quality), _hasColliders, gameObject.layer, _network.Version);
+            (IdOf(_types), IdOf(_materials), IdOf(_objects), JsonUtility.ToJson(_quality), _hasColliders,
+                gameObject.layer, _network.Version);
 
         /// <summary>Unityが、元に戻す操作かやり直しの途中か。</summary>
         private static bool IsUndoing
@@ -274,7 +287,7 @@ namespace RoadGenerator.UnityRuntime
 #endif
         }
 
-        /// <summary>種類か材質のアセットが変わったときに呼ぶ。</summary>
+        /// <summary>種類、材質、モデルのアセットが変わったときに呼ぶ。</summary>
         internal static void MarkAllDirty()
         {
             foreach (RoadNetworkComponent component in Active)
@@ -378,6 +391,7 @@ namespace RoadGenerator.UnityRuntime
             bool isMissing = type == null || !type.IsValid;
             RoadView.Create(transform, road, shape, type, _quality,
                 surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface),
+                _objects == null || isMissing ? (Func<RoadObjectKind, GameObject>)null : _objects.For,
                 _hasColliders && road.HasCollider, isPreview);
         }
 

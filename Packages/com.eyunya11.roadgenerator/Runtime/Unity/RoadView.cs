@@ -34,10 +34,12 @@ namespace RoadGenerator.UnityRuntime
         public bool IsRemoved { get; private set; }
 
         /// <param name="materialFor">面の種類から材質を選ぶ。</param>
+        /// <param name="modelFor">置く物のモデルを選ぶ。null なら、何も置かない。</param>
         /// <param name="isPreview">仮の表示なら、すばやく作れるように、細かい形だけにして当たり判定も付けない。</param>
         public static RoadView Create(
             Transform parent, Road road, RoadShape shape, RoadType type, MeshQuality quality,
-            Func<SurfaceKind, Material> materialFor, bool hasCollider, bool isPreview)
+            Func<SurfaceKind, Material> materialFor, Func<RoadObjectKind, GameObject> modelFor,
+            bool hasCollider, bool isPreview)
         {
             hasCollider &= !isPreview;
             RoadMesh[] levels = Enumerable.Range(0, isPreview ? 1 : LevelCount)
@@ -60,6 +62,18 @@ namespace RoadGenerator.UnityRuntime
                 {
                     chunk.AddComponent<MeshCollider>().sharedMesh =
                         view.Keep(RoadMeshConverter.ToMesh(collision.Chunks[i], false));
+                }
+            }
+
+            if (modelFor != null)
+            {
+                foreach (PlacedObject item in RoadObjectPlacer.Place(shape, type, road.Ranges, quality))
+                {
+                    GameObject model = modelFor(item.Kind);
+                    if (model != null)
+                    {
+                        view.AddObject(item, model, levels[0].Origin, hasCollider);
+                    }
                 }
             }
 
@@ -113,6 +127,28 @@ namespace RoadGenerator.UnityRuntime
                 lods[0].screenRelativeTransitionHeight * 0.9f, HeightAt(group.size, SecondSwitch));
             group.SetLODs(lods);
             return chunk;
+        }
+
+        private void AddObject(PlacedObject item, GameObject model, Vec3 origin, bool hasCollider)
+        {
+            GameObject added = Instantiate(model, transform, false);
+            added.name = item.Kind.ToString();
+            var toRoad = new Vector3((float)item.ToRoad.X, 0, (float)item.ToRoad.Z);
+            added.transform.localPosition = (item.Position - origin).ToVector3();
+            added.transform.localRotation = Quaternion.LookRotation(toRoad) * model.transform.localRotation;
+            foreach (Transform part in added.GetComponentsInChildren<Transform>(true))
+            {
+                part.gameObject.hideFlags = Generated;
+                part.gameObject.layer = gameObject.layer;
+            }
+
+            if (!hasCollider)
+            {
+                foreach (Collider part in added.GetComponentsInChildren<Collider>(true))
+                {
+                    part.enabled = false;
+                }
+            }
         }
 
         private Mesh Keep(Mesh mesh)

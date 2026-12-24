@@ -28,6 +28,9 @@ namespace RoadGenerator.DevTools
             TakeStreet("3-street");
             Take("4-kerb-gap", new Vector3(38.5f, 1.6f, 34), new Vector3(35.5f, 0, 44));
             Take("5-slope", new Vector3(75, 14, 230), new Vector3(135, 0, 300));
+            Take("15-tree-lined", new Vector3(190, 9, -16), new Vector3(190, 1, 40));
+            Take("16-sidewalk", new Vector3(180.4f, 1.6f, 14), new Vector3(181.5f, 2.6f, 40));
+            Take("17-tree-lined-far", new Vector3(90, 70, -60), new Vector3(210, 0, 130));
             component.Quality = MeshQuality.Simple;
             TakeStreet("6-street-simple");
             component.Quality = MeshQuality.Realistic;

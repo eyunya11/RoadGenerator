@@ -42,6 +42,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(component.Types.Types, Has.Count.EqualTo(5));
             Assert.That(component.Materials, Is.EqualTo(RoadTestScene.Materials));
+            Assert.That(component.Objects.For(RoadObjectKind.StreetTree), Is.Not.Null);
             Assert.That(Selection.activeGameObject, Is.EqualTo(created));
 
             Undo.PerformUndo();

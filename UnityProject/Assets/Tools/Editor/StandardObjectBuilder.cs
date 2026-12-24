@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RoadGenerator.Core;
+using RoadGenerator.UnityRuntime;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Random = System.Random;
+
+namespace RoadGenerator.DevTools
+{
+    /// <summary>パッケージに付ける、街路樹と街灯の簡単なモデルを作る。</summary>
+    internal static class StandardObjectBuilder
+    {
+        private const string Folder = StandardAssetBuilder.Root + "/Objects/";
+
+        /// <summary>画面の高さに占める割合が、これより小さくなったら描かない。</summary>
+        private const float SmallestOnScreen = 0.01f;
+
+        /// <summary>坂や道路の外で、根元が浮かないように地面の下へ延ばす長さ（m）。</summary>
+        private const float Buried = 0.5f;
+
+        public static void Build()
+        {
+            var set = StandardAssetBuilder.Load(
+                StandardAssetBuilder.Root + "/RoadObjectSet.asset", ScriptableObject.CreateInstance<RoadObjectSet>);
+            var fields = new SerializedObject(set);
+            fields.FindProperty("_streetTree").objectReferenceValue = BuildTree();
+            fields.FindProperty("_streetLight").objectReferenceValue = BuildLight();
+            fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>高さ6 m。車道の上へ出る4.5 mより下では、葉を細くする。</summary>
+        private static GameObject BuildTree()
+        {
+            var trunk = new List<Vector3>();
+            AddRound(trunk, 8, 0, (0.14f, -Buried), (0.11f, 1.5f), (0.08f, 3.2f));
+            var leaves = new List<Vector3>();
+            AddRound(
+                leaves, 10, 0.12f, (0, 2.55f), (0.5f, 2.72f), (0.72f, 3.3f), (0.75f, 4.45f), (0.9f, 4.7f),
+                (0.8f, 5.3f), (0.48f, 5.8f), (0, 6));
+            return Save("StreetTree", 0.14f, 6, ("Trunk", "#6B5442", trunk), ("Leaves", "#4F7040", leaves));
+        }
+
+        /// <summary>高さ8 m。腕が車道側へ1.5 m出る。</summary>
+        private static GameObject BuildLight()
+        {
+            var pole = new List<Vector3>();
+            AddRound(pole, 8, 0, (0.09f, -Buried), (0.05f, 7.9f), (0, 7.9f));
+            AddBox(pole, new Vector3(0, 7.85f, 0.65f), new Vector3(0.07f, 0.07f, 1.3f));
+            AddBox(pole, new Vector3(0, 7.94f, 1.2f), new Vector3(0.26f, 0.12f, 0.6f));
+            var lamp = new List<Vector3>();
+            AddBox(lamp, new Vector3(0, 7.87f, 1.22f), new Vector3(0.2f, 0.02f, 0.5f));
+            return Save("StreetLight", 0.09f, 8, ("Pole", "#9DA3A6", pole), ("Lamp", "#F4F1DE", lamp));
+        }
+
+        /// <summary>上から見て丸い形を足す。面ごとに頂点を分け、角張った見た目にする。</summary>
+        /// <param name="roughness">半径を縮めるむらの大きさ。0なら、きれいな円。</param>
+        private static void AddRound(
+            List<Vector3> triangles, int sides, float roughness, params (float Radius, float Height)[] rings)
+        {
+            var random = new Random(3);
+            Vector3[][] points = rings.Select(ring => Enumerable.Range(0, sides).Select(i =>
+            {
+                float radius = ring.Radius * (1 - roughness * (float)random.NextDouble());
+                float angle = 2 * Mathf.PI * i / sides;
+                return new Vector3(radius * Mathf.Sin(angle), ring.Height, radius * Mathf.Cos(angle));
+            }).ToArray()).ToArray();
+            for (int ring = 1; ring < rings.Length; ring++)
+            {
+                for (int i = 0; i < sides; i++)
+                {
+                    int next = (i + 1) % sides;
+                    AddTriangle(triangles, points[ring - 1][i], points[ring][next], points[ring][i]);
+                    AddTriangle(triangles, points[ring - 1][i], points[ring - 1][next], points[ring][next]);
+                }
+            }
+        }
+
+        private static void AddBox(List<Vector3> triangles, Vector3 center, Vector3 size)
+        {
+            foreach (Vector3 normal in new[]
+            {
+                Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back,
+            })
+            {
+                Vector3 up = Mathf.Abs(normal.y) > 0 ? Vector3.forward : Vector3.up;
+                Vector3 side = Vector3.Cross(up, normal);
+                Vector3 At(int x, int y) => center + Vector3.Scale(normal + side * x + up * y, size / 2);
+                AddTriangle(triangles, At(-1, -1), At(-1, 1), At(1, 1));
+                AddTriangle(triangles, At(-1, -1), At(1, 1), At(1, -1));
+            }
+        }
+
+        private static void AddTriangle(List<Vector3> triangles, Vector3 a, Vector3 b, Vector3 c)
+        {
+            if (Vector3.Cross(b - a, c - a).sqrMagnitude > 1e-12f)
+            {
+                triangles.AddRange(new[] { a, b, c });
+            }
+        }
+
+        private static GameObject Save(
+            string name, float radius, float height, params (string Name, string Color, List<Vector3> Triangles)[] parts)
+        {
+            Mesh mesh = StandardAssetBuilder.Load(Folder + name + "Mesh.asset", () => new Mesh());
+            mesh.Clear();
+            mesh.SetVertices(parts.SelectMany(part => part.Triangles).ToList());
+            mesh.subMeshCount = parts.Length;
+            int start = 0;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                mesh.SetTriangles(Enumerable.Range(start, parts[i].Triangles.Count).ToArray(), i);
+                start += parts[i].Triangles.Count;
+            }
+
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+
+            var model = new GameObject(name);
+            try
+            {
+                model.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = model.AddComponent<MeshRenderer>();
+                renderer.sharedMaterials = parts
+                    .Select(part => StandardAssetBuilder.LoadMaterial(Folder + part.Name + ".mat", part.Color)).ToArray();
+                var trunk = model.AddComponent<CapsuleCollider>();
+                trunk.radius = radius;
+                trunk.height = height;
+                trunk.center = new Vector3(0, height / 2, 0);
+                var group = model.AddComponent<LODGroup>();
+                group.SetLODs(new[] { new LOD(SmallestOnScreen, new Renderer[] { renderer }) });
+                group.RecalculateBounds();
+                return PrefabUtility.SaveAsPrefabAsset(model, Folder + name + ".prefab");
+            }
+            finally
+            {
+                Object.DestroyImmediate(model);
+            }
+        }
+    }
+}

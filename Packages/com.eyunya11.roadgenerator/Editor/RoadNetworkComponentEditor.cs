@@ -51,6 +51,7 @@ namespace RoadGenerator.UnityEditorTools
 
             AddField(root, "_types", "道路の種類");
             AddField(root, "_materials", "材質");
+            AddField(root, "_objects", "置く物のモデル");
             AddField(root, "_hasColliders", "当たり判定");
 
             var quality = new Foldout { text = "画質" };
@@ -63,6 +64,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(quality, "_quality.KerbShape", "縁石の段差");
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
+            AddField(quality, "_quality.Objects", "街路樹と街灯");
             AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
             return root;
