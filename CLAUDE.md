@@ -38,16 +38,22 @@
 
 - `.meta` の過不足は `bash tools/check-meta.sh` で調べる。GitHubのCIは、PRと `main` の更新で `dotnet test` とこのスクリプトを動かす。Unityのテストは、ライセンス情報の登録が必要なのでCIでは動かさない。
 - Unity Hubでは `UnityProject` を開く。リポジトリのルートを開くと、ルートに `Assets` や `Library` が作られてしまう。
-- Claude からUnityエディタでの表示や再生を直接確かめられないので、動作確認はユーザーに依頼する。コードだけで判断したことは「未確認」と明記する。
+- 見た目は、まずClaudeが見本のシーンの写真（`UnityProject/Logs/photos/`）を撮って確かめる。上のコマンドの `-runTests` から `-testResults …` までを、次に替える。見本のシーンや付属のアセットを作り直すときは、同じ形で `SampleSceneBuilder.Build`、`StandardAssetBuilder.Build` を呼ぶ。
+
+  ```text
+  -quit -executeMethod RoadGenerator.DevTools.ScenePhotographer.TakeAll
+  ```
+
+- エディタの画面での操作と引き心地は、Claudeには確かめられない。最後の確認はユーザーに依頼し、コードだけで判断したことは「未確認」と明記する。
 
 ## 構成
 
 詳細と理由は `docs/claude/specs/2026-12-23-project-structure-design.md`。
 
-- `Packages/com.eyunya11.roadgenerator/`: 配布するUnity用パッケージ。Coreのソースは、この中の `Runtime/Core/` だけに置く。`Runtime/Unity/`（`UnityRuntime`）と `Editor/`（`UnityEditorTools`）は、最初のコードを書くときに作る。
+- `Packages/com.eyunya11.roadgenerator/`: 配布するUnity用パッケージ。Coreのソースは、この中の `Runtime/Core/` だけに置く。`Runtime/Unity/`（`UnityRuntime`）は表示と保存、`Editor/`（`UnityEditorTools`）はエディタのメニューと設定画面。
 - `src/RoadGenerator.Core/`: 上のCoreのソースをコンパイルする.NET用のcsproj。ソースは置かない。
 - `tests/RoadGenerator.Core.Tests/`: Coreのテスト。
-- `UnityProject/`: 動作確認用のUnityプロジェクト。
+- `UnityProject/`: 動作確認用のUnityプロジェクト。`Assets/Tools/Editor/` は、付属のアセット、見本のシーン、写真を作る道具で、配布しない。
 
 ## 命名規則・方針
 
@@ -84,8 +90,8 @@
 - この節: 現在の状況と次の候補だけを数行で簡単に書く。
 - `progress.md`: 次の会話が読むだけで再開できるように、作業中のブランチとPR、次の最初の一手、決めたことと理由、未解決の点、ハマりやすい点を書く。経緯や会話のログは書かない。
 
-- 現在: 手で引いた線から道路を作る機能の1つ目「形の計算」はマージ済み。2つ目「Unityでの表示」は計画書の確認待ち（ブランチ `feature/road-display`）。Unityの画面には、まだ道路は出ない。
+- 現在: 手で引いた線から道路を作る機能の1つ目「形の計算」はマージ済み。2つ目「Unityでの表示」ができ、PRでマージ待ち（ブランチ `feature/road-display`）。見本は `Assets/Scenes/RoadTypes`。
 - 次の候補:
-  - 計画書 `docs/claude/plans/2026-12-24-road-display.md` のタスク1から進める。
-  - 引く道具、まとめて整える道具、種類を作る画面。
+  - 3つ目「引く道具」の計画書を書く。
+  - まとめて整える道具、種類を作る画面。
 - 詳細: `docs/claude/progress.md`
