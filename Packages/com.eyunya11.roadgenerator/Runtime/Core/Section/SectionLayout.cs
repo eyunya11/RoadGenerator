@@ -65,6 +65,7 @@ namespace RoadGenerator.Core
                 _crownFlat = bands[median].Width / 2;
             }
 
+            BandEdges = edges;
             LeftWidth = edges[from];
             RightWidth = -edges[to + 1];
 
@@ -98,6 +99,9 @@ namespace RoadGenerator.Core
 
         /// <summary>中心線から右の端までの幅。</summary>
         public double RightWidth { get; }
+
+        /// <summary>帯の境目の位置。左から順に、帯の数より1つ多い。</summary>
+        public IReadOnlyList<double> BandEdges { get; }
 
         /// <summary>面の並び。左から右へ、すき間なくつながる。</summary>
         public IReadOnlyList<SectionStrip> Strips => _strips;
@@ -182,9 +186,7 @@ namespace RoadGenerator.Core
             StepTo(EdgeHeight(_offset), SurfaceKind.Side);
 
             double end = edges[index + 1];
-            bool hasLine = index + 1 < bands.Count && IsRoad(bands[index + 1])
-                && (bands[index].Kind == BandKind.Lane || bands[index + 1].Kind == BandKind.Lane);
-            if (!hasLine)
+            if (!_section.HasLineAfter(index))
             {
                 AddRoadTo(end, SurfaceKind.Asphalt, false);
                 return;

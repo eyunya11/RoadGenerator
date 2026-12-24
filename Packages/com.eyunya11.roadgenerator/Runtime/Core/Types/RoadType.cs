@@ -33,6 +33,19 @@ namespace RoadGenerator.Core
             && (!HasBridge || Bridge.IsValid)
             && (!HasTunnel || Tunnel.IsValid);
 
+        /// <summary>使う断面がすべて、左右同じか。違えば、道路の向きを逆にすると見た目が変わる。</summary>
+        public bool IsSymmetric =>
+            Ground.IsSymmetric && (!HasBridge || Bridge.IsSymmetric) && (!HasTunnel || Tunnel.IsSymmetric);
+
+        public RoadType Clone()
+        {
+            var copy = (RoadType)MemberwiseClone();
+            copy.Ground = Ground.Clone();
+            copy.Bridge = Bridge.Clone();
+            copy.Tunnel = Tunnel.Clone();
+            return copy;
+        }
+
         /// <summary>使う断面。自動のときは、地形に合わせる機能ができるまで地面とする。</summary>
         public RoadSection SectionFor(RoadForm form)
         {

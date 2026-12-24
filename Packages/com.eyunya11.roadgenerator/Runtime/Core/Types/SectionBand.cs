@@ -16,5 +16,7 @@ namespace RoadGenerator.Core
         public LineStyle RightLine;
 
         public LineColor RightLineColor;
+
+        public SectionBand Clone() => (SectionBand)MemberwiseClone();
     }
 }
