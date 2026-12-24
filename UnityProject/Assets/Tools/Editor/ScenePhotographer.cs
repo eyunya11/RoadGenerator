@@ -107,8 +107,8 @@ namespace RoadGenerator.DevTools
         private static void TakeWindow(RoadNetworkComponent component, string name, string typeId)
         {
             RoadTypeWindow window = RoadTypeWindow.Open(component, typeId);
-            window.position = new Rect(50, 50, 760, 760);
-            TakePicture(window, name, 760, 780);
+            window.position = new Rect(50, 50, 620, 860);
+            TakePicture(window, name, 620, 880);
             window.Close();
         }
 

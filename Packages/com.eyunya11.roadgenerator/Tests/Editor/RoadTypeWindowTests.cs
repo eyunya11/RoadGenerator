@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using RoadGenerator.Core;
@@ -409,6 +411,144 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(Get<TextField>("Name").value, Is.EqualTo("都会の大通り"));
             Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(RoadDrawingTool)));
         }
+
+        [UnityTest]
+        public IEnumerator Trees_AppearAlongTheRoads()
+        {
+            Assert.That(Row(RoadObjectKind.StreetTree).enabledSelf, Is.False, "付属の種類は直せない");
+            yield return CopyForTheRoad();
+            Assert.That(Component.Objects, Is.Null);
+            Assert.That(Trees(), Is.Zero);
+
+            Row(RoadObjectKind.StreetTree).Q<Toggle>("IsOn").value = true;
+            Component.RebuildAll();
+            Assert.That(Component.Objects, Is.Not.Null, "モデルの組が空なら、付属の組を入れる");
+            int trees = Trees();
+            Assert.That(trees, Is.GreaterThan(4));
+
+            Undo.PerformUndo();
+            Component.RebuildAll();
+            Assert.That(Component.Objects, Is.Null);
+            Assert.That(Type.StreetTree.IsOn, Is.False);
+            Assert.That(Trees(), Is.Zero);
+        }
+
+        [UnityTest]
+        public IEnumerator ObjectNumbers_AreKeptInRange()
+        {
+            yield return CopyForTheRoad();
+            VisualElement row = Row(RoadObjectKind.StreetTree);
+            row.Q<Toggle>("IsOn").value = true;
+            Component.RebuildAll();
+            int trees = Trees();
+            var spacing = row.Q<DoubleField>("Spacing");
+            spacing.value = 10;
+            Component.RebuildAll();
+            Assert.That(Trees(), Is.EqualTo(trees * 2).Within(2));
+
+            foreach ((double typed, double used) in new[] { (0.0, 1.0), (1000.0, 200.0), (double.NaN, 200.0), (30.0, 30.0) })
+            {
+                spacing.value = typed;
+                Assert.That(Type.StreetTree.Spacing, Is.EqualTo(used), $"{typed}");
+                Assert.That(spacing.value, Is.EqualTo(used), $"{typed}");
+            }
+
+            var edge = row.Q<DoubleField>("EdgeDistance");
+            edge.value = -1;
+            Assert.That(Type.StreetTree.EdgeDistance, Is.Zero);
+            edge.value = 11;
+            Assert.That(Type.StreetTree.EdgeDistance, Is.EqualTo(10));
+        }
+
+        [UnityTest]
+        public IEnumerator ObjectSide_MakesTheTypeUneven()
+        {
+            yield return CopyForTheRoad();
+            VisualElement row = Row(RoadObjectKind.StreetLight);
+            row.Q<Toggle>("IsOn").value = true;
+            Assert.That(CanSwap(), Is.False);
+            row.Q<PopupField<RoadSide>>("Side").value = RoadSide.Left;
+            Assert.That(CanSwap());
+
+            Road road = Road;
+            Assert.That(
+                RoadObjectPlacer.Place(
+                    Component.Index.Shape(road.Id), Type, road.Ranges, Component.Quality).Select(item => item.Side),
+                Is.Not.Empty.And.All.EqualTo(RoadSide.Left));
+
+            bool CanSwap()
+            {
+                Action<IReadOnlyList<RoadMenuItem>> present = RoadMenu.Present;
+                bool canSwap = false;
+                RoadMenu.Present = items => canSwap = items.Single(item => item.Path == "左右を入れ替える").IsEnabled;
+                Input.RightClick(new Vector3(6, 0, 0));
+                RoadMenu.Present = present;
+                return canSwap;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Spacing_AlsoChangesTheRanges()
+        {
+            yield return CopyForTheRoad();
+            RoadNetworkMenu.FillObjects(Component);
+            Component.Edit(editor => editor.AddRange(
+                RoadId, new RoadRange { Start = 0, End = 60, Kind = RangeKind.Objects, IsOn = true }));
+            Component.RebuildAll();
+            int trees = Trees();
+            Assert.That(trees, Is.GreaterThan(2));
+
+            Row(RoadObjectKind.StreetTree).Q<DoubleField>("Spacing").value = 10;
+            Component.RebuildAll();
+            Assert.That(Trees(), Is.EqualTo(trees * 2).Within(1));
+        }
+
+        [UnityTest]
+        public IEnumerator NarrowSidewalk_IsNotedForTrees()
+        {
+            yield return CopyForTheRoad();
+            Assert.That(Get<Label>("Notes").text, Does.Not.Contain("街路樹"));
+            Row(RoadObjectKind.StreetTree).Q<Toggle>("IsOn").value = true;
+            Assert.That(Get<Label>("Notes").text, Does.Contain("街路樹を置く歩道").And.Contain("3.50 m"));
+            Choose(RoadForm.Bridge);
+            yield return Wait();
+            Assert.That(Get<Label>("Notes").text, Does.Not.Contain("街路樹"), "高架には植えない");
+            Assert.That(Row(RoadObjectKind.StreetTree).enabledSelf, "断面に関係なく直せる");
+        }
+
+        [UnityTest]
+        public IEnumerator Copy_KeepsTheObjects()
+        {
+            yield return CopyForTheRoad();
+            Row(RoadObjectKind.StreetLight).Q<Toggle>("IsOn").value = true;
+            Row(RoadObjectKind.StreetLight).Q<DoubleField>("Spacing").value = 25;
+            Click("Copy");
+            Assert.That((Type.StreetLight.IsOn, Type.StreetLight.Spacing), Is.EqualTo((true, 25.0)));
+            Assert.That(Component.Types.Types, Has.Count.EqualTo(7));
+        }
+
+        [UnityTest]
+        public IEnumerator OlderTypeFile_GetsTheFirstValues()
+        {
+            yield return CopyForTheRoad();
+            string path = AssetDatabase.GetAssetPath(Component.Types.Types.Last());
+            string[] lines = File.ReadAllLines(path);
+            int first = Array.FindIndex(lines, line => line.TrimStart().StartsWith("StreetTree:"));
+            Assert.That(first, Is.GreaterThan(0));
+            string older = $"{Folder}/Older.asset";
+            File.WriteAllLines(older, lines.Take(first));
+            AssetDatabase.ImportAsset(older);
+
+            RoadType type = AssetDatabase.LoadAssetAtPath<RoadTypeAsset>(older).Type;
+            Assert.That(type.Ground.Bands, Is.Not.Empty);
+            Assert.That((type.StreetTree.IsOn, type.StreetTree.Spacing), Is.EqualTo((false, 20.0)));
+            Assert.That((type.StreetLight.IsOn, type.StreetLight.Spacing), Is.EqualTo((false, 40.0)));
+        }
+
+        private int Trees() => Component.GetComponentsInChildren<LODGroup>(true)
+            .Count(item => item.name.StartsWith("StreetTree"));
+
+        private ObjectPanel Row(RoadObjectKind kind) => Get<ObjectPanel>($"{kind}");
 
         private DoubleField Width => Get<DoubleField>("Width");
 

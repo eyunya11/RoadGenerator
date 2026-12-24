@@ -16,6 +16,7 @@ namespace RoadGenerator.UnityEditorTools
         private const double LargestSize = 1;
 
         private static readonly RoadForm[] Forms = { RoadForm.Ground, RoadForm.Bridge, RoadForm.Tunnel };
+        private static readonly RoadObjectKind[] Kinds = (RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind));
 
         // スクリプトを読み込み直しても、同じ種類を見せる。
         [SerializeField] private RoadNetworkComponent _component;
@@ -44,6 +45,7 @@ namespace RoadGenerator.UnityEditorTools
         private DoubleField _kerbHeight;
         private DoubleField _kerbWidth;
         private DoubleField _sidewalkHeight;
+        private ObjectPanel[] _objects;
         private Label _notes;
 
         /// <summary>種類を消してよいか尋ねる処理。テストで差し替える。</summary>
@@ -176,6 +178,9 @@ namespace RoadGenerator.UnityEditorTools
                 _sectionFields.Add(element);
             }
 
+            _objects = Kinds.Select(kind => new ObjectPanel(
+                kind, (undoName, edit) => Change(undoName, type => edit(type.RowFor(kind))))).ToArray();
+            _objects[0].style.marginTop = 8;
             _notes = new Label
             {
                 name = "Notes", style = { whiteSpace = WhiteSpace.Normal, marginTop = 6, marginBottom = 6 },
@@ -185,7 +190,8 @@ namespace RoadGenerator.UnityEditorTools
             var own = new VisualElement();
             own.Add(_hasOwn);
             foreach (VisualElement element in
-                new[] { _whyNot, _fields, _forms, own, _diagram, scale, _total, _sectionFields, _notes })
+                new[] { _whyNot, _fields, _forms, own, _diagram, scale, _total, _sectionFields }
+                    .Concat(_objects).Append(_notes))
             {
                 _details.Add(element);
             }
@@ -321,8 +327,15 @@ namespace RoadGenerator.UnityEditorTools
             _kerbHeight.SetValueWithoutNotify(section.KerbHeight);
             _kerbWidth.SetValueWithoutNotify(section.KerbWidth);
             _sidewalkHeight.SetValueWithoutNotify(section.SidewalkHeight);
+            for (int i = 0; i < Kinds.Length; i++)
+            {
+                // 断面とは別に、種類に1つずつ持つ。
+                _objects[i].SetEnabled(canEdit);
+                _objects[i].Show(type.RowFor(Kinds[i]));
+            }
+
             _notes.text = type.IsValid
-                ? string.Join("\n", RoadTypeChecker.Check(section).Select(note => "目安: " + RoadTypeText.Note(note)))
+                ? string.Join("\n", RoadTypeChecker.Check(type, Form).Select(note => "目安: " + RoadTypeText.Note(note)))
                 : "車線がないか、数字が正しくないため、この種類は使えません。ほかの種類をコピーして作ってください。";
         }
 
@@ -355,7 +368,7 @@ namespace RoadGenerator.UnityEditorTools
 
         private void Change(string undoName, Func<RoadType, bool> edit)
         {
-            RoadTypeStore.Change(Asset, undoName, edit);
+            RoadTypeStore.Change(Asset, undoName, edit, _component);
             RefreshAll();
         }
 
