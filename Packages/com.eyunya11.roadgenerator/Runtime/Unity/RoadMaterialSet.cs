@@ -33,5 +33,7 @@ namespace RoadGenerator.UnityRuntime
             SurfaceKind.Side => _side,
             _ => throw new ArgumentOutOfRangeException(nameof(surface), surface, null),
         };
+
+        private void OnValidate() => RoadNetworkComponent.MarkAllDirty();
     }
 }

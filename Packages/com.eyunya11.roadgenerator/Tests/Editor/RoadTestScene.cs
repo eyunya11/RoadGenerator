@@ -26,6 +26,14 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public static void Add(RoadNetwork network, string typeId, params Vec3[] points) =>
             new RoadNetworkEditor(network, new RoadTypeLibrary(StandardRoadTypes.All)).AddRoad(typeId, points);
 
+        /// <summary>離れた、長さ80 mの2本。</summary>
+        public static RoadNetwork TwoRoads()
+        {
+            RoadNetwork network = Network(City, new Vec3(0, 0, 0), new Vec3(80, 0, 0));
+            Add(network, City, new Vec3(0, 0, 100), new Vec3(80, 0, 100));
+            return network;
+        }
+
         public static RoadNetworkComponent Show(RoadNetwork network)
         {
             var component = new GameObject("Roads").AddComponent<RoadNetworkComponent>();

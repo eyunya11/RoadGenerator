@@ -14,5 +14,7 @@ namespace RoadGenerator.UnityRuntime
             get => _type;
             set => _type = value;
         }
+
+        private void OnValidate() => RoadNetworkComponent.MarkAllDirty();
     }
 }

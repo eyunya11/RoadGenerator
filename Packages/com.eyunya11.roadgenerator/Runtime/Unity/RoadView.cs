@@ -23,20 +23,33 @@ namespace RoadGenerator.UnityRuntime
         // 複製した道路網の表示は、元のメッシュを指す。消してよいのは自分で作ったものだけなので、写さない。
         [NonSerialized] private List<Mesh> _meshes = new List<Mesh>();
 
+        public int RoadId { get; private set; }
+
         /// <param name="materialFor">面の種類から材質を選ぶ。</param>
         public static RoadView Create(
             Transform parent, Road road, RoadShape shape, RoadType type, MeshQuality quality,
-            Func<SurfaceKind, Material> materialFor)
+            Func<SurfaceKind, Material> materialFor, bool hasCollider)
         {
             RoadMesh[] levels = Enumerable.Range(0, LevelCount)
                 .Select(level => RoadMeshBuilder.Build(shape, type, road.Ranges, quality.AtLevel(level)))
                 .ToArray();
+            MeshQuality collisionQuality = MeshQuality.Collision;
+            collisionQuality.ChunkLength = quality.ChunkLength;
+            RoadMesh collision = hasCollider
+                ? RoadMeshBuilder.Build(shape, type, road.Ranges, collisionQuality)
+                : null;
             GameObject root = CreateObject($"道路 {road.Id}", parent);
             root.transform.localPosition = levels[0].Origin.ToVector3();
             var view = root.AddComponent<RoadView>();
+            view.RoadId = road.Id;
             for (int i = 0; i < levels[0].Chunks.Count; i++)
             {
-                view.AddChunk(levels.Select(level => level.Chunks[i]).ToArray(), materialFor);
+                GameObject chunk = view.AddChunk(levels.Select(level => level.Chunks[i]).ToArray(), materialFor);
+                if (hasCollider)
+                {
+                    chunk.AddComponent<MeshCollider>().sharedMesh =
+                        view.Keep(RoadMeshConverter.ToMesh(collision.Chunks[i], false));
+                }
             }
 
             return view;
@@ -53,7 +66,7 @@ namespace RoadGenerator.UnityRuntime
             Destroy(gameObject, Application.isPlaying);
         }
 
-        private void AddChunk(RoadMeshChunk[] levels, Func<SurfaceKind, Material> materialFor)
+        private GameObject AddChunk(RoadMeshChunk[] levels, Func<SurfaceKind, Material> materialFor)
         {
             GameObject chunk = CreateObject($"{levels[0].StartDistance:F0} m", transform);
             var lods = new LOD[LevelCount];
@@ -75,6 +88,7 @@ namespace RoadGenerator.UnityRuntime
             lods[1].screenRelativeTransitionHeight = Mathf.Min(
                 lods[0].screenRelativeTransitionHeight * 0.9f, HeightAt(group.size, SecondSwitch));
             group.SetLODs(lods);
+            return chunk;
         }
 
         private Mesh Keep(Mesh mesh)

@@ -61,6 +61,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public void LongChunks_KeepTheLevelsInOrder()
         {
             RoadNetworkComponent component = RoadTestScene.Show(Straight(2000));
+            component.HasColliders = false;
             component.Quality = new MeshQuality { ChunkLength = 1000 };
 
             LOD[] levels = RoadTestScene.Chunks(component)[0].GetLODs();

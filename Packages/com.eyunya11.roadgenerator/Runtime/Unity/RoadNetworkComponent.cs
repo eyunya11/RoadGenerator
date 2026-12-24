@@ -15,12 +15,18 @@ namespace RoadGenerator.UnityRuntime
     {
         private static readonly RoadTypeLibrary StandardTypes = new RoadTypeLibrary(StandardRoadTypes.All);
 
+        // 種類や材質のアセットが変わったときに、作り直す相手。
+        private static readonly List<RoadNetworkComponent> Active = new List<RoadNetworkComponent>();
+
         [SerializeField] private RoadNetwork _network = new RoadNetwork();
         [SerializeField] private RoadTypeCatalog _types;
         [SerializeField] private RoadMaterialSet _materials;
         [SerializeField] private MeshQuality _quality = new MeshQuality();
 
-        [NonSerialized] private IReadOnlyList<NetworkProblem> _problems = Array.Empty<NetworkProblem>();
+        [SerializeField] private bool _hasColliders = true;
+
+        [NonSerialized] private bool _isDirty;
+        [NonSerialized] private IReadOnlyList<NetworkProblem> _problems;
         [NonSerialized] private string _reported = "";
 
         public RoadNetwork Network
@@ -65,22 +71,81 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
-        /// <summary>最後に全部を作り直したときに見つけた問題。</summary>
-        public IReadOnlyList<NetworkProblem> Problems => _problems;
+        /// <summary>当たり判定を付けるか。切ると、<see cref="Road.HasCollider"/> に関係なく全部なくす。</summary>
+        public bool HasColliders
+        {
+            get => _hasColliders;
+            set
+            {
+                _hasColliders = value;
+                RebuildAll();
+            }
+        }
+
+        /// <summary>編集できるか。新しい版で保存されたデータは、壊さないように編集させない。</summary>
+        public bool CanEdit => _network.Version <= RoadNetwork.CurrentVersion;
+
+        /// <summary>データの問題。作り直すたびに調べ直す。</summary>
+        public IReadOnlyList<NetworkProblem> Problems =>
+            _problems ??= RoadNetworkValidator.Validate(_network, TypeSource);
 
         private IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
+
+        /// <summary>道路を引く。</summary>
+        /// <param name="points">道路網から見た位置（ローカル座標）。途中の点は角になる。</param>
+        /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
+        public EditResult AddRoad(string typeId, IReadOnlyList<Vector3> points)
+        {
+            Vec3[] converted = points.Select(point => point.ToVec3()).ToArray();
+            return Edit(editor => editor.AddRoad(typeId, converted));
+        }
+
+        /// <summary>道路網を編集し、変わった道路だけを作り直す。断られたときは何も変えない。</summary>
+        /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
+        public EditResult Edit(Func<RoadNetworkEditor, EditResult> edit)
+        {
+            if (!CanEdit)
+            {
+                throw new InvalidOperationException("新しい版で保存された道路網は編集できません。");
+            }
+
+            EditResult result = edit(new RoadNetworkEditor(_network, TypeSource));
+            Rebuild(result.ChangedRoadIds);
+            return result;
+        }
+
+        /// <summary>指定した道路だけを作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
+        public void Rebuild(IReadOnlyList<int> roadIds)
+        {
+            _problems = null;
+            if (!isActiveAndEnabled || !CanEdit)
+            {
+                return;
+            }
+
+            RemoveViews(view => roadIds.Contains(view.RoadId));
+            foreach (int id in roadIds)
+            {
+                Road road = _network.FindRoad(id);
+                if (road != null)
+                {
+                    Show(road);
+                }
+            }
+        }
 
         /// <summary>すべての道路を作り直す。無効なときは何もしない。</summary>
         public void RebuildAll()
         {
+            _isDirty = false;
+            _problems = null;
             if (!isActiveAndEnabled)
             {
                 return;
             }
 
-            RemoveViews();
-            _problems = RoadNetworkValidator.Validate(_network, TypeSource);
-            if (_network.Version > RoadNetwork.CurrentVersion)
+            RemoveViews(view => true);
+            if (!CanEdit)
             {
                 return;
             }
@@ -92,10 +157,20 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
+        /// <summary>種類か材質のアセットが変わったときに呼ぶ。</summary>
+        internal static void MarkAllDirty()
+        {
+            foreach (RoadNetworkComponent component in Active)
+            {
+                component.MarkDirty();
+            }
+        }
+
         private void OnEnable()
         {
+            Active.Add(this);
             RebuildAll();
-            string text = string.Join("\n", _problems.Select(ProblemText.For));
+            string text = string.Join("\n", Problems.Select(ProblemText.For));
             if (text != "" && text != _reported)
             {
                 Debug.LogWarning($"道路網「{name}」に問題があります。\n{text}", this);
@@ -104,7 +179,30 @@ namespace RoadGenerator.UnityRuntime
             _reported = text;
         }
 
-        private void OnDisable() => RemoveViews();
+        private void OnDisable()
+        {
+            Active.Remove(this);
+            RemoveViews(view => true);
+        }
+
+        private void OnValidate() => MarkDirty();
+
+        private void Update()
+        {
+            if (_isDirty)
+            {
+                RebuildAll();
+            }
+        }
+
+        // OnValidate の中では部品を作れないので、次の Update まで待つ。
+        private void MarkDirty()
+        {
+            _isDirty = true;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+#endif
+        }
 
         private void Show(Road road)
         {
@@ -116,16 +214,17 @@ namespace RoadGenerator.UnityRuntime
 
             RoadType type = TypeSource.Find(road.TypeId);
             bool isMissing = type == null || !type.IsValid;
-            RoadView.Create(transform, road, shape, type, _quality, surface =>
-                _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface));
+            RoadView.Create(transform, road, shape, type, _quality,
+                surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface),
+                _hasColliders && road.HasCollider);
         }
 
         // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
-        private void RemoveViews()
+        private void RemoveViews(Predicate<RoadView> isTarget)
         {
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
-                if (transform.GetChild(i).TryGetComponent(out RoadView view))
+                if (transform.GetChild(i).TryGetComponent(out RoadView view) && isTarget(view))
                 {
                     view.Remove();
                 }

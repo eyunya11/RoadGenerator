@@ -25,5 +25,7 @@ namespace RoadGenerator.UnityRuntime
 
             return null;
         }
+
+        private void OnValidate() => RoadNetworkComponent.MarkAllDirty();
     }
 }
