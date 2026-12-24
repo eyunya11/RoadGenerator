@@ -97,13 +97,16 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void Notes_ShowTheNumbersAndTheSource()
         {
-            RoadSection section = StandardRoadTypes.All[1].Ground;
+            RoadType type = StandardRoadTypes.All[1];
+            type.StreetTree.IsOn = true;
+            type.StreetTree.Side = RoadSide.Left;
+            RoadSection section = type.Ground;
             section.Bands[0].Width = 1.5;
             section.Bands[1].Width = 0.3;
             section.Bands[2].Width = 2.5;
             section.KerbHeight = 0.1;
             section.Bands.Insert(3, new SectionBand { Kind = BandKind.Gutter, Width = 0.5 });
-            RoadTypeNote[] notes = RoadTypeChecker.Check(section).ToArray();
+            RoadTypeNote[] notes = RoadTypeChecker.Check(type, RoadForm.Ground).ToArray();
             string[] texts = notes.Select(RoadTypeText.Note).ToArray();
 
             Assert.That(

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -11,7 +12,39 @@ namespace RoadGenerator.Core
         private const double ShoulderWidth = 0.5;
         private const double SidewalkWidth = 2;
         private const double KerbHeight = 0.15;
+
+        /// <summary>歩道の幅2 mに、並木を置くときに足す1.5 mを加えたもの。</summary>
+        private const double SidewalkWidthForTrees = 3.5;
+
         private const double Tolerance = 1e-9;
+
+        /// <summary>断面と、そこに置く物を調べる。</summary>
+        public static IReadOnlyList<RoadTypeNote> Check(RoadType type, RoadForm form)
+        {
+            RoadSection section = type.SectionFor(form);
+            var notes = new List<RoadTypeNote>(Check(section));
+            if (type.StreetTree.IsOn && form != RoadForm.Bridge && form != RoadForm.Tunnel)
+            {
+                int first = section.Bands.FindIndex(SectionLayout.IsCarriageway);
+                int last = section.Bands.FindLastIndex(SectionLayout.IsCarriageway);
+                AddIfNarrow(RoadSide.Left, section.Bands.FindLastIndex(Math.Max(0, first), IsSidewalk));
+                AddIfNarrow(RoadSide.Right, section.Bands.FindIndex(last + 1, IsSidewalk));
+            }
+
+            return notes;
+
+            void AddIfNarrow(RoadSide side, int index)
+            {
+                bool isUsed = type.StreetTree.Side == RoadSide.Both || type.StreetTree.Side == side;
+                if (isUsed && index >= 0 && section.Bands[index].Width < SidewalkWidthForTrees - Tolerance)
+                {
+                    notes.Add(new RoadTypeNote(
+                        RoadTypeNoteKind.SidewalkForTrees, index, section.Bands[index].Width, SidewalkWidthForTrees));
+                }
+            }
+
+            static bool IsSidewalk(SectionBand band) => band.Kind == BandKind.Sidewalk;
+        }
 
         public static IReadOnlyList<RoadTypeNote> Check(RoadSection section)
         {

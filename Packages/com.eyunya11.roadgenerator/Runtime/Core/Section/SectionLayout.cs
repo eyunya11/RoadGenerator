@@ -68,6 +68,10 @@ namespace RoadGenerator.Core
             BandEdges = edges;
             LeftWidth = edges[from];
             RightWidth = -edges[to + 1];
+            int leftWalk = bands.FindLastIndex(first, first - from + 1, band => band.Kind == BandKind.Sidewalk);
+            int rightWalk = bands.FindIndex(last, to - last + 1, band => band.Kind == BandKind.Sidewalk);
+            LeftWalkEdge = leftWalk < 0 ? LeftWidth : edges[leftWalk + 1];
+            RightWalkEdge = rightWalk < 0 ? RightWidth : -edges[rightWalk];
 
             _offset = edges[from];
             _height = BandHeight(bands, from, half);
@@ -100,6 +104,12 @@ namespace RoadGenerator.Core
         /// <summary>中心線から右の端までの幅。</summary>
         public double RightWidth { get; }
 
+        /// <summary>中心線から、左の歩道の車道側の端までの幅。歩道がなければ <see cref="LeftWidth"/>。</summary>
+        internal double LeftWalkEdge { get; }
+
+        /// <summary>中心線から、右の歩道の車道側の端までの幅。歩道がなければ <see cref="RightWidth"/>。</summary>
+        internal double RightWalkEdge { get; }
+
         /// <summary>帯の境目の位置。左から順に、帯の数より1つ多い。</summary>
         public IReadOnlyList<double> BandEdges { get; }
 
@@ -114,6 +124,26 @@ namespace RoadGenerator.Core
 
         internal static SectionLayout Build(RoadSection section, SectionOptions options) =>
             new SectionLayout(section, options);
+
+        /// <summary>表面の高さ。道路の外では、近いほうの端の高さ。</summary>
+        internal double HeightAt(double offset)
+        {
+            foreach (SectionStrip strip in _strips)
+            {
+                if (offset >= strip.LeftOffset)
+                {
+                    return strip.LeftHeight;
+                }
+
+                if (offset > strip.RightOffset)
+                {
+                    double along = (strip.LeftOffset - offset) / (strip.LeftOffset - strip.RightOffset);
+                    return strip.LeftHeight + (strip.RightHeight - strip.LeftHeight) * along;
+                }
+            }
+
+            return _strips[_strips.Count - 1].RightHeight;
+        }
 
         internal static bool IsCarriageway(SectionBand band) =>
             band.Kind == BandKind.Lane || band.Kind == BandKind.Shoulder || band.Kind == BandKind.Median;

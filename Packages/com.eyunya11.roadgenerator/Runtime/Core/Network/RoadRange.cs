@@ -11,7 +11,7 @@ namespace RoadGenerator.Core
 
         public double End;
 
-        /// <summary>縁石、歩道、外側線を変えるときに使う。</summary>
+        /// <summary>縁石、歩道、外側線、置く物を変えるときに使う。</summary>
         public RoadSide Side;
 
         public RangeKind Kind;
@@ -24,6 +24,12 @@ namespace RoadGenerator.Core
 
         /// <summary><see cref="RangeKind.Form"/> のときの形。</summary>
         public RoadForm Form;
+
+        /// <summary><see cref="RangeKind.Objects"/> のときの物。</summary>
+        public RoadObjectKind Object;
+
+        /// <summary><see cref="RangeKind.Objects"/> のとき、置くか。</summary>
+        public bool IsOn;
 
         public RoadRange Clone() => (RoadRange)MemberwiseClone();
     }

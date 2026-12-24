@@ -30,9 +30,8 @@ namespace RoadGenerator.Core
                 if (end - start > RoadSampler.SameDistance)
                 {
                     double middle = (start + end) / 2;
-                    RoadForm form = Last(RangeKind.Form, middle)?.Form ?? RoadForm.Auto;
                     _pieces.Add(new SectionPiece(
-                        start, end, type.SectionFor(form), CreateOptions(middle), left, right));
+                        start, end, type.SectionFor(FormAt(middle)), CreateOptions(middle), left, right));
                     start = end;
                 }
             }
@@ -50,6 +49,15 @@ namespace RoadGenerator.Core
         public SectionPiece PieceAt(double distance) =>
             _pieces.FirstOrDefault(piece => distance < piece.End) ?? _pieces[_pieces.Count - 1];
 
+        public RoadForm FormAt(double distance) => Last(RangeKind.Form, distance)?.Form ?? RoadForm.Auto;
+
+        /// <summary>場所ごとの変更で、物を置くと決めているか。</summary>
+        /// <returns>変更がなければ null。</returns>
+        public bool? ObjectsAt(RoadObjectKind kind, double distance, RoadSide side) =>
+            _ranges.LastOrDefault(range =>
+                range.Kind == RangeKind.Objects && range.Object == kind && Holds(range, distance)
+                && Covers(range, side))?.IsOn;
+
         private static RoadRange Clip(RoadRange range, double length)
         {
             RoadRange clipped = range.Clone();
@@ -60,6 +68,9 @@ namespace RoadGenerator.Core
 
         private static bool Covers(RoadRange range, RoadSide side) => range.Side == RoadSide.Both || range.Side == side;
 
+        private static bool Holds(RoadRange range, double distance) =>
+            range.Start <= distance && distance < range.End;
+
         private KerbDrops FindDrops(RoadSide side, double length) => new KerbDrops(
             _ranges.Where(range => range.Kind == RangeKind.NoKerb && Covers(range, side))
                 .Select(range => (range.Start, range.End)),
@@ -68,7 +79,7 @@ namespace RoadGenerator.Core
         /// <summary>その場所に当てはまる範囲のうち、いちばん後ろのもの。</summary>
         private RoadRange Last(RangeKind kind, double distance, RoadSide side = RoadSide.Both) =>
             _ranges.LastOrDefault(range =>
-                range.Kind == kind && range.Start <= distance && distance < range.End
+                range.Kind == kind && Holds(range, distance)
                 && (side == RoadSide.Both || Covers(range, side)));
 
         private SectionOptions CreateOptions(double distance) => new SectionOptions

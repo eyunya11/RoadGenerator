@@ -59,6 +59,7 @@ namespace RoadGenerator.Core
 
         private static bool HasSameValues(RoadRange a, RoadRange b) =>
             a.Start.Equals(b.Start) && a.End.Equals(b.End) && a.Side == b.Side && a.Kind == b.Kind
-            && a.Style == b.Style && a.Color == b.Color && a.Form == b.Form;
+            && a.Style == b.Style && a.Color == b.Color && a.Form == b.Form
+            && a.Object == b.Object && a.IsOn == b.IsOn;
     }
 }

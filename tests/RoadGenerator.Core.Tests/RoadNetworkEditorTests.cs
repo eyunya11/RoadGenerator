@@ -948,6 +948,23 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void ObjectRange_NeedsTheNewestVersion()
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            _editor.AddRange(road, new RoadRange { Start = 20, End = 40, Kind = RangeKind.NoKerb });
+            Assert.That(_network.Version, Is.EqualTo(1));
+
+            var trees = new RoadRange { Start = 20, End = 40, Side = RoadSide.Left, Kind = RangeKind.Objects };
+            _editor.AddRange(road, trees);
+            Assert.That(_network.Version, Is.EqualTo(3));
+
+            _editor.Reverse(road);
+            RoadRange range = _network.FindRoad(road).Ranges[1];
+            AssertRange(range, 60, 80);
+            Assert.That((range.Side, range.Kind), Is.EqualTo((RoadSide.Right, RangeKind.Objects)));
+        }
+
+        [Test]
         public void MissingRange_IsNotFound()
         {
             int road = Add(City, (0, 0), (100, 0));

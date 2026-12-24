@@ -665,14 +665,20 @@ namespace RoadGenerator.Core
 
         private EditResult Done(int roadId, IEnumerable<int> changedRoadIds)
         {
-            if (_network.Version < RoadNetwork.HeightsVersion && _network.Roads.Any(road => road.Heights.Count > 0))
-            {
-                _network.Version = RoadNetwork.HeightsVersion;
-            }
-
+            RaiseVersion(RoadNetwork.HeightsVersion, road => road.Heights.Count > 0);
+            RaiseVersion(
+                RoadNetwork.ObjectsVersion, road => road.Ranges.Any(range => range.Kind == RangeKind.Objects));
             EditResult result = EditResult.Done(roadId, changedRoadIds);
             _changedRoadIds.UnionWith(result.ChangedRoadIds);
             return result;
+        }
+
+        private void RaiseVersion(int version, Func<Road, bool> isNeeded)
+        {
+            if (_network.Version < version && _network.Roads.Any(isNeeded))
+            {
+                _network.Version = version;
+            }
         }
 
         private int TakeId() => _network.NextId++;
