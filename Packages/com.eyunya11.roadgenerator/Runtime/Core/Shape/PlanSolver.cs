@@ -14,6 +14,7 @@ namespace RoadGenerator.Core
         private const double SharpestTurn = 178 * Math.PI / 180;
         private const double Tolerance = 1e-6;
         private const double ShortestLine = 1e-9;
+        private const double ShortestFreeSide = 0.01;
 
         /// <param name="leftWidth">中心線から左の端までの幅。</param>
         /// <param name="rightWidth">中心線から右の端までの幅。</param>
@@ -65,14 +66,21 @@ namespace RoadGenerator.Core
                 corner.StartDistance = builder.Length;
                 if (Math.Abs(corner.Turn) >= FlatTurn)
                 {
-                    double tangent = TangentRatio(corner.Turn);
+                    RoadCorner source = corners[indexes[i]];
+                    double smallest = SmallestRadius(corner.Turn, leftWidth, rightWidth);
                     double largest = Math.Min(
                         LegSharing.RoomBefore(legs, demands, i), LegSharing.RoomAfter(legs, demands, i));
-                    corner.Radius = demand.Before / tangent;
-                    corner.LargestRadius = largest / tangent;
-                    corner.Issue = FindIssue(
-                        corners[indexes[i]], corner.Radius, SmallestRadius(corner.Turn, leftWidth, rightWidth));
-                    builder.Arc(directions[i], corner.Radius, ClampTurn(corner.Turn));
+                    corner.LargestRadius = largest / TangentRatio(corner.Turn);
+                    if (source.Mode == CornerMode.Free)
+                    {
+                        AddFreeCurve(builder, source, corner, demand, points[i + 1], directions[i], directions[i + 1]);
+                        corner.Issue = FindFreeIssue(corner, demand, smallest);
+                    }
+                    else
+                    {
+                        AddArc(builder, corner, demand, directions[i]);
+                        corner.Issue = FindIssue(source, corner.Radius, smallest);
+                    }
                 }
 
                 corner.EndDistance = builder.Length;
@@ -90,10 +98,54 @@ namespace RoadGenerator.Core
                 return new LegDemand(0, 0, true);
             }
 
+            if (corner.Mode == CornerMode.Free)
+            {
+                return new LegDemand(
+                    Math.Max(corner.StartLength, ShortestFreeSide), Math.Max(corner.EndLength, ShortestFreeSide), false);
+            }
+
             double wanted = corner.Mode == CornerMode.Largest
                 ? double.PositiveInfinity
                 : Math.Max(corner.Radius, smallest) * TangentRatio(turn);
             return new LegDemand(wanted, wanted, true);
+        }
+
+        private static void AddArc(PlanBuilder builder, SolvedCorner corner, LegDemand demand, Vec2 direction)
+        {
+            double turn = ClampTurn(corner.Turn);
+            corner.Radius = demand.Before / TangentRatio(turn);
+            corner.StartLength = corner.EndLength = demand.Before;
+            double handle = 4.0 / 3 * Math.Tan(Math.Abs(turn) / 4) * corner.Radius;
+            corner.StartHandle = corner.EndHandle = Math.Max(0, demand.Before - handle);
+            builder.Arc(direction, corner.Radius, turn);
+        }
+
+        private static void AddFreeCurve(
+            PlanBuilder builder, RoadCorner source, SolvedCorner corner, LegDemand demand,
+            Vec2 position, Vec2 before, Vec2 after)
+        {
+            corner.StartLength = demand.Before;
+            corner.StartHandle = ScaleHandle(source.StartHandle, demand.WantedBefore, demand.Before);
+            corner.EndHandle = ScaleHandle(source.EndHandle, demand.WantedAfter, demand.After);
+            corner.EndLength = demand.After;
+            corner.Radius = builder.Curve(
+                position - before * corner.StartHandle,
+                position + after * corner.EndHandle,
+                position + after * corner.EndLength);
+        }
+
+        private static double ScaleHandle(double handle, double wanted, double given) =>
+            Math.Max(0, Math.Min(wanted, handle)) * given / wanted;
+
+        private static CornerIssue FindFreeIssue(SolvedCorner corner, LegDemand demand, double smallest)
+        {
+            if (corner.Radius < smallest - Tolerance)
+            {
+                return CornerIssue.Pinched;
+            }
+
+            bool isShort = demand.Before < demand.WantedBefore - Tolerance || demand.After < demand.WantedAfter - Tolerance;
+            return isShort ? CornerIssue.Shortened : CornerIssue.None;
         }
 
         private static CornerIssue FindIssue(RoadCorner corner, double radius, double smallest)
@@ -160,6 +212,15 @@ namespace RoadGenerator.Core
                     Add(arc);
                     _position = arc.PointAt(arc.Length).Position;
                 }
+            }
+
+            /// <returns>いちばん急な所の半径。</returns>
+            public double Curve(Vec2 startHandle, Vec2 endHandle, Vec2 end)
+            {
+                BezierSegment curve = BezierSegment.Create(Length, _position, startHandle, endHandle, end);
+                Add(curve);
+                _position = end;
+                return curve.SmallestRadius;
             }
 
             public IReadOnlyList<PlanSegment> Finish(Vec2 direction)

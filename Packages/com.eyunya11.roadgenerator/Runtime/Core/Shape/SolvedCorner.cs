@@ -15,7 +15,7 @@ namespace RoadGenerator.Core
         /// <summary>曲がる角度。左へ曲がるとき正。</summary>
         public double Turn { get; }
 
-        /// <summary>半径。曲線がなければ無限大。</summary>
+        /// <summary>半径。細かく直した角では、いちばん急な所の半径。曲線がなければ無限大。</summary>
         public double Radius { get; internal set; } = double.PositiveInfinity;
 
         /// <summary>この場所に入る、いちばん大きい半径。</summary>
@@ -28,5 +28,17 @@ namespace RoadGenerator.Core
         public double EndDistance { get; internal set; }
 
         public CornerIssue Issue { get; internal set; }
+
+        /// <summary>角の点から、曲線の始まりまでの長さ。</summary>
+        public double StartLength { get; internal set; }
+
+        /// <summary>角の点から、前の制御点までの長さ。円弧では、近い曲線にしたときの値。</summary>
+        public double StartHandle { get; internal set; }
+
+        /// <summary>角の点から、後の制御点までの長さ。</summary>
+        public double EndHandle { get; internal set; }
+
+        /// <summary>角の点から、曲線の終わりまでの長さ。</summary>
+        public double EndLength { get; internal set; }
     }
 }
