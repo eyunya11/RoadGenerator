@@ -141,6 +141,25 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void CutRange_ReachesTheNewEnd()
+        {
+            // 少しでも短いと、継ぎ目の手前で縁石が立ち上がる。
+            var random = new Random(4);
+            for (int i = 0; i < 300; i++)
+            {
+                Use(new RoadNetwork());
+                int road = AddRandom(random);
+                double length = Shape(road).Length;
+                Road(road).Ranges.Add(new RoadRange { Kind = RangeKind.NoKerb, Start = 0, End = length });
+                int second = Editor.Split(road, 1 + random.NextDouble() * (length - 2)).RoadId;
+
+                Assert.That(Road(road).Ranges.Single().End, Is.EqualTo(Shape(road).Length), $"{i} 本目の前半");
+                Assert.That(Road(second).Ranges.Single().Start, Is.EqualTo(0));
+                Assert.That(Road(second).Ranges.Single().End, Is.EqualTo(Shape(second).Length), $"{i} 本目の後半");
+            }
+        }
+
+        [Test]
         public void Ranges_AreCut()
         {
             int road = Add(City, (0, 0, 0), (100, 0, 0));

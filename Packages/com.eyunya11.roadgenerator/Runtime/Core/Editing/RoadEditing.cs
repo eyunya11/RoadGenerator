@@ -87,6 +87,10 @@ namespace RoadGenerator.Core
         public static EditResult SetType(RoadNetworkEditor editor, IEnumerable<int> roadIds, string typeId) =>
             Each(roadIds, id => editor.SetType(id, typeId));
 
+        /// <summary>道路の始点と終点を入れ替え、片側だけの歩道などを反対側へ移す。</summary>
+        public static EditResult Reverse(RoadNetworkEditor editor, IEnumerable<int> roadIds) =>
+            Each(roadIds, editor.Reverse);
+
         /// <param name="radius">null なら「いつも最大」。</param>
         public static EditResult SetRadius(
             RoadNetworkEditor editor, IEnumerable<RoadPointId> corners, double? radius) =>

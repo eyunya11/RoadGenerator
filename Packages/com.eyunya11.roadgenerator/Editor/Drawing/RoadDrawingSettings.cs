@@ -106,9 +106,14 @@ namespace RoadGenerator.UnityEditorTools
         // 高さが0のままだと、「山なり・くぼみ」を選んでも何も変わらず、使い方が伝わらない。
         private static SlopePlan NewSlope() => new SlopePlan { Rise = 2 };
 
-        /// <summary>中心線から、片側の端までの幅。</summary>
+        /// <summary>中心線から、片側の端までの幅。形を作れない種類なら0。</summary>
         private static double WidthOf(RoadType type, bool isLeft)
         {
+            if (!type.IsValid)
+            {
+                return 0;
+            }
+
             SectionLayout layout = SectionLayout.Build(type.SectionFor(RoadForm.Auto), false);
             return isLeft ? layout.LeftWidth : layout.RightWidth;
         }

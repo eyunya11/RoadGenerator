@@ -23,7 +23,8 @@ namespace RoadGenerator.Core
 
         /// <summary>変える前の形を覚える。場所ごとの変更、高さの点、付いている点を、同じ場所へ移すために使う。</summary>
         /// <param name="movesHeights">高さの点も移すか。編集で決めた高さをそのまま使うときは false。</param>
-        public void Remember(IEnumerable<int> roadIds, bool movesHeights = true)
+        /// <param name="oldTypes">変える前の種類。今の種類と同じなら null。</param>
+        public void Remember(IEnumerable<int> roadIds, bool movesHeights = true, IRoadTypeSource oldTypes = null)
         {
             foreach (int id in roadIds)
             {
@@ -32,7 +33,7 @@ namespace RoadGenerator.Core
                     || _network.Nodes.Any(node => node.OnRoadId == id);
                 if (isNeeded && !_before.ContainsKey(id))
                 {
-                    RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
+                    RoadShape shape = RoadShapeBuilder.Build(_network, road, oldTypes ?? _types);
                     _before[id] = shape == null ? null : new OldRoad(_network, road, shape, movesHeights);
                 }
             }

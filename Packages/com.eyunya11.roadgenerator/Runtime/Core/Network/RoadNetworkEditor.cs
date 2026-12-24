@@ -56,8 +56,9 @@ namespace RoadGenerator.Core
             AddRoad(new Road { TypeId = typeId, Corners = corners.ToList() }, start, end);
 
         /// <param name="template">種類、角、高さの点、当たり判定を写して使う。場所ごとの変更も写す。</param>
-        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end) =>
-            AddRoad(template, start, end, () => (FindOrAddNode(start), FindOrAddNode(end)));
+        /// <param name="keepsSides">左右が違う種類で、足す道路の左右が入れ替わるときは、ほかの道路とまとめないか。</param>
+        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end, bool keepsSides = false) =>
+            AddRoad(template, start, end, () => (FindOrAddNode(start), FindOrAddNode(end)), keepsSides);
 
         /// <summary>今ある2つの端を結ぶ。同じ場所にほかの端が重なっていても、渡した端につなぐ。</summary>
         internal EditResult AddRoad(Road template, RoadNode start, RoadNode end) =>
@@ -65,7 +66,8 @@ namespace RoadGenerator.Core
 
         /// <param name="takeNodes">端の点を決める。道路を作れると分かってから呼ぶ。</param>
         private EditResult AddRoad(
-            Road template, Vec3 start, Vec3 end, Func<(RoadNode Start, RoadNode End)> takeNodes)
+            Road template, Vec3 start, Vec3 end, Func<(RoadNode Start, RoadNode End)> takeNodes,
+            bool keepsSides = false)
         {
             if (!start.IsFinite || !end.IsFinite || !template.Corners.All(corner => corner.IsFinite)
                 || !template.Heights.All(height => height.IsFinite))
@@ -93,8 +95,9 @@ namespace RoadGenerator.Core
             _network.Roads.Add(road);
 
             var removed = new List<int>();
-            Road merged = MergeAt(startNode, road, removed);
-            merged = MergeAt(endNode, merged, removed);
+            int newRoadId = keepsSides ? 0 : road.Id;
+            Road merged = MergeAt(startNode, road, removed, newRoadId);
+            merged = MergeAt(endNode, merged, removed, newRoadId);
 
             AttachToItself(startNode, merged);
             AttachToItself(endNode, merged);
@@ -139,6 +142,20 @@ namespace RoadGenerator.Core
             }
 
             return Change(road, () => road.TypeId = typeId);
+        }
+
+        /// <summary>
+        /// 種類の中身が変わったあとに、その種類の道路の枝道と、場所ごとの変更を、新しい形に合わせる。
+        /// 種類が一覧から消えたときも使える。
+        /// </summary>
+        /// <param name="before">直す前の種類の写し。</param>
+        /// <returns><see cref="EditResult.ChangedRoadIds"/> に、その種類の道路と、付いてきた道路が入る。</returns>
+        public EditResult TypeChanged(RoadType before)
+        {
+            int[] ids = _network.Roads.Where(road => road.TypeId == before.Id).Select(road => road.Id).ToArray();
+            var propagation = new RoadPropagation(_network, _types);
+            propagation.Remember(ids, oldTypes: new RoadTypeLibrary(new[] { before }));
+            return Done(0, propagation.Run(ids));
         }
 
         /// <summary>点を動かす。道路の途中に付いている点は、その道路に沿って動く。</summary>
@@ -258,7 +275,11 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.TooShort);
             }
 
-            if (!RoadSplitter.TrySplit(road, shape, distance, _types.Find(road.TypeId), out Road first, out Road second))
+            bool isSplit = RoadSplitter.TrySplit(
+                road, shape, _network.FindNode(road.StartNodeId).Position.Plan,
+                _network.FindNode(road.EndNodeId).Position.Plan, distance, _types.Find(road.TypeId),
+                out Road first, out Road second);
+            if (!isSplit)
             {
                 return EditResult.Failed(EditError.NotFound);
             }
@@ -316,6 +337,29 @@ namespace RoadGenerator.Core
             }
 
             return Done(joined.Id, changed);
+        }
+
+        /// <summary>道路の始点と終点を入れ替える。通る場所は変えない。左右が違う種類では、歩道などが反対側へ移る。</summary>
+        public EditResult Reverse(int roadId)
+        {
+            Road road = _network.FindRoad(roadId);
+            RoadShape before = road == null ? null : RoadShapeBuilder.Build(_network, road, _types);
+            if (before == null)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            (road.StartNodeId, road.EndNodeId) = (road.EndNodeId, road.StartNodeId);
+            road.Corners = Enumerable.Reverse(road.Corners).Select(corner => corner.Reversed()).ToList();
+            var mapper = new DistanceMapper(before, RoadShapeBuilder.Build(_network, road, _types), true);
+            road.Ranges = road.Ranges.Select(mapper.Map).ToList();
+            road.Heights = road.Heights.Select(mapper.Map).ToList();
+            foreach (RoadNode node in _network.Nodes.Where(n => n.OnRoadId == roadId))
+            {
+                node.OnRoadDistance = mapper.Map(node.OnRoadDistance);
+            }
+
+            return Done(roadId, Propagate(roadId));
         }
 
         /// <param name="index">足したあとの、角の並びでの番号。</param>
@@ -726,18 +770,30 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>点に集まる端が、同じ種類で当たり判定の有無も同じ2本だけか。</summary>
-        private bool CanMerge(RoadNode node, Road[] roads) =>
+        /// <param name="newRoadId">今足した道路。なければ0。</param>
+        private bool CanMerge(RoadNode node, Road[] roads, int newRoadId = 0) =>
             node.OnRoadId == 0 && roads.Length == 2 && roads[0].TypeId == roads[1].TypeId
             && roads[0].HasCollider == roads[1].HasCollider
-            && roads.All(road => road.StartNodeId != road.EndNodeId) && !IsFoldedBack(node, roads[0], roads[1]);
+            && roads.All(road => road.StartNodeId != road.EndNodeId) && !IsFoldedBack(node, roads[0], roads[1])
+            && !SwapsSides(node, roads, newRoadId);
+
+        /// <summary>
+        /// まとめると、引いてあった道路の左右が入れ替わるか。向きが逆の2本では、番号の大きいほうの向きが変わる。
+        /// 今足した道路の向きが変わるのはよい。続く道路と、歩道などが同じ側にそろう。
+        /// </summary>
+        private bool SwapsSides(RoadNode node, Road[] roads, int newRoadId) =>
+            (roads[0].EndNodeId == node.Id) == (roads[1].EndNodeId == node.Id)
+            && roads.All(road => road.Id != newRoadId)
+            && !StandardRoadTypes.OrMissing(_types.Find(roads[0].TypeId)).IsSymmetric;
 
         /// <summary>1本にできる2本が集まる点なら、1本にまとめる。</summary>
         /// <param name="removed">まとまって消えた道路の番号を足す。</param>
+        /// <param name="newRoadId">今足した道路。なければ0。</param>
         /// <returns><paramref name="road"/> か、まとめて残った道路。</returns>
-        private Road MergeAt(RoadNode node, Road road, List<int> removed)
+        private Road MergeAt(RoadNode node, Road road, List<int> removed, int newRoadId = 0)
         {
             Road[] roads = _network.Roads.Where(r => r.Uses(node.Id)).ToArray();
-            if (!CanMerge(node, roads))
+            if (!CanMerge(node, roads, newRoadId))
             {
                 return road;
             }

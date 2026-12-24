@@ -110,6 +110,14 @@ namespace RoadGenerator.Core.Tests
             Assert.That(Surface(layout, 0.8).Surface, Is.EqualTo(SurfaceKind.Asphalt));
         }
 
+        [Test]
+        public void BandEdges_RunFromLeftToRight()
+        {
+            Assert.That(
+                SectionLayout.Build(CityTwoLane(), true).BandEdges,
+                Is.EqualTo(new[] { 5.5, 3.5, 3, 0, -3, -3.5, -5.5 }).Within(Tolerance));
+        }
+
         private static SectionStrip Surface(SectionLayout layout, double offset) =>
             layout.Strips.First(s => s.LeftOffset > s.RightOffset && s.LeftOffset >= offset && s.RightOffset <= offset);
 

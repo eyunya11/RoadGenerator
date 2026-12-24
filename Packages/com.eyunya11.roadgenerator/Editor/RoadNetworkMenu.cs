@@ -8,7 +8,7 @@ namespace RoadGenerator.UnityEditorTools
     /// <summary>道路網をシーンに置くメニュー。</summary>
     public static class RoadNetworkMenu
     {
-        private const string Standard = "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard/";
+        internal const string Standard = "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard/";
 
         /// <summary>付属の種類と材質が入った、空の道路網を置く。</summary>
         /// <param name="parent">入れる先。null なら、開いているシーンかプレハブのいちばん上に置く。</param>
