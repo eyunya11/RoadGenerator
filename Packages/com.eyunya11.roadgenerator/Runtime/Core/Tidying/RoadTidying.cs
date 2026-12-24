@@ -183,6 +183,49 @@ namespace RoadGenerator.Core
         private static (Vec3 Start, Vec3 End) EndsOf(RoadNetwork network, RoadPath path) => (
             EndOf(network, path.Parts[0], true), EndOf(network, path.Parts[path.Parts.Count - 1], false));
 
+        /// <summary>1本だけが使い、ほかの道路に付いていない端か。</summary>
+        public static bool CanConnect(RoadNetwork network, int nodeId)
+        {
+            Road[] roads = network.Roads.Where(road => road.Uses(nodeId)).ToArray();
+            return network.FindNode(nodeId)?.OnRoadId == 0
+                && roads.Length == 1 && roads[0].StartNodeId != roads[0].EndNodeId;
+        }
+
+        /// <summary>
+        /// 2つの端を、それぞれの道路から滑らかに続くカーブでつなぐ。種類が同じなら、つないだ道路と1本にまとまる。
+        /// </summary>
+        /// <returns><see cref="CanConnect"/> でない端なら <see cref="EditError.NotFound"/>。</returns>
+        public static EditResult Connect(RoadNetworkEditor editor, int firstNodeId, int secondNodeId, string typeId)
+        {
+            RoadNetwork network = editor.Network;
+            if (firstNodeId == secondNodeId || !CanConnect(network, firstNodeId) || !CanConnect(network, secondNodeId))
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            RoadType type = editor.Types.Find(typeId);
+            if (type == null)
+            {
+                return EditResult.Failed(EditError.UnknownType);
+            }
+
+            Vec3 start = network.FindNode(firstNodeId).Position;
+            Vec3 end = network.FindNode(secondNodeId).Position;
+            double radius = DesignStandard.For(StandardRoadTypes.OrMissing(type).DesignSpeed).MinRadius;
+            return EndConnection.TryFind(
+                start, ExtensionOf(editor, firstNodeId), end, ExtensionOf(editor, secondNodeId), radius,
+                out List<RoadCorner> corners)
+                ? editor.AddRoad(typeId, start, corners, end)
+                : EditResult.Failed(EditError.TooSharp);
+        }
+
+        /// <summary>道路を端から先へ延ばす向き。</summary>
+        private static Vec2 ExtensionOf(RoadNetworkEditor editor, int nodeId)
+        {
+            Road road = editor.Network.Roads.First(item => item.Uses(nodeId));
+            return Outward(ShapeOf(editor, road), road.StartNodeId == nodeId) * -1;
+        }
+
         /// <summary>区間の高さを、渡した折れ点を通る坂にする。両端の高さは変えない。</summary>
         /// <param name="bends">区間の始まりから測った距離と高さ。両端は入れない。まっすぐ結ぶだけなら null。</param>
         private static EditResult SetHeights(
