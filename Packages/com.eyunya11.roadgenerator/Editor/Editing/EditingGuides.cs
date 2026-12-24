@@ -130,20 +130,32 @@ namespace RoadGenerator.UnityEditorTools
         private static void DrawDrag(RoadDrawingTool tool)
         {
             RoadGrabber grabber = tool.Grabber;
-            Vec3 position = grabber.Grip.Position + grabber.Offset;
+            RoadGrip grip = grabber.Grip;
+            EditPreview preview = grabber.Preview;
+            Vec3 aim = grip.Position + grabber.Offset;
+            Vec3 position = aim;
+            if (preview != null && preview.Error == EditError.None && preview.RoadId != 0)
+            {
+                // 制御点は直線の上だけ、道路に付いた端はその道路の上だけを動くので、マウスの位置とは違う。
+                IReadOnlyList<RoadGrip> grips = RoadGripFinder.GripsOf(preview, grip);
+                DrawHandleLines(grips);
+                position = grips.FirstOrDefault(item => item.Kind == grip.Kind && item.Point.Equals(grip.Point))?.Position
+                    ?? position;
+            }
+
             if (grabber.Snap != null)
             {
                 DrawingGuides.DrawSnapLines(grabber.Snap);
             }
 
-            DrawGrip(grabber.Grip.Kind, position, SelectedColor);
+            DrawGrip(grip.Kind, position, SelectedColor);
             var used = new List<Rect>();
             DrawingGuides.DrawText(
-                position.ToVector3(),
-                DrawingText.DragLabel(grabber.Preview, grabber.Grip, grabber.Snap, grabber.Offset), Color.white, used);
-            if (grabber.Preview != null)
+                aim.ToVector3(),
+                DrawingText.DragLabel(preview, grip, grabber.Snap, grabber.Offset), Color.white, used);
+            if (preview != null)
             {
-                DrawingGuides.DrawWarnings(grabber.Preview.Warnings, used);
+                DrawingGuides.DrawWarnings(preview.Warnings, used);
             }
         }
     }

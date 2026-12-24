@@ -68,6 +68,7 @@ namespace RoadGenerator.UnityEditorTools
                 Component.transform.TransformPoint(grip.Position.ToVector3()));
         }
 
+        /// <summary>動かす先を決める。このあと <see cref="Refresh"/> を呼ぶまで、できあがりは変わらない。</summary>
         /// <param name="isFree">吸い付きと、数字の丸めを止めるか。</param>
         /// <param name="isSlow">ゆっくり動かすか。吸い付きと丸めも止める。</param>
         public void Move(Vector2 mouse, bool isFree, bool isSlow)
@@ -75,12 +76,12 @@ namespace RoadGenerator.UnityEditorTools
             _position += (mouse - _mouse) * (isSlow ? SlowShare : 1);
             _mouse = mouse;
             _isFree = isFree || isSlow;
-            Refresh();
         }
 
         /// <summary>マウスを動かさずに、Shiftか Ctrlだけが変わったとき。</summary>
         public void Move(bool isFree, bool isSlow) => Move(_mouse, isFree, isSlow);
 
+        /// <summary>できあがりを作り直して見せる。</summary>
         public void Refresh()
         {
             // 空を指したときは、最後の位置のままにする。

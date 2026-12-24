@@ -49,8 +49,11 @@ namespace RoadGenerator.UnityEditorTools
 
             if (grip.Kind == GripKind.End)
             {
-                bool isJoined = network.FindNode(grip.Point.NodeId).OnRoadId != 0
-                    || network.Roads.Count(other => IsEnd(other, grip.Point.NodeId)) > 1;
+                // 閉じた輪では、1本の道路の両端が同じ点になる。
+                int id = grip.Point.NodeId;
+                bool isJoined = network.FindNode(id).OnRoadId != 0
+                    || network.Roads.Sum(other =>
+                        (other.StartNodeId == id ? 1 : 0) + (other.EndNodeId == id ? 1 : 0)) > 1;
                 items.Add(new RoadMenuItem("切り離す", () => Detach(tool, grip), isEnabled: isJoined));
             }
             else if (grip.Kind != GripKind.Line)
@@ -105,8 +108,6 @@ namespace RoadGenerator.UnityEditorTools
                 ? selection.RoadIds.ToArray()
                 : selection.Points.Where(point => !point.IsNode).Select(point => point.RoadId)
                     .Append(grip.RoadId).Distinct().ToArray();
-
-        private static bool IsEnd(Road road, int nodeId) => road.StartNodeId == nodeId || road.EndNodeId == nodeId;
 
         private static void BeginFree(RoadDrawingTool tool, RoadGrip grip)
         {

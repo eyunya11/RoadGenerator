@@ -146,7 +146,6 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [TestCase("escape")]
-        [TestCase("undo")]
         [TestCase("tool")]
         [TestCase("selection")]
         [TestCase("version")]
@@ -161,9 +160,6 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 case "escape":
                     Input.Key(KeyCode.Escape);
                     Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(RoadDrawingTool)));
-                    break;
-                case "undo":
-                    Undo.PerformUndo();
                     break;
                 case "tool":
                     Tools.current = Tool.Move;
@@ -194,6 +190,37 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(CornerAt(0), Is.EqualTo(Corner));
             AssertNoPreview();
             Assert.That(RoadDrawingTool.Active == null || RoadDrawingTool.Active.Points.Count == 0);
+        }
+
+        [Test]
+        public void UndoHalfway_WaitsUntilTheMouseIsReleased()
+        {
+            Drag(Corner, new Vector3(60, 0, 5), EventModifiers.Shift);
+            Vector3 moved = CornerAt(0);
+            Assert.That((moved - Corner).magnitude, Is.GreaterThan(5));
+
+            // マウスを押している間は、Unityが「元に戻す」を受け付けない。
+            Pull(moved, new Vector3(70, 0, -7), EventModifiers.Shift);
+            Undo.PerformUndo();
+            Assert.That(CornerAt(0), Is.EqualTo(moved));
+            Assert.That(PreviewCount(), Is.EqualTo(1));
+
+            Input.Release(new Vector3(70, 0, -7), EventModifiers.Shift);
+            AssertNear(CornerAt(0), new Vector3(70, 0, -7));
+            AssertNoPreview();
+            Undo.PerformUndo();
+            Assert.That(CornerAt(0), Is.EqualTo(moved));
+            Undo.PerformUndo();
+            Assert.That(CornerAt(0), Is.EqualTo(Corner));
+            Assert.That(RoadDrawingTool.Active != null);
+        }
+
+        [Test]
+        public void ToolWithoutActivation_IgnoresInput()
+        {
+            RoadDrawingTool tool = ScriptableObject.CreateInstance<RoadDrawingTool>();
+            Assert.DoesNotThrow(() => tool.OnToolGUI(null));
+            Object.DestroyImmediate(tool);
         }
 
         [TestCase(false)]

@@ -444,6 +444,17 @@ namespace RoadGenerator.Core.Tests
             Assert.That(road, Is.Not.Zero);
         }
 
+        [Test]
+        public void DraggedAttachedEnd_DoesNotSnapToAnotherRoad()
+        {
+            Add(new Vec3(0, 0, 200), new Vec3(100, 0, 200));
+            int branch = Add(new Vec3(50, 0, 200), new Vec3(50, 0, 240));
+            Add(new Vec3(0, 0, 300), new Vec3(100, 0, 300));
+
+            // すでに付いている端は、離すまでほかの道路につながらない。
+            AssertSnap(Drag(branch, 50, 200, 0.5, 300.5), SnapKind.None, 0.5, 300.5);
+        }
+
         /// <summary>(50,200) で左へ直角に曲がる道路。</summary>
         private int AddBent()
         {

@@ -47,6 +47,21 @@ namespace RoadGenerator.Core
                     .Concat(FreeGrips(index, selection).Where(grip => grip.RoadId == roadId)).ToArray();
         }
 
+        /// <summary>つかんで動かしたあとの、道路の端と角。制御点をつかんでいれば、制御点も入る。</summary>
+        public static IReadOnlyList<RoadGrip> GripsOf(EditPreview preview, RoadGrip grip)
+        {
+            Road road = preview.Network.FindRoad(grip.RoadId);
+            if (road == null)
+            {
+                return Array.Empty<RoadGrip>();
+            }
+
+            IEnumerable<RoadGrip> grips = PointGrips(preview.Network, road);
+            return (grip.Kind >= GripKind.FreeStart && preview.RoadId == road.Id
+                ? grips.Concat(FreeGrips(road, grip.Point, preview.Shape))
+                : grips).ToArray();
+        }
+
         /// <summary>道路の端と角。始点から並べる。</summary>
         private static IEnumerable<RoadGrip> PointGrips(RoadNetwork network, Road road)
         {
@@ -71,10 +86,15 @@ namespace RoadGenerator.Core
         {
             RoadPointId point = selection.Count == 1 ? selection.Points.FirstOrDefault() : default;
             Road road = index.Network.FindRoad(point.RoadId);
-            RoadCorner corner = road != null && point.CornerIndex < road.Corners.Count
-                ? road.Corners[point.CornerIndex]
-                : null;
-            RoadShape shape = corner?.Mode == CornerMode.Free ? index.Shape(road.Id) : null;
+            return road != null && point.CornerIndex < road.Corners.Count
+                && road.Corners[point.CornerIndex].Mode == CornerMode.Free
+                ? FreeGrips(road, point, index.Shape(road.Id))
+                : Array.Empty<RoadGrip>();
+        }
+
+        private static IEnumerable<RoadGrip> FreeGrips(Road road, RoadPointId point, RoadShape shape)
+        {
+            RoadCorner corner = road.Corners[point.CornerIndex];
             SolvedCorner solved = shape?.Plan.Corners.FirstOrDefault(item => item.Index == point.CornerIndex);
             if (solved == null || solved.IsFolded || solved.StartLength <= 0)
             {

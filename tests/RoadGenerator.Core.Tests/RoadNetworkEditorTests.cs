@@ -627,6 +627,23 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void MovePoints_MovesBranchesOfARoadBetweenTwoRoads()
+        {
+            int near = Add(City, (0, 0), (100, 0));
+            int far = Add(City, (0, 80), (100, 80));
+            int between = Add(City, (50, 0), (50, 80));
+            int branch = Add(City, (50, 40), (90, 40));
+            Assert.That(Start(branch).OnRoadId, Is.EqualTo(between));
+
+            RoadPointId[] all = new[] { near, far, between, branch }.SelectMany(PointsOf).ToArray();
+            _editor.MovePoints(all, new Vec3(0, 0, 10));
+
+            Assert.That((Start(branch).Position - new Vec3(50, 0, 50)).Length, Is.LessThan(1e-6));
+            Assert.That(Start(branch).OnRoadDistance, Is.EqualTo(40).Within(1e-6));
+            Assert.That((End(branch).Position - new Vec3(90, 0, 50)).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
         public void MovePoints_MovesASelfAttachedRoadWithoutChangingItsShape()
         {
             int road = Add(City, (0, 0), (100, 0), (100, 50), (50, 50), (50, 0));

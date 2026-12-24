@@ -29,6 +29,27 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void MovedHandle_StaysOnItsLine()
+        {
+            RoadPointId corner = RoadPointId.Corner(_road, 0);
+            RoadEditing.BeginFree(_editor, corner);
+            _selection.Select(_network, corner);
+            RoadGrip start = Find(30, 0);
+            Assert.That(start.Kind, Is.EqualTo(GripKind.FreeStart));
+
+            EditPreview preview = RoadEditing.Preview(
+                _network, _types, editor => RoadEditing.Drag(editor, start, _selection, new Vec3(20, 0, -25), true));
+            RoadGrip[] moved = RoadGripFinder.GripsOf(preview, start).ToArray();
+
+            Assert.That(moved.Select(grip => grip.Kind), Is.EqualTo(new[]
+            {
+                GripKind.End, GripKind.Corner, GripKind.End,
+                GripKind.FreeStart, GripKind.FreeStartHandle, GripKind.FreeEndHandle, GripKind.FreeEnd,
+            }));
+            Assert.That((moved[3].Position - new Vec3(20, 0, 0)).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
         public void End_IsTheSharedNode()
         {
             RoadGrip grip = Find(0.5, 0.5);

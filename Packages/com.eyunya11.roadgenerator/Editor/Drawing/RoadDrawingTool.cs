@@ -74,7 +74,7 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>囲んで選んでいる四角。囲んでいなければ null。</summary>
         internal SelectionBox Box => _box;
 
-        private bool IsGrabbing => _grabber.Grip != null;
+        private bool IsGrabbing => _grabber?.Grip != null;
 
         private bool IsDragging => IsGrabbing || _box != null;
 
@@ -252,7 +252,9 @@ namespace RoadGenerator.UnityEditorTools
             _pressControl = 0;
             _pressGrip = null;
             _box = null;
-            _grabber.Cancel();
+
+            // スクリプトの読み込み直しのあとは、道具が始まる前に呼ばれることがある。
+            _grabber?.Cancel();
         }
 
         private void OnMouse(Event input, int control)
@@ -297,6 +299,7 @@ namespace RoadGenerator.UnityEditorTools
                     if (IsGrabbing)
                     {
                         _grabber.Move(input.mousePosition, input.shift, input.control);
+                        _grabber.Refresh();
                         _grabber.Drop();
                     }
                     else if (_box != null)
@@ -508,12 +511,12 @@ namespace RoadGenerator.UnityEditorTools
                 case KeyCode.LeftShift when IsGrabbing:
                 case KeyCode.RightShift when IsGrabbing:
                     _grabber.Move(isDown, input.control);
-                    SceneView.RepaintAll();
+                    Refresh();
                     break;
                 case KeyCode.LeftControl when IsGrabbing:
                 case KeyCode.RightControl when IsGrabbing:
                     _grabber.Move(input.shift, isDown);
-                    SceneView.RepaintAll();
+                    Refresh();
                     break;
                 case KeyCode.Escape when isDown:
                     StopDragging();
@@ -537,9 +540,13 @@ namespace RoadGenerator.UnityEditorTools
 
             if (input.type == EventType.ExecuteCommand)
             {
-                if (Points.Count > 0 || IsDragging || input.commandName == "Cut")
+                if (Points.Count > 0 || IsDragging)
                 {
                     Notify("道路を引いている間は、道路網を消せません");
+                }
+                else if (input.commandName == "Cut")
+                {
+                    Notify("道路の切り取りはできません。消すときはDeleteを押してください");
                 }
                 else
                 {

@@ -102,6 +102,7 @@ namespace RoadGenerator.Core
         /// <summary>
         /// つかんで動かしている端や角の行き先を、隣の点からの案内線に合わせる。端だけは、ほかの道路にも吸い付く。
         /// 動かしている道路と、それに付いている道路は、相手にしない。
+        /// 道路の途中に付いた端は、その道路に沿ってしか動かないので、どこにも吸い付かない。
         /// </summary>
         /// <param name="query"><see cref="SnapQuery.Ground"/> は、動かす前と同じ高さの面に当たった位置。</param>
         public static SnapResult SnapDragged(RoadIndex index, SnapQuery query, RoadGrip grip)
@@ -109,12 +110,13 @@ namespace RoadGenerator.Core
             RoadNetwork network = index.Network;
             Road road = network.FindRoad(grip.RoadId);
             double height = query.Ground.Y + query.HeightOffset;
-            if (query.IsFree || road == null)
+            bool isEnd = grip.Kind == GripKind.End;
+            bool isAttached = isEnd && network.FindNode(grip.Point.NodeId)?.OnRoadId > 0;
+            if (query.IsFree || road == null || isAttached)
             {
                 return new SnapResult { Position = new Vec3(query.Ground.Plan, height) };
             }
 
-            bool isEnd = grip.Kind == GripKind.End;
             HashSet<int> moving = MovingRoads(network, grip);
             RoadHit hit = default;
             bool isOnRoad = isEnd && query.IsOn(SnapKind.RoadMiddle) && index.TryPick(query.Ray, moving, out hit);

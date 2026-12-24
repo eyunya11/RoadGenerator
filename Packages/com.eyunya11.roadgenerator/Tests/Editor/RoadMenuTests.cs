@@ -151,6 +151,22 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void ClosedLoop_CanBeOpened()
+        {
+            Use(RoadTestScene.Network(
+                RoadTestScene.City, new Vec3(0, 0, 0), new Vec3(50, 0, 0), new Vec3(50, 0, 40), new Vec3(0, 0, 40)));
+            Component.Edit(editor => editor.MovePoints(
+                new[] { RoadPointId.Node(Road.EndNodeId) }, new Vec3(0, 0, -40)));
+            Component.Edit(editor => editor.JoinEnd(Road.EndNodeId));
+            Assert.That(Road.StartNodeId, Is.EqualTo(Road.EndNodeId));
+
+            RoadMenuItem detach = OpenAndFind(Vector3.zero, "切り離す");
+            Assert.That(detach.IsEnabled);
+            detach.Run();
+            Assert.That(Road.StartNodeId, Is.Not.EqualTo(Road.EndNodeId));
+        }
+
+        [Test]
         public void SharedEnd_IsDetachedAndCanBePulledAway()
         {
             Assert.That(OpenAndFind(new Vector3(0.5f, 0, 0), "切り離す").IsEnabled, Is.False);

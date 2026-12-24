@@ -271,6 +271,19 @@ namespace RoadGenerator.Core
             moving.UnionWith(_network.Roads
                 .Where(road => nodes.Keys.Any(id => road.Uses(id) && _network.FindNode(id).OnRoadId == 0))
                 .Select(road => road.Id));
+
+            // 動く道路に付いた端で結ばれている道路も動く。枝道の枝道まで、増えなくなるまで足す。
+            int count;
+            do
+            {
+                count = moving.Count;
+                moving.UnionWith(_network.Roads
+                    .Where(road => nodes.Keys.Any(id =>
+                        road.Uses(id) && moving.Contains(_network.FindNode(id).OnRoadId)))
+                    .Select(road => road.Id));
+            }
+            while (moving.Count > count);
+
             var moved = new Dictionary<int, RoadNode>();
             foreach (KeyValuePair<int, Vec3> target in nodes)
             {
