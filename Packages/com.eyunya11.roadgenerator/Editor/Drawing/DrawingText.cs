@@ -82,6 +82,7 @@ namespace RoadGenerator.UnityEditorTools
             SnapKind.SameLength => "前と同じ長さ",
             SnapKind.AxisX => "X方向",
             SnapKind.AxisZ => "Z方向",
+            SnapKind.Original => "元の向き",
             _ => "",
         };
     }

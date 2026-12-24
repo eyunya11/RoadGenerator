@@ -31,6 +31,7 @@ namespace RoadGenerator.UnityEditorTools
             ("延長線", new[] { SnapKind.Extension }),
             ("前と同じ長さ", new[] { SnapKind.SameLength }),
             ("X方向・Z方向", new[] { SnapKind.AxisX, SnapKind.AxisZ }),
+            ("元の向き（動かすとき）", new[] { SnapKind.Original }),
         };
 
         public bool visible => RoadDrawingTool.Active != null;

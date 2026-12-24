@@ -46,11 +46,14 @@ namespace RoadGenerator.Core
             select id;
 
         /// <summary>光線が当たる、いちばん手前の道路を探す。</summary>
-        public bool TryPick(Ray3 ray, out RoadHit hit)
+        public bool TryPick(Ray3 ray, out RoadHit hit) => TryPick(ray, Array.Empty<int>(), out hit);
+
+        /// <param name="ignoredRoadIds">ないものとして扱う道路。</param>
+        internal bool TryPick(Ray3 ray, IReadOnlyCollection<int> ignoredRoadIds, out RoadHit hit)
         {
             hit = default;
             double nearest = double.PositiveInfinity;
-            foreach (int id in RoadIds())
+            foreach (int id in RoadIds().Where(id => !ignoredRoadIds.Contains(id)))
             {
                 Entry entry = Find(id);
                 if (entry != null && entry.TryPick(ray, ref nearest, out double distance))

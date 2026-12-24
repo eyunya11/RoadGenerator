@@ -37,5 +37,8 @@ namespace RoadGenerator.Core
 
         AxisX,
         AxisZ,
+
+        /// <summary>つかんで動かす前の向き。</summary>
+        Original,
     }
 }
