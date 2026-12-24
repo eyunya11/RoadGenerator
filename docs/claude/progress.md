@@ -16,7 +16,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-tidying`（`main` から作成）。PRはまだない。
+- ブランチ: `feature/road-tidying`（`main` から作成）。PR: https://github.com/eyunya11/RoadGenerator/pull/6
 
 ## 次にやること
 
