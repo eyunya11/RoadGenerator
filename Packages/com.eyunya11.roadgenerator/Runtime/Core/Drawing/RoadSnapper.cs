@@ -52,27 +52,28 @@ namespace RoadGenerator.Core
             bool isOnRoad = index.TryPick(query.Ray, out RoadHit hit)
                 && hit.RayDistance <= query.Ray.DistanceTo(query.Ground);
             Vec3 aim = isOnRoad ? query.Ray.PointAt(hit.RayDistance) : query.Ground;
+            double reach = query.ReachAt(query.Ray.DistanceTo(aim));
             var best = new Choice(aim.Plan);
 
             // 引き始めは、置いた点がまだない。
             Vec2? last = query.Points.Count > 0 ? query.Points[query.Points.Count - 1].Plan : (Vec2?)null;
             Vec2? previous = query.Points.Count > 1 ? query.Points[query.Points.Count - 2].Plan : (Vec2?)null;
             List<Line> lines = Lines(index, aim.Plan, last, previous, query.StartDirection)
-                .Where(line => line.GapTo(aim.Plan) <= query.Reach * PointReach && line.IsAhead(aim.Plan))
+                .Where(line => line.GapTo(aim.Plan) <= reach * PointReach && line.IsAhead(aim.Plan))
                 .ToList();
 
             FindEnds(index, query, best);
-            FindRoads(index, query, isOnRoad ? hit.Position.Y : (double?)null, last, lines, best);
-            FindCrossings(query.Reach, height, lines, best);
+            FindRoads(index, query, reach, isOnRoad ? hit.Position.Y : (double?)null, last, lines, best);
+            FindCrossings(reach, height, lines, best);
             foreach (Line line in lines)
             {
                 double along = Math.Round(Vec2.Dot(aim.Plan - line.Origin, line.Direction));
-                best.Offer(Rank.Line, query.Reach + LineReachExtra, line.PointAt(along), height, line.Kind, line);
+                best.Offer(Rank.Line, reach + LineReachExtra, line.PointAt(along), height, line.Kind, line);
             }
 
             if (last != null && previous != null)
             {
-                FindSameLength(query.Reach, height, last.Value, previous.Value, lines, best);
+                FindSameLength(reach, height, last.Value, previous.Value, lines, best);
             }
 
             return best.Result ?? new SnapResult { Position = new Vec3(RoundLength(last, aim.Plan), height) };
@@ -148,7 +149,7 @@ namespace RoadGenerator.Core
         // 高架の端は、地面に当たった位置から離れて見えるので、光線との離れで比べる。
         private static void FindEnds(RoadIndex index, SnapQuery query, Choice best)
         {
-            double bestGap = query.Reach * PointReach;
+            double bestGap = double.PositiveInfinity;
             double bestDepth = double.PositiveInfinity;
             foreach (int id in index.Network.Roads.Select(road => road.Id).Distinct())
             {
@@ -162,6 +163,11 @@ namespace RoadGenerator.Core
                 {
                     double gap = query.Ray.GapTo(position);
                     double depth = query.Ray.DistanceTo(position);
+                    if (gap > query.ReachAt(depth) * PointReach)
+                    {
+                        continue;
+                    }
+
                     if (gap < bestGap - Tie || (gap <= bestGap + Tie && depth < bestDepth - Tie))
                     {
                         bestGap = gap;
@@ -174,14 +180,14 @@ namespace RoadGenerator.Core
 
         /// <param name="level">マウスが載っている道路の高さ。載っていなければ null。</param>
         private static void FindRoads(
-            RoadIndex index, SnapQuery query, double? level, Vec2? last, List<Line> lines, Choice best)
+            RoadIndex index, SnapQuery query, double reach, double? level, Vec2? last, List<Line> lines, Choice best)
         {
-            double pointReach = query.Reach * PointReach;
+            double pointReach = reach * PointReach;
             foreach (int id in index.Near(best.Aim, Math.Max(ParallelReach, pointReach)).ToArray())
             {
                 RoadShape shape = index.Shape(id);
                 PlanNearest nearest = shape.Plan.Nearest(best.Aim);
-                double middleReach = Math.Max(index.HalfWidth(id), query.Reach);
+                double middleReach = Math.Max(index.HalfWidth(id), reach);
                 if (nearest.Gap > middleReach + pointReach)
                 {
                     continue;
@@ -217,17 +223,17 @@ namespace RoadGenerator.Core
 
                 double FromFoot(PlanPoint point) => Vec2.Dot(point.Direction, point.Position - last.Value);
 
-                void Offer(Rank rank, double reach, double distance, SnapKind kind, Line line)
+                void Offer(Rank rank, double limit, double distance, SnapKind kind, Line line)
                 {
                     RoadPoint point = shape.PointAt(distance);
 
                     // 上下に重なる道路から、見えているほうを選ぶ。
                     bool isSeen = level != null
                         ? Math.Abs(point.Position.Y - level.Value) <= SameLevel
-                        : query.Ray.GapTo(point.Position) <= reach;
+                        : query.Ray.GapTo(point.Position) <= limit;
                     if (isSeen)
                     {
-                        best.Offer(rank, reach, point.Position.Plan, point.Position.Y, kind, line, id, point.Direction);
+                        best.Offer(rank, limit, point.Position.Plan, point.Position.Y, kind, line, id, point.Direction);
                     }
                 }
             }

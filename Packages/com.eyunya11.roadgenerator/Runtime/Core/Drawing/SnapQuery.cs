@@ -15,8 +15,11 @@ namespace RoadGenerator.Core
         /// <summary>地面からの上げ下げ。道路に吸い付いたときは使わない。</summary>
         public double HeightOffset { get; set; }
 
-        /// <summary>吸い付く距離の目安（m）。画面での距離が、いつも同じになるように決める。</summary>
+        /// <summary>吸い付く距離の目安（m）。<see cref="Ground"/> の所で、画面での距離がいつも同じになるように決める。</summary>
         public double Reach { get; set; }
+
+        /// <summary>遠くのものも同じ大きさに見える画面か。</summary>
+        public bool IsOrthographic { get; set; }
 
         /// <summary>吸い付きを止めるか。</summary>
         public bool IsFree { get; set; }
@@ -26,5 +29,12 @@ namespace RoadGenerator.Core
 
         /// <summary>道路から引き始めたときの、その道路の向き。</summary>
         public Vec2? StartDirection { get; set; }
+
+        /// <summary>光線の始点からの距離に合わせた、吸い付く距離。近いものほど大きく見えるので、短くする。</summary>
+        internal double ReachAt(double rayDistance)
+        {
+            double toGround = Ray.DistanceTo(Ground);
+            return IsOrthographic || toGround <= 0 ? Reach : Reach * rayDistance / toGround;
+        }
     }
 }

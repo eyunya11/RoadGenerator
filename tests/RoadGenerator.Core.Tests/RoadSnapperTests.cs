@@ -183,6 +183,24 @@ namespace RoadGenerator.Core.Tests
             Assert.That(Slanted(new Vec3(50, 0, 0)).Kind, Is.EqualTo(SnapKind.None));
         }
 
+        [TestCase(false, 0.5, SnapKind.RoadEnd)]
+        [TestCase(false, 2, SnapKind.None)]
+        [TestCase(true, 2, SnapKind.RoadEnd)]
+        public void Reach_ShrinksNearTheCamera(bool isOrthographic, double gap, SnapKind expected)
+        {
+            _network = new RoadNetwork();
+            Add(new Vec3(0, 6, 0), new Vec3(100, 6, 0));
+
+            // カメラは端から10 m手前。地面に当たるのは約100 m先で、そこでの9画素は5 mになる。
+            var ray = new Ray3(new Vec3(100 + gap, 6.6, -10), new Vec3(0, -0.6, 10));
+            SnapResult snap = RoadSnapper.Snap(Index(), new SnapQuery
+            {
+                Ray = ray, Ground = ray.PointAt(6.6 / -ray.Direction.Y), Reach = 5, IsOrthographic = isOrthographic,
+            });
+
+            Assert.That(snap.Kind, Is.EqualTo(expected));
+        }
+
         [Test]
         public void Height_ComesFromTheGroundOrTheRoad()
         {
