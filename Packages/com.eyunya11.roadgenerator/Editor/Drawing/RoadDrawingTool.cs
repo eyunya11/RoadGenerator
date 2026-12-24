@@ -130,6 +130,11 @@ namespace RoadGenerator.UnityEditorTools
                     HandleUtility.AddDefaultControl(control);
                     break;
                 case EventType.Repaint:
+                    if (Points.Count == 0)
+                    {
+                        EditingGuides.Draw(this, _component);
+                    }
+
                     DrawingGuides.Draw(this, _component, RoadDrawingSettings.instance.HeightOffset);
                     break;
                 case EventType.KeyDown:

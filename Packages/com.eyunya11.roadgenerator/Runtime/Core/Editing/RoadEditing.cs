@@ -132,9 +132,12 @@ namespace RoadGenerator.Core
                 return new EditPreview(network.Clone(), result, Array.Empty<int>(), Array.Empty<PlacedWarning>());
             }
 
-            PlacedWarning[] warnings = ShapesOf(edited, types, editor.ChangedRoadIds)
+            (Road Road, RoadShape Shape)[] shapes = ShapesOf(edited, types, editor.ChangedRoadIds).ToArray();
+            PlacedWarning[] warnings = shapes
                 .SelectMany(item => PlacedWarning.Find(item.Shape, types.Find(item.Road.TypeId))).ToArray();
-            return new EditPreview(edited, result, editor.ChangedRoadIds, warnings);
+            return new EditPreview(
+                edited, result, editor.ChangedRoadIds, warnings,
+                shapes.FirstOrDefault(item => item.Road.Id == result.RoadId).Shape);
         }
 
         /// <summary>消えた道路と、形を作れない道路は飛ばす。</summary>

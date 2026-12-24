@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using RoadGenerator.Core;
 using RoadGenerator.UnityRuntime;
 using UnityEditor.SceneManagement;
@@ -29,6 +30,7 @@ namespace RoadGenerator.DevTools
             component.Quality = MeshQuality.Realistic;
             TakeDrawing(component, "7-drawing", false);
             TakeDrawing(component, "8-parallel", true);
+            TakeEditing(component, "9-editing");
             component.EndPreview();
         }
 
@@ -41,6 +43,34 @@ namespace RoadGenerator.DevTools
                 component.Network, component.TypeSource, draft, new Vec3(580, 0, 80));
             component.ShowPreview(preview.Network, preview.ChangedRoadIds);
             Take(name, new Vector3(440, 90, -60), new Vector3(490, 0, 35));
+        }
+
+        /// <summary>まっすぐな所をつかんで曲げている途中と、制御点で直したカーブを撮る。</summary>
+        private static void TakeEditing(RoadNetworkComponent component, string name)
+        {
+            RoadNetwork edited = component.Network.Clone();
+            var editor = new RoadNetworkEditor(edited, component.TypeSource);
+            int free = editor.AddRoad(
+                "city-two-lane", new[] { new Vec3(400, 0, 0), new Vec3(480, 0, 0), new Vec3(480, 0, 90) }).RoadId;
+            var selection = new RoadSelection();
+            selection.Select(edited, RoadPointId.Corner(free, 0));
+            RoadEditing.BeginFree(editor, RoadPointId.Corner(free, 0));
+            RoadGrip handle = RoadGripFinder.GripsOf(new RoadIndex(edited, component.TypeSource), free, selection)
+                .First(grip => grip.Kind == GripKind.FreeEnd);
+            RoadEditing.Drag(editor, handle, selection, handle.Position + new Vec3(0, 0, -35), true);
+
+            editor.AddRoad("city-two-lane", new[] { new Vec3(520, 0, 0), new Vec3(520, 0, 90) });
+            selection.Clear();
+            RoadGrip line = RoadGripFinder.Find(
+                new RoadIndex(edited, component.TypeSource),
+                new SnapQuery
+                {
+                    Ray = new Ray3(new Vec3(520, 50, 45), new Vec3(0, -1, 0)), Ground = new Vec3(520, 0, 45), Reach = 1,
+                },
+                selection);
+            RoadEditing.Drag(editor, line, selection, new Vec3(550, 0, 40), true);
+            component.ShowPreview(edited, editor.ChangedRoadIds);
+            Take(name, new Vector3(470, 90, -60), new Vector3(490, 0, 35));
         }
 
         private static void TakeStreet(string name) => Take(name, new Vector3(33, 4, 30), new Vector3(39, 0, 58));

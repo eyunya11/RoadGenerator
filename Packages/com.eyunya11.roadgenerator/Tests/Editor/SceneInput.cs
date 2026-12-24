@@ -12,7 +12,9 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public SceneInput()
         {
             View = EditorWindow.GetWindow<SceneView>();
-            View.position = new Rect(50, 50, 900, 700);
+
+            // 右下に出る道具の欄が、テストで指す所に重ならない大きさにする。
+            View.position = new Rect(50, 50, 1300, 900);
             View.in2DMode = false;
             Look(Quaternion.Euler(90, 0, 0));
 

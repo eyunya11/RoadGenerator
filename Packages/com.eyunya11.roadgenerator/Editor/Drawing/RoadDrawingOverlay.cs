@@ -19,6 +19,11 @@ namespace RoadGenerator.UnityEditorTools
             "左クリック: 点を置く\n右クリック / Enter: 終わる\nEsc: やめる\nCtrl+Z: 1点戻す\n"
             + "Shift: 吸い付きを止める\nPageUp / PageDown: 高さ 1 m（Shiftで 5 m）";
 
+        private const string EditingHelp =
+            "ドラッグ: 角、端、カーブ、まっすぐな所を動かす（Ctrlでゆっくり）\n角をクリック: 選ぶ\n"
+            + "Shift + クリック / ドラッグ: 選ぶ、囲んで選ぶ\n右クリック: 種類や半径などのメニュー\n"
+            + "Delete: 選んだものを消す\nPageUp / PageDown: 選んだものの高さ 0.1 m（Shiftで 1 m、Ctrlで 1 cm）";
+
         // 使う人から見て、1つの機能に見えるものをまとめる。
         private static readonly (string Name, SnapKind[] Kinds)[] SnapGroups =
         {
@@ -88,6 +93,14 @@ namespace RoadGenerator.UnityEditorTools
             }
 
             root.Add(new Label(Help) { style = { marginTop = 4, whiteSpace = WhiteSpace.Normal } });
+
+            // 開いたままだと欄が縦に長くなり、その下の道路を指せない。
+            var editing = new Foldout
+            {
+                text = "引いた道路を直す操作", value = false, viewDataKey = "RoadGenerator.EditingHelp",
+            };
+            editing.Add(new Label(EditingHelp) { style = { whiteSpace = WhiteSpace.Normal } });
+            root.Add(editing);
 
             // 高さはキーでも、種類の一覧は設定画面でも変わる。
             root.schedule.Execute(Show).Every(RefreshInterval);
