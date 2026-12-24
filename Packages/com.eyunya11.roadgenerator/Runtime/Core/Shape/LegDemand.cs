@@ -22,6 +22,11 @@ namespace RoadGenerator.Core
 
         public double After { get; private set; }
 
+        /// <summary>前の区間から、もっと欲しいか。</summary>
+        public bool WantsBefore => Before < WantedBefore;
+
+        public bool WantsAfter => After < WantedAfter;
+
         public void Give(double before, double after)
         {
             Before = before < WantedBefore ? before : WantedBefore;

@@ -78,6 +78,17 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void Copy_KeepsUnsavedChanges()
+        {
+            RoadTypeAsset first = RoadTypeStore.Copy(_component, City);
+            RoadTypeStore.Change(first, "幅", type => SetWidth(type, 5));
+            RoadTypeAsset second = RoadTypeStore.Copy(_component, first.Type.Id);
+            Assert.That(first.Type.Ground.Bands[0].Width, Is.EqualTo(5));
+            Assert.That(second.Type.Ground.Bands[0].Width, Is.EqualTo(5));
+            Assert.That(_component.Types.Types, Has.Count.EqualTo(7));
+        }
+
+        [Test]
         public void Copy_AddsToAnotherListOfTheUser()
         {
             AssetDatabase.CreateFolder("Assets", "RoadTypeStoreTests");

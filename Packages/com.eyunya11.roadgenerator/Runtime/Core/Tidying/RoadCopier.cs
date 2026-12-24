@@ -56,8 +56,8 @@ namespace RoadGenerator.Core
                 (Road road, Vec3 start, Vec3 end) = copies[i];
                 road.Heights = CopyHeights(path.Parts[i], road, start, end);
                 result = _plan.IsReversed
-                    ? _editor.AddRoad(Reversed(road, start, end), end, start)
-                    : _editor.AddRoad(road, start, end);
+                    ? _editor.AddRoad(Reversed(road, start, end), end, start, true)
+                    : _editor.AddRoad(road, start, end, true);
                 if (!result.Success)
                 {
                     return result;

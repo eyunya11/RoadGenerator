@@ -52,7 +52,7 @@ namespace RoadGenerator.UnityEditorTools
                 component.TypeSource.Find(network.FindRoad(id).TypeId)?.IsSymmetric == false).ToArray();
             items.Add(new RoadMenuItem(
                 "左右を入れ替える",
-                () => Run(tool, "左右を入れ替える", editor => RoadEditing.Reverse(editor, uneven)),
+                () => SwapSides(tool, uneven),
                 isEnabled: uneven.Length > 0));
 
             if (grip.Kind == GripKind.End)
@@ -128,6 +128,16 @@ namespace RoadGenerator.UnityEditorTools
                 ? selection.RoadIds.ToArray()
                 : selection.Points.Where(point => !point.IsNode).Select(point => point.RoadId)
                     .Append(grip.RoadId).Distinct().ToArray();
+
+        private static void SwapSides(RoadDrawingTool tool, int[] roads)
+        {
+            if (Run(tool, "左右を入れ替える", editor => RoadEditing.Reverse(editor, roads)))
+            {
+                // 角の並び順が逆になるので、選んだままだと別の角を指す。
+                roads.ToList().ForEach(tool.Selection.RemoveCorners);
+                tool.Refresh();
+            }
+        }
 
         private static void BeginFree(RoadDrawingTool tool, RoadGrip grip)
         {

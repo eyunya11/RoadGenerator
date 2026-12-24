@@ -66,14 +66,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void SwappingSides_MovesTheSidewalk()
         {
-            RoadType oneSided = StandardRoadTypes.All.Single(type => type.Id == RoadTestScene.City);
-            oneSided.Ground.Bands.RemoveAt(0);
-            var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
-            asset.Type = oneSided;
-            var catalog = ScriptableObject.CreateInstance<RoadTypeCatalog>();
-            catalog.Types.Add(asset);
-            Component.Types = catalog;
-            Component.RebuildAll();
+            UseOneSidedType();
             float before = Bottom();
 
             RoadMenuItem item = OpenAndFind(new Vector3(20, 0, 0), "左右を入れ替える");
@@ -86,6 +79,30 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             float Bottom() => RoadTestScene.Road(Component, RoadId)
                 .GetComponentsInChildren<MeshRenderer>(true).Min(mesh => mesh.bounds.min.z);
+        }
+
+        [Test]
+        public void SwappingSides_LeavesNoWrongCornerSelected()
+        {
+            // 輪では、向きを逆にしても始点が変わらない。
+            Use(RoadTestScene.Network(
+                RoadTestScene.City, new Vec3(0, 0, 0), new Vec3(70, 0, 0), new Vec3(70, 0, 45), new Vec3(0, 0, 45),
+                new Vec3(0, 0, 0)));
+            UseOneSidedType();
+            OpenAndFind(new Vector3(70, 0, 0), "左右を入れ替える").Run();
+            Assert.That(Road.Corners[2].Position.X, Is.EqualTo(70));
+            Assert.That(Selected.Points, Is.Empty);
+        }
+
+        private void UseOneSidedType()
+        {
+            RoadType oneSided = StandardRoadTypes.All.Single(type => type.Id == RoadTestScene.City);
+            oneSided.Ground.Bands.RemoveAt(0);
+            var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
+            asset.Type = oneSided;
+            var catalog = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            catalog.Types.Add(asset);
+            Component.Types = catalog;
         }
 
         [Test]

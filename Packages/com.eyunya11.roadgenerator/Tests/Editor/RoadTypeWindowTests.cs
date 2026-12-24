@@ -55,6 +55,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(Get<Label>("WhyNot").style.display.value, Is.EqualTo(DisplayStyle.Flex));
             Assert.That(Get<Button>("Delete").enabledSelf, Is.False);
             Assert.That(Get<Label>("Total").text, Is.EqualTo("全幅 11.00 m"));
+            Assert.That(Get<Label>("Scale").text, Does.Contain("強調"));
         }
 
         [Test]

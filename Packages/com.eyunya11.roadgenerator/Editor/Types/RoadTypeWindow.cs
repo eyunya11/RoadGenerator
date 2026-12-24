@@ -155,6 +155,7 @@ namespace RoadGenerator.UnityEditorTools
             _hasOwn = new Toggle("専用の断面を使う") { name = "HasOwn" };
             _diagram = new SectionDiagram { name = "Diagram" };
             _total = new Label { name = "Total" };
+            var scale = new Label("上は、上から見た道路。下は断面で、高さを強調しています。") { name = "Scale" };
 
             _sectionFields = new VisualElement { name = "Section" };
             _bandPanel = new BandPanel(ChangeBands) { name = "Band" };
@@ -183,7 +184,7 @@ namespace RoadGenerator.UnityEditorTools
             var own = new VisualElement();
             own.Add(_hasOwn);
             foreach (VisualElement element in
-                new[] { _whyNot, _fields, _forms, own, _diagram, _total, _sectionFields, _notes })
+                new[] { _whyNot, _fields, _forms, own, _diagram, scale, _total, _sectionFields, _notes })
             {
                 _details.Add(element);
             }

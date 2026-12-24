@@ -36,6 +36,20 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void ReversedRoad_LosesItsCorners()
+        {
+            int road = Add(City, (0, 0), (50, 0), (50, 50), (100, 50));
+            _selection.Toggle(_network, RoadPointId.Corner(road, 0));
+            _selection.ToggleRoad(_network, road);
+            _editor.Reverse(road);
+
+            // 並び順が逆になり、同じ番号が別の角を指す。
+            _selection.Prune(_network);
+            Assert.That(_selection.Points, Is.Empty);
+            Assert.That(_selection.RoadIds, Is.EqualTo(new[] { road }));
+        }
+
+        [Test]
         public void Select_LeavesOnlyOne()
         {
             int road = Add(City, (0, 0), (50, 0), (50, 50));

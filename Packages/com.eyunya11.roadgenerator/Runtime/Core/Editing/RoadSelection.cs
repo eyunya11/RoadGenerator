@@ -10,8 +10,9 @@ namespace RoadGenerator.Core
         private readonly HashSet<int> _roadIds = new HashSet<int>();
         private readonly HashSet<RoadPointId> _points = new HashSet<RoadPointId>();
 
-        // 角は番号で指すので、角の数が変わると別の角を指してしまう。選んだときの数を覚えておく。
-        private readonly Dictionary<int, int> _cornerCounts = new Dictionary<int, int>();
+        // 角は番号で指すので、角の数か道路の向きが変わると、別の角を指してしまう。選んだときの数と始点を覚えておく。
+        private readonly Dictionary<int, (int Count, int StartNodeId)> _corners =
+            new Dictionary<int, (int Count, int StartNodeId)>();
 
         /// <summary>丸ごと選んだ道路。</summary>
         public IReadOnlyCollection<int> RoadIds => _roadIds;
@@ -27,7 +28,7 @@ namespace RoadGenerator.Core
         {
             _roadIds.Clear();
             _points.Clear();
-            _cornerCounts.Clear();
+            _corners.Clear();
         }
 
         /// <summary>ほかを外して、この点だけを選ぶ。</summary>
@@ -96,13 +97,17 @@ namespace RoadGenerator.Core
                 : network.FindRoad(point.RoadId)?.TypeId != typeId);
         }
 
-        /// <summary>無くなった道路と点を外す。角の数が変わった道路では、角をすべて外す。</summary>
+        /// <summary>その道路の角をすべて外す。端と、道路ごとの選択は残す。</summary>
+        public void RemoveCorners(int roadId) =>
+            _points.RemoveWhere(point => !point.IsNode && point.RoadId == roadId);
+
+        /// <summary>無くなった道路と点を外す。角の数か始点が変わった道路では、角をすべて外す。</summary>
         public void Prune(RoadNetwork network)
         {
             _roadIds.RemoveWhere(id => network.FindRoad(id) == null);
             _points.RemoveWhere(point => point.IsNode
                 ? network.FindNode(point.NodeId) == null
-                : network.FindRoad(point.RoadId)?.Corners.Count != _cornerCounts[point.RoadId]);
+                : !(network.FindRoad(point.RoadId) is Road road) || CornersOf(road) != _corners[point.RoadId]);
         }
 
         /// <summary>選んだ端と角と、選んだ道路のすべての端と角。同じ点は1回だけ入る。</summary>
@@ -114,6 +119,8 @@ namespace RoadGenerator.Core
         public bool Contains(RoadNetwork network, RoadGrip grip) => grip.Kind == GripKind.Line
             ? _roadIds.Contains(grip.RoadId)
             : AllPoints(network).Contains(grip.Point);
+
+        private static (int Count, int StartNodeId) CornersOf(Road road) => (road.Corners.Count, road.StartNodeId);
 
         private static Vec3 PositionOf(RoadNetwork network, RoadPointId point) => point.IsNode
             ? network.FindNode(point.NodeId).Position
@@ -135,7 +142,7 @@ namespace RoadGenerator.Core
                     return;
                 }
 
-                _cornerCounts[road.Id] = road.Corners.Count;
+                _corners[road.Id] = CornersOf(road);
             }
 
             _points.Add(point);

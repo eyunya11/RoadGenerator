@@ -90,6 +90,52 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void Copy_KeepsTheSidesOfOppositeRoads([Values] bool isReversed)
+        {
+            int first = Add(OneSided, (0, 0, 0), (100, 0, 0));
+            int second = Add(OneSided, (200, 0, 0), (110, 0, 0));
+            Editor.MoveNode(End(second).Id, new Vec3(100, 0, 0));
+            Editor.JoinEnd(End(second).Id);
+            Assert.That(Network.Roads, Has.Count.EqualTo(2));
+
+            var plan = new CopyPlan { Gap = 30, IsReversed = isReversed };
+            EditResult result = RoadTidying.CopyParallel(Editor, Whole(first, second), plan);
+
+            Assert.That(result.Success, Is.True);
+            Road[] copies = Network.Roads.Where(road => road.Id != first && road.Id != second).ToArray();
+            Assert.That(copies, Has.Length.EqualTo(2));
+            int sign = isReversed ? -1 : 1;
+            foreach (Road copy in copies)
+            {
+                bool isFirstHalf = Shape(copy.Id).PointAt(Shape(copy.Id).Length / 2).Position.X < 100;
+                Assert.That(SidewalkSide(copy.Id, 50), Is.EqualTo(isFirstHalf ? sign : -sign));
+            }
+        }
+
+        /// <summary>角が3つ以上あると、直線を分け合う順で半径が変わりやすい。</summary>
+        [Test]
+        public void Reverse_KeepsTheLineOfWindingRoads()
+        {
+            var random = new Random(1);
+            for (int i = 0; i < 300; i++)
+            {
+                CreateNetwork();
+                var points = new (double, double, double)[random.Next(4, 11)];
+                double x = 0;
+                for (int j = 0; j < points.Length; j++)
+                {
+                    points[j] = (x, random.Next(0, 5), random.NextDouble() * 120);
+                    x += 30 + random.NextDouble() * 80;
+                }
+
+                int road = Add(OneSided, points);
+                RoadShape old = Shape(road);
+                Editor.Reverse(road);
+                AssertSameFromTheOtherEnd(old, Shape(road));
+            }
+        }
+
+        [Test]
         public void Reverse_MovesOnlyTheSidewalk()
         {
             int road = Add(OneSided, (0, 0, 0), (80, 2, 0), (90, 1, 90), (200, 6, 100), (260, 0, 40));

@@ -17,11 +17,19 @@ namespace RoadGenerator.Core
             return true;
         }
 
+        /// <summary>帯を消す。左隣が同じ種類なら、消した帯の右側の線を引き継ぐ。足した帯を消すと、元に戻る。</summary>
         public static bool Remove(RoadSection section, int index)
         {
             if (IsLastLane(section, index))
             {
                 return false;
+            }
+
+            SectionBand removed = section.Bands[index];
+            if (index > 0 && section.Bands[index - 1].Kind == removed.Kind)
+            {
+                section.Bands[index - 1].RightLine = removed.RightLine;
+                section.Bands[index - 1].RightLineColor = removed.RightLineColor;
             }
 
             section.Bands.RemoveAt(index);
@@ -42,7 +50,10 @@ namespace RoadGenerator.Core
             return true;
         }
 
-        /// <summary>帯の種類を変える。幅は、その種類でよくある値にする。車線にするときの向きは、いちばん近い車線と同じ。</summary>
+        /// <summary>
+        /// 帯の種類を変える。幅は、その種類でよくある値にする。車線にするときの向きは、いちばん近い車線と同じ。
+        /// ほかに車線がなければ、両方向にする。
+        /// </summary>
         public static bool SetKind(RoadSection section, int index, BandKind kind)
         {
             SectionBand band = section.Bands[index];
@@ -61,7 +72,7 @@ namespace RoadGenerator.Core
                 band.Direction = section.Bands
                     .Select((other, i) => (Band: other, Distance: Math.Abs(i - index)))
                     .Where(other => other.Band.Kind == BandKind.Lane)
-                    .OrderBy(other => other.Distance).First().Band.Direction;
+                    .OrderBy(other => other.Distance).FirstOrDefault().Band?.Direction ?? LaneDirection.Both;
             }
 
             band.Kind = kind;

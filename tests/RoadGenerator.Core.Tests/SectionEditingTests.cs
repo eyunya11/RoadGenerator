@@ -57,6 +57,28 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void RemovingTheAddedBand_KeepsTheLine()
+        {
+            _section.Bands[2].RightLine = LineStyle.Solid;
+            _section.Bands[2].RightLineColor = LineColor.Orange;
+            foreach (int removed in new[] { 3, 2 })
+            {
+                SectionEditing.Insert(_section, 2);
+                SectionEditing.Remove(_section, removed);
+                Assert.That(_section.Bands[2].RightLine, Is.EqualTo(LineStyle.Solid), $"{removed}");
+                Assert.That(_section.Bands[2].RightLineColor, Is.EqualTo(LineColor.Orange), $"{removed}");
+            }
+        }
+
+        [Test]
+        public void SectionWithoutLanes_CanGetOne()
+        {
+            _section.Bands.RemoveAll(band => band.Kind == BandKind.Lane);
+            Assert.That(SectionEditing.SetKind(_section, 0, BandKind.Lane), Is.True);
+            Assert.That(_section.Bands[0].Direction, Is.EqualTo(LaneDirection.Both));
+        }
+
+        [Test]
         public void Remove_TakesTheBandAway()
         {
             Assert.That(SectionEditing.Remove(_section, 0), Is.True);

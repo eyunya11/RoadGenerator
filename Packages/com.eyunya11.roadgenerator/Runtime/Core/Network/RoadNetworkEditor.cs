@@ -56,8 +56,9 @@ namespace RoadGenerator.Core
             AddRoad(new Road { TypeId = typeId, Corners = corners.ToList() }, start, end);
 
         /// <param name="template">種類、角、高さの点、当たり判定を写して使う。場所ごとの変更も写す。</param>
-        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end) =>
-            AddRoad(template, start, end, () => (FindOrAddNode(start), FindOrAddNode(end)));
+        /// <param name="keepsSides">左右が違う種類で、足す道路の左右が入れ替わるときは、ほかの道路とまとめないか。</param>
+        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end, bool keepsSides = false) =>
+            AddRoad(template, start, end, () => (FindOrAddNode(start), FindOrAddNode(end)), keepsSides);
 
         /// <summary>今ある2つの端を結ぶ。同じ場所にほかの端が重なっていても、渡した端につなぐ。</summary>
         internal EditResult AddRoad(Road template, RoadNode start, RoadNode end) =>
@@ -65,7 +66,8 @@ namespace RoadGenerator.Core
 
         /// <param name="takeNodes">端の点を決める。道路を作れると分かってから呼ぶ。</param>
         private EditResult AddRoad(
-            Road template, Vec3 start, Vec3 end, Func<(RoadNode Start, RoadNode End)> takeNodes)
+            Road template, Vec3 start, Vec3 end, Func<(RoadNode Start, RoadNode End)> takeNodes,
+            bool keepsSides = false)
         {
             if (!start.IsFinite || !end.IsFinite || !template.Corners.All(corner => corner.IsFinite)
                 || !template.Heights.All(height => height.IsFinite))
@@ -93,8 +95,9 @@ namespace RoadGenerator.Core
             _network.Roads.Add(road);
 
             var removed = new List<int>();
-            Road merged = MergeAt(startNode, road, removed, road.Id);
-            merged = MergeAt(endNode, merged, removed, road.Id);
+            int newRoadId = keepsSides ? 0 : road.Id;
+            Road merged = MergeAt(startNode, road, removed, newRoadId);
+            merged = MergeAt(endNode, merged, removed, newRoadId);
 
             AttachToItself(startNode, merged);
             AttachToItself(endNode, merged);
