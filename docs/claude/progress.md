@@ -12,7 +12,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/hand-drawn-road`（`main` から作成）。
+- ブランチ: `feature/hand-drawn-road`（`main` から作成）。PRは https://github.com/eyunya11/RoadGenerator/pull/2 （マージ待ち）。
 
 ## 次にやること
 
