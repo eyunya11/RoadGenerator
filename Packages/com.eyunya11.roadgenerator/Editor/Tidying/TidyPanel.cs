@@ -40,7 +40,7 @@ namespace RoadGenerator.UnityEditorTools
             var reversed = new Toggle("逆向きにする");
             var type = new PopupField<string>("種類")
             {
-                formatListItemCallback = NameOfType, formatSelectedValueCallback = NameOfType,
+                formatListItemCallback = id => DrawingText.InMenu(NameOfType(id)), formatSelectedValueCallback = NameOfType,
             };
             var grade = new Label { name = "Grade" };
             var graph = new GradeGraph();

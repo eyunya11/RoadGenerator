@@ -235,6 +235,45 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(Get<TextField>("Name").value, Is.EqualTo("商店街"));
         }
 
+        /// <summary>一覧では、文字の「/」が階層の区切りになり、「40 km/h」が「40 km」の中の「h」に分かれてしまう。</summary>
+        [UnityTest]
+        public IEnumerator Lists_DoNotSplitTheNames()
+        {
+            yield return CopyForTheRoad();
+            Get<TextField>("Name").value = "A/B";
+            var speed = Get<PopupField<int>>("DesignSpeed");
+            Assert.That(speed.formatListItemCallback(40), Is.EqualTo("40 km／h"));
+            Assert.That(speed.formatSelectedValueCallback(40), Is.EqualTo("40 km/h"));
+
+            string id = Type.Id;
+            foreach (VisualElement panel in new[]
+            {
+                RoadDrawingOverlay.CreatePanel(() => Component),
+                SelectionPanel.Create(() => RoadDrawingTool.Active),
+                TidyPanel.Create(() => RoadDrawingTool.Active),
+            })
+            {
+                var types = panel.Q<PopupField<string>>();
+                Assert.That(types.formatListItemCallback(id), Is.EqualTo("A／B"));
+                Assert.That(types.formatSelectedValueCallback(id), Is.EqualTo("A/B"));
+            }
+        }
+
+        /// <summary>続けて押すときに、別の欄を押してしまわないようにする。</summary>
+        [UnityTest]
+        public IEnumerator Buttons_StayInPlace()
+        {
+            yield return CopyForTheRoad();
+            yield return ClickBand(0);
+            yield return Wait();
+            float place = Get<Button>("AddRight").worldBound.y;
+            Assert.That(place, Is.GreaterThan(0));
+            yield return ClickBand(2);
+            yield return Wait();
+            Assert.That(IsShown("Direction"));
+            Assert.That(Get<Button>("AddRight").worldBound.y, Is.EqualTo(place));
+        }
+
         [UnityTest]
         public IEnumerator Undo_IsShown()
         {

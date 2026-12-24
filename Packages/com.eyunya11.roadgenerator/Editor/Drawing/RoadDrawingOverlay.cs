@@ -72,7 +72,7 @@ namespace RoadGenerator.UnityEditorTools
             // 同じ名前の種類があってもよいように、番号（Id）で選ぶ。
             var type = new PopupField<string>("種類")
             {
-                formatListItemCallback = NameOf, formatSelectedValueCallback = NameOf,
+                formatListItemCallback = id => DrawingText.InMenu(NameOf(id)), formatSelectedValueCallback = NameOf,
             };
             var editTypes = new Button(() =>
             {

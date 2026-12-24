@@ -12,6 +12,9 @@ namespace RoadGenerator.UnityEditorTools
         private const double SmallestGrade = 0.001;
         private const double SamePoint = 0.01;
 
+        /// <summary>メニューや一覧に出す名前。Unityは半角の「/」を階層の区切りとして扱うので、全角にする。</summary>
+        public static string InMenu(string name) => name?.Replace('/', '／');
+
         /// <summary>何に吸い付いたか。吸い付いていなければ空。</summary>
         public static string Snap(SnapKind kind, SnapKind second) =>
             second == SnapKind.None ? Name(kind) : $"{Name(kind)} と {Name(second)}";

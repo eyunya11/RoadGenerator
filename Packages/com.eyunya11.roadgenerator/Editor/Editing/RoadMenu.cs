@@ -43,7 +43,7 @@ namespace RoadGenerator.UnityEditorTools
             int[] roads = RoadsFor(tool.Selection, grip);
             var items = new List<RoadMenuItem>();
             items.AddRange(RoadDrawingSettings.TypesOf(component).Select(type => new RoadMenuItem(
-                $"種類/{type.Name?.Replace('/', '／')}",
+                $"種類/{DrawingText.InMenu(type.Name)}",
                 () => Run(tool, "種類を替える", editor => RoadEditing.SetType(editor, roads, type.Id)),
                 type.Id == road.TypeId)));
 

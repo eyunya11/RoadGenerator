@@ -19,7 +19,7 @@ namespace RoadGenerator.UnityEditorTools
             var summary = new Label();
             var types = new PopupField<string>("種類で絞り込む")
             {
-                formatListItemCallback = NameOf, formatSelectedValueCallback = NameOf,
+                formatListItemCallback = id => DrawingText.InMenu(NameOf(id)), formatSelectedValueCallback = NameOf,
             };
             var corners = new VisualElement();
             var radius = new DoubleField("半径（m）") { isDelayed = true };

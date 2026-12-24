@@ -141,7 +141,8 @@ namespace RoadGenerator.UnityEditorTools
             _fields = new VisualElement { name = "Fields" };
             _name = new TextField("名前") { name = "Name", isDelayed = true };
             _speed = new PopupField<int>(
-                "設計速度", Enumerable.Range(0, 100).Where(DesignStandard.IsSupported).ToList(), 0, SpeedText, SpeedText)
+                "設計速度", Enumerable.Range(0, 100).Where(DesignStandard.IsSupported).ToList(), 0,
+                SpeedText, speed => DrawingText.InMenu(SpeedText(speed)))
             { name = "DesignSpeed" };
             _fields.Add(_name);
             _fields.Add(_speed);

@@ -45,8 +45,10 @@ namespace RoadGenerator.UnityEditorTools
             buttons.Add(new Button(() => Insert(0)) { name = "AddLeft", text = "左に足す" });
             buttons.Add(new Button(() => Insert(1)) { name = "AddRight", text = "右に足す" });
             buttons.Add(_remove);
+
+            // 欄の数は帯の種類で変わる。ボタンを下に置くと、帯を選び直すたびに場所がずれ、押し間違える。
             foreach (VisualElement element in
-                new VisualElement[] { _title, _kind, _width, _direction, _line, _lineColor, buttons })
+                new VisualElement[] { _title, buttons, _kind, _width, _direction, _line, _lineColor })
             {
                 Add(element);
             }
