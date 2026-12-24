@@ -52,19 +52,24 @@ namespace RoadGenerator.Core
 
         /// <summary>角の決め方を指定して、道路を引く。つながり方は、点だけを渡すときと同じ。</summary>
         /// <param name="corners">写して使うので、あとで変えても道路は変わらない。</param>
-        public EditResult AddRoad(string typeId, Vec3 start, IReadOnlyList<RoadCorner> corners, Vec3 end)
+        public EditResult AddRoad(string typeId, Vec3 start, IReadOnlyList<RoadCorner> corners, Vec3 end) =>
+            AddRoad(new Road { TypeId = typeId, Corners = corners.ToList() }, start, end);
+
+        /// <param name="template">種類、角、高さの点、当たり判定を写して使う。場所ごとの変更も写す。</param>
+        internal EditResult AddRoad(Road template, Vec3 start, Vec3 end)
         {
-            if (!start.IsFinite || !end.IsFinite || !corners.All(corner => corner.IsFinite))
+            if (!start.IsFinite || !end.IsFinite || !template.Corners.All(corner => corner.IsFinite)
+                || !template.Heights.All(height => height.IsFinite))
             {
                 return EditResult.Failed(EditError.NotFinite);
             }
 
-            if (_types.Find(typeId) == null)
+            if (_types.Find(template.TypeId) == null)
             {
                 return EditResult.Failed(EditError.UnknownType);
             }
 
-            List<RoadCorner> kept = RemoveRepeats(start, corners, end);
+            List<RoadCorner> kept = RemoveRepeats(start, template.Corners, end);
             if (Measure(kept.Select(corner => corner.Position).Prepend(start).Append(end).ToList()) < ShortestRoad)
             {
                 return EditResult.Failed(EditError.TooShort);
@@ -72,8 +77,11 @@ namespace RoadGenerator.Core
 
             RoadNode startNode = FindOrAddNode(start);
             RoadNode endNode = FindOrAddNode(end);
-            var road = new Road { Id = TakeId(), StartNodeId = startNode.Id, EndNodeId = endNode.Id, TypeId = typeId };
-            road.Corners.AddRange(kept);
+            Road road = template.Clone();
+            road.Id = TakeId();
+            road.StartNodeId = startNode.Id;
+            road.EndNodeId = endNode.Id;
+            road.Corners = kept;
             _network.Roads.Add(road);
 
             var removed = new List<int>();

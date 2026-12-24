@@ -219,6 +219,30 @@ namespace RoadGenerator.Core
                 : EditResult.Failed(EditError.TooSharp);
         }
 
+        /// <summary>区間の道路を、同じ間隔で並べてコピーする。場所ごとの変更は写さない。</summary>
+        /// <param name="path">端から端までの道路だけでできたもの。角で始まるか終わるなら <see cref="EditError.NoPath"/>。</param>
+        public static EditResult CopyParallel(RoadNetworkEditor editor, RoadPath path, CopyPlan plan)
+        {
+            if (!Vec3.IsNumber(plan.Gap) || !Vec3.IsNumber(plan.Height))
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            if (Math.Abs(plan.Gap) < SamePoint && Math.Abs(plan.Height) < SamePoint)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            if (!path.CoversWholeRoads)
+            {
+                return EditResult.Failed(EditError.NoPath);
+            }
+
+            return string.IsNullOrEmpty(plan.TypeId) || editor.Types.Find(plan.TypeId) != null
+                ? new RoadCopier(editor, plan).Copy(path)
+                : EditResult.Failed(EditError.UnknownType);
+        }
+
         /// <summary>道路を端から先へ延ばす向き。</summary>
         private static Vec2 ExtensionOf(RoadNetworkEditor editor, int nodeId)
         {
