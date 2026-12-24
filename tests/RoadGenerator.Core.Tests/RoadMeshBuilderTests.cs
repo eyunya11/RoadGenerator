@@ -100,6 +100,19 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [TestCase(4)]
+        [TestCase(8)]
+        [TestCase(12)]
+        public void NarrowSBend_DoesNotOverlapItself(double shift)
+        {
+            RoadType type = TestRoads.Type("city-two-lane");
+            RoadShape shape = TestRoads.Shape(
+                type, new Vec3(0, 0, 0), new Vec3(40, 0, 0), new Vec3(40, 0, shift), new Vec3(80, 0, shift));
+            RoadMesh mesh = RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Simple);
+
+            Assert.That(OverlappedArea(mesh, 20, 60, -10, shift + 10), Is.LessThan(1));
+        }
+
         [Test]
         public void TinyLegAtTheEnd_DoesNotNarrowTheLongLeg()
         {
@@ -249,6 +262,42 @@ namespace RoadGenerator.Core.Tests
             }
 
             return points.ToArray();
+        }
+
+        /// <summary>上から見て、2枚以上の面が重なっている面積。</summary>
+        private static double OverlappedArea(RoadMesh mesh, double minX, double maxX, double minZ, double maxZ)
+        {
+            const double Step = 0.2;
+            var triangles = new List<Vec2[]>();
+            foreach (RoadMeshPart part in mesh.Chunks.SelectMany(c => c.Parts).Where(p => p.Surface != SurfaceKind.Side))
+            {
+                for (int i = 0; i < part.Indices.Length; i += 3)
+                {
+                    triangles.Add(Enumerable.Range(i, 3).Select(k => part.Indices[k] * 3)
+                        .Select(v => new Vec2(part.Positions[v], part.Positions[v + 2])).ToArray());
+                }
+            }
+
+            int overlapped = 0;
+            for (double x = minX + 0.0371; x < maxX; x += Step)
+            {
+                List<Vec2[]> near = triangles.Where(t => t.Min(p => p.X) <= x && t.Max(p => p.X) >= x).ToList();
+                for (double z = minZ + 0.0533; z < maxZ; z += Step)
+                {
+                    var point = new Vec2(x, z);
+                    overlapped += near.Count(t => IsInside(t, point)) > 1 ? 1 : 0;
+                }
+            }
+
+            return overlapped * Step * Step;
+
+            static bool IsInside(Vec2[] t, Vec2 point)
+            {
+                double a = Vec2.Cross(t[1] - t[0], point - t[0]);
+                double b = Vec2.Cross(t[2] - t[1], point - t[1]);
+                double c = Vec2.Cross(t[0] - t[2], point - t[2]);
+                return (a > 0 && b > 0 && c > 0) || (a < 0 && b < 0 && c < 0);
+            }
         }
     }
 }

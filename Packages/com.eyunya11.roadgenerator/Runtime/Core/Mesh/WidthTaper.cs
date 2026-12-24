@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace RoadGenerator.Core
 {
-    /// <summary>とがる角につながる直線で、内側の幅を狭める区間。反対側の直線と重なる所を、角の二等分線で切る。</summary>
+    /// <summary>とがる角の前後で、内側の幅を狭める区間。角の反対側の道路と重なる所を、角の二等分線で切る。</summary>
     internal readonly struct WidthTaper
     {
         private const double JustInside = 1e-7;
@@ -13,24 +13,22 @@ namespace RoadGenerator.Core
         private readonly double _jointWidth;
         private readonly double _slope;
         private readonly double _overlap;
-        private readonly double _length;
 
         /// <param name="joint">カーブと直線の境目。</param>
         /// <param name="direction">直線がのびる向き。始点側なら-1、終点側なら1。</param>
         /// <param name="jointWidth">境目での幅。</param>
         /// <param name="slope">幅が1 m広がるまでの長さ。</param>
-        /// <param name="overlap">反対側の直線と重なる長さ。</param>
-        /// <param name="length">直線の長さ。</param>
+        /// <param name="overlap">角の反対側の道路と重なる長さ。</param>
+        /// <param name="reach">直線と、その先のカーブを合わせた長さ。すぐ先のカーブの外側も重なることがある。</param>
         private WidthTaper(
-            bool isLeft, double joint, double direction, double jointWidth, double slope, double overlap, double length)
+            bool isLeft, double joint, double direction, double jointWidth, double slope, double overlap, double reach)
         {
             IsLeft = isLeft;
             _joint = joint;
             _direction = direction;
             _jointWidth = jointWidth;
             _slope = slope;
-            _overlap = Math.Min(overlap, length);
-            _length = length;
+            _overlap = Math.Min(overlap, reach);
         }
 
         public bool IsLeft { get; }
@@ -53,17 +51,21 @@ namespace RoadGenerator.Core
                 double width = isLeft ? leftWidth : rightWidth;
                 double before = corner.StartDistance - (i > 0 ? curves[i - 1].EndDistance : 0);
                 double after = (i + 1 < curves.Count ? curves[i + 1].StartDistance : plan.Length) - corner.EndDistance;
+                double reachBefore = before + Span(curves, i - 1);
+                double reachAfter = after + Span(curves, i + 1);
                 double slope = Math.Tan(Math.Min(Math.Abs(corner.Turn), PlanSolver.SharpestTurn) / 2);
                 double startWidth = Radius(plan, corner, corner.StartDistance + JustInside);
                 double endWidth = Radius(plan, corner, corner.EndDistance - JustInside);
                 if (startWidth < width)
                 {
-                    yield return new WidthTaper(isLeft, corner.StartDistance, -1, startWidth, slope, after, before);
+                    yield return new WidthTaper(
+                        isLeft, corner.StartDistance, -1, startWidth, slope, reachAfter, reachBefore);
                 }
 
                 if (endWidth < width)
                 {
-                    yield return new WidthTaper(isLeft, corner.EndDistance, 1, endWidth, slope, before, after);
+                    yield return new WidthTaper(
+                        isLeft, corner.EndDistance, 1, endWidth, slope, reachBefore, reachAfter);
                 }
             }
         }
@@ -72,7 +74,7 @@ namespace RoadGenerator.Core
         public double LimitAt(double distance)
         {
             double along = (distance - _joint) * _direction;
-            if (along < 0 || along > _length)
+            if (along < 0)
             {
                 return double.PositiveInfinity;
             }
@@ -91,11 +93,12 @@ namespace RoadGenerator.Core
                 full = _overlap + fullWidth - _jointWidth - _overlap / _slope;
             }
 
-            if (full < _length)
-            {
-                yield return _joint + _direction * full;
-            }
+            yield return _joint + _direction * full;
         }
+
+        /// <summary>隣のカーブの長さ。隣がなければ0。</summary>
+        private static double Span(List<SolvedCorner> curves, int index) =>
+            index >= 0 && index < curves.Count ? curves[index].EndDistance - curves[index].StartDistance : 0;
 
         private static double Radius(PlanCurve plan, SolvedCorner corner, double distance)
         {
