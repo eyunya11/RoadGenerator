@@ -26,6 +26,21 @@ namespace RoadGenerator.DevTools
             Take("5-slope", new Vector3(75, 14, 230), new Vector3(135, 0, 300));
             component.Quality = MeshQuality.Simple;
             TakeStreet("6-street-simple");
+            component.Quality = MeshQuality.Realistic;
+            TakeDrawing(component, "7-drawing", false);
+            TakeDrawing(component, "8-parallel", true);
+            component.EndPreview();
+        }
+
+        /// <summary>引いている途中の、仮の表示を撮る。</summary>
+        private static void TakeDrawing(RoadNetworkComponent component, string name, bool isParallel)
+        {
+            var draft = new RoadDraft { TypeId = "city-two-lane", IsParallel = isParallel, ParallelGap = 13 };
+            draft.Points.AddRange(new[] { new Vec3(400, 0, 0), new Vec3(480, 0, 0), new Vec3(500, 0, 70) });
+            DrawingPreview preview = RoadDrawing.Preview(
+                component.Network, component.TypeSource, draft, new Vec3(580, 0, 80));
+            component.ShowPreview(preview.Network, preview.ChangedRoadIds);
+            Take(name, new Vector3(440, 90, -60), new Vector3(490, 0, 35));
         }
 
         private static void TakeStreet(string name) => Take(name, new Vector3(33, 4, 30), new Vector3(39, 0, 58));

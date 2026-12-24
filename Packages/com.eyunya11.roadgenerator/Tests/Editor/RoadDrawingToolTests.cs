@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEditor.EditorTools;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
 namespace RoadGenerator.UnityEditorTools.Tests
@@ -304,6 +305,32 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(bounds.max.x, Is.EqualTo(60).Within(0.5f));
             Assert.That(_component.Network.Roads, Is.Empty);
             Assert.That(_component.gameObject.scene.isDirty, Is.False);
+        }
+
+        [Test]
+        public void Guides_AreDrawnWithoutErrors()
+        {
+            _component.AddRoad(RoadTestScene.City, new[] { new Vector3(0, 0, 60), new Vector3(80, 0, 60) });
+            RoadDrawingSettings.instance.HeightOffset = 3;
+            int drawn = 0;
+            SceneView.duringSceneGui += Count;
+            _input.Move(new Vector3(20, 0, 20));
+            _input.Repaint();
+            _input.Click(new Vector3(0, 0, 0));
+            _input.Click(new Vector3(20, 0, 0));
+            _input.Move(new Vector3(40, 0, 0.2f));
+            Assert.That(RoadDrawingTool.Active.Snap.Second, Is.EqualTo(SnapKind.SameLength));
+            Assert.That(RoadDrawingTool.Active.Preview.Warnings, Is.Empty);
+            _input.Repaint();
+            _input.Move(new Vector3(20, 0, 6));
+            Assert.That(RoadDrawingTool.Active.Preview.Warnings, Is.Not.Empty);
+            _input.Repaint();
+
+            SceneView.duringSceneGui -= Count;
+            Assert.That(drawn, Is.GreaterThanOrEqualTo(3));
+            LogAssert.NoUnexpectedReceived();
+
+            void Count(SceneView view) => drawn += Event.current.type == EventType.Repaint ? 1 : 0;
         }
 
         [Test]

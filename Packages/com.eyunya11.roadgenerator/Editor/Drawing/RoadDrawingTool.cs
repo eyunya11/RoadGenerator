@@ -43,10 +43,10 @@ namespace RoadGenerator.UnityEditorTools
             _draft != null ? _draft.Draft.Points : (IReadOnlyList<Vec3>)Array.Empty<Vec3>();
 
         /// <summary>次の点を置く所。画面の外を指していれば null。</summary>
-        internal SnapResult Snap { get; private set; }
+        public SnapResult Snap { get; private set; }
 
         /// <summary>次の点を置いたときの、できあがり。置いた点がなければ null。</summary>
-        internal DrawingPreview Preview { get; private set; }
+        public DrawingPreview Preview { get; private set; }
 
         internal RoadNetworkComponent Component => _component;
 
@@ -88,6 +88,9 @@ namespace RoadGenerator.UnityEditorTools
             {
                 case EventType.Layout:
                     HandleUtility.AddDefaultControl(control);
+                    break;
+                case EventType.Repaint:
+                    DrawingGuides.Draw(this, _component, RoadDrawingSettings.instance.HeightOffset);
                     break;
                 case EventType.KeyDown:
                 case EventType.KeyUp:

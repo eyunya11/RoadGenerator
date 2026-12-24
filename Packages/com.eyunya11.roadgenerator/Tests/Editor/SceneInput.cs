@@ -78,6 +78,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Send(new Event { type = EventType.ExecuteCommand, commandName = name });
         }
 
+        public void Repaint() => Send(new Event { type = EventType.Repaint });
+
         private void Mouse(EventType type, Vector2 position, int button, EventModifiers modifiers, int count) =>
             Send(new Event
             {
