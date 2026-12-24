@@ -92,6 +92,26 @@ namespace RoadGenerator.Core.Tests
             Assert.That(MeshAssert.TopArea(Build(range), SurfaceKind.WhiteLine), Is.EqualTo(22.5).Within(0.01));
         }
 
+        /// <summary>中央分離帯の両脇に路肩があると、外側線は片側に2本ある。</summary>
+        [Test]
+        public void OuterLine_StaysOnItsSideOfTheMedian()
+        {
+            RoadType type = TestRoads.Type("city-avenue");
+            int median = type.Ground.Bands.FindIndex(band => band.Kind == BandKind.Median);
+            type.Ground.Bands.Insert(median + 1, new SectionBand { Kind = BandKind.Shoulder, Width = 0.5 });
+            type.Ground.Bands.Insert(median, new SectionBand { Kind = BandKind.Shoulder, Width = 0.5 });
+            RoadRange range = Line(RangeKind.OuterLine, 0, 100, LineStyle.None, LineColor.White);
+            range.Side = RoadSide.Left;
+
+            RoadRange[] ranges = { range, Line(RangeKind.LaneLine, 0, 100, LineStyle.None, LineColor.White) };
+            RoadMesh mesh = RoadMeshBuilder.Build(TestRoads.Straight(type), type, ranges, MeshQuality.Simple);
+
+            Assert.That(MeshAssert.TopArea(mesh, SurfaceKind.WhiteLine), Is.EqualTo(30).Within(0.01), "2本が残る");
+            Assert.That(
+                MeshAssert.Triangles(mesh).Where(t => t.Surface == SurfaceKind.WhiteLine).SelectMany(t => t.Points).Select(point => point.Z),
+                Is.All.LessThan(0), "残るのは右の車道の線");
+        }
+
         [Test]
         public void LaneLine_ChangesTheLinesBetweenLanes()
         {

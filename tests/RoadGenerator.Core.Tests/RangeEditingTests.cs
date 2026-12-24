@@ -36,6 +36,30 @@ namespace RoadGenerator.Core.Tests
             Assert.That(range.Side, Is.EqualTo(RoadSide.Left));
         }
 
+        [TestCase(RoadObjectKind.StreetTree, 20)]
+        [TestCase(RoadObjectKind.StreetLight, 40)]
+        [TestCase(RoadObjectKind.StreetTree, 7)]
+        [TestCase(RoadObjectKind.StreetTree, 200)]
+        public void CreateObjects_AlwaysHoldsOne(RoadObjectKind kind, double spacing)
+        {
+            RoadType type = TestRoads.Type(City);
+            type.RowFor(kind).Spacing = spacing;
+            RoadShape shape = TestRoads.Straight(type, 200);
+
+            for (double distance = 0; distance <= 200; distance += 0.25)
+            {
+                RoadRange range = RangeEditing.CreateObjects(shape, type, kind, distance, RoadSide.Left);
+                range.IsOn = true;
+                Assert.That((range.Kind, range.Object, range.Side), Is.EqualTo((RangeKind.Objects, kind, RoadSide.Left)));
+                Assert.That(range.End - range.Start, Is.EqualTo(Math.Max(10, spacing)).Within(1e-9));
+                Assert.That(range.Start, Is.LessThanOrEqualTo(distance).And.GreaterThanOrEqualTo(0));
+                Assert.That(range.End, Is.GreaterThanOrEqualTo(distance).And.LessThanOrEqualTo(200));
+                Assert.That(
+                    RoadObjectPlacer.Place(shape, type, new[] { range }, MeshQuality.Realistic),
+                    Is.Not.Empty, $"{distance}");
+            }
+        }
+
         [Test]
         public void CreateAt_ChangesTheLookAtOnce()
         {

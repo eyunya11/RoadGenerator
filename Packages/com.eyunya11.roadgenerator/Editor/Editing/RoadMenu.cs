@@ -116,8 +116,7 @@ namespace RoadGenerator.UnityEditorTools
                 .Select(kind => RangeEditing.CreateAt(shape, distance, kind, side));
             IEnumerable<RoadRange> objects = ((RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind))).Select(kind =>
             {
-                RoadRange range = RangeEditing.CreateAt(shape, distance, RangeKind.Objects, side);
-                range.Object = kind;
+                RoadRange range = RangeEditing.CreateObjects(shape, type, kind, distance, side);
                 range.IsOn = !RangeEditing.HasObjects(shape, type, road.Ranges, kind, distance, side);
                 return range;
             });
@@ -128,7 +127,7 @@ namespace RoadGenerator.UnityEditorTools
 
         private static void AddRange(RoadDrawingTool tool, int roadId, RoadRange range)
         {
-            if (Run(tool, "場所ごとの変更を足す", editor => editor.AddRange(roadId, range), range.IsOn))
+            if (Run(tool, "場所ごとの変更を足す", editor => editor.AddRange(roadId, range)))
             {
                 RoadNetwork network = tool.Component.Network;
                 tool.Selection.SelectRange(network, roadId, network.FindRoad(roadId).Ranges.Count - 1);
@@ -237,8 +236,7 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
-        private static bool Run(
-            RoadDrawingTool tool, string undoName, Func<RoadNetworkEditor, EditResult> edit, bool usesObjects = false)
+        private static bool Run(RoadDrawingTool tool, string undoName, Func<RoadNetworkEditor, EditResult> edit)
         {
             // メニューを開いている間に、道具が替わっていることがある。
             if (RoadDrawingTool.Active != tool || tool.Component == null || !tool.Component.CanEdit)
@@ -246,7 +244,7 @@ namespace RoadGenerator.UnityEditorTools
                 return false;
             }
 
-            bool isDone = tool.Commit(undoName, edit, usesObjects: usesObjects);
+            bool isDone = tool.Commit(undoName, edit);
             tool.Refresh();
             return isDone;
         }

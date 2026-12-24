@@ -167,6 +167,34 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void OwnModel_IsShownAgainWhenItChanges()
+        {
+            var model = new GameObject("Model");
+            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(model, PrefabPath);
+            Object.DestroyImmediate(model);
+            var own = ScriptableObject.CreateInstance<RoadObjectSet>();
+            var fields = new SerializedObject(own);
+            fields.FindProperty("_streetTree").objectReferenceValue = prefab;
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            _component.Objects = own;
+
+            using (var scope = new PrefabUtility.EditPrefabContentsScope(PrefabPath))
+            {
+                scope.prefabContentsRoot.transform.localScale = new Vector3(2, 2, 2);
+            }
+
+            _component.SendMessage("Update");
+            Assert.That(Trees(), Has.Length.EqualTo(10));
+            Assert.That(Trees()[0].localScale, Is.EqualTo(new Vector3(2, 2, 2)));
+
+            AssetDatabase.DeleteAsset(PrefabPath);
+            _component.SendMessage("Update");
+            Assert.That(Trees(), Is.Empty);
+            _component.Objects = null;
+            Object.DestroyImmediate(own);
+        }
+
+        [Test]
         public void Quality_TurnsThemOff()
         {
             _component.Quality = new MeshQuality { Objects = false };

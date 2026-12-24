@@ -41,7 +41,7 @@
 - 作り直しは、最後に表示した道路網の写しと比べ、変わった道路だけにする（`RoadNetworkDiff`）。道路のデータにフィールドを足したら、ここでも比べる。忘れるとテストが失敗する。
 - Unityは「元に戻す」のたびに、この部品をいったん無効にして有効に戻す。その間（`Undo.isProcessing`）は表示を消さない。空の欄は、戻したあとに null とは別の値になるので、`GetInstanceID` で比べる。
 - `OnValidate` の中では部品を作れない。`MarkDirty` で印を付けて、次の `Update` で作り直す。
-- 種類や材質をコードから変えたときは、`RebuildAll` を呼ぶ。アセットを消したときは `DeletedAssetWatcher` が作り直す。
+- 種類や材質をコードから変えたときは、`RebuildAll` を呼ぶ。アセットを消したときと、街路樹などのモデルを直したときは、`AssetChangeWatcher` が作り直す。
 - 新しい版の道路網を開いている間は、そのシーンの保存と、名前を付けた保存を止める（`NewerVersionSaveGuard`）。どのシーンの保存かは分からないので、同時に開いたほかの新しいシーンの初回の保存も止まる。プレハブの保存は止めない。
 - 150 mと500 mで粗い形に切り替わる（視野角60度、Unityの品質設定のLOD Biasが1のとき。2なら倍の距離）。
 - 種類の一覧と材質は、`Runtime/Unity/Standard/` に付属のものがある。Coreの `StandardRoadTypes` を変えたら、`StandardAssetBuilder.Build` で作り直す（ずれるとテストが失敗する）。
@@ -107,8 +107,10 @@
 - 中央線、境界線、地面・高架・トンネルの変更には左右がない（`RangeEditing.HasSide`）。いつも「両側」で作り、線を道路の真ん中に描く。
 - つかむ操作は `IGrabber` にそろえた（`RoadGrabber` と `RangeGrabber`）。新しくつかめる物を足すときは、これを実装して `RoadDrawingTool` に加える。
 - 置く場所はCoreの `Objects/RoadObjectPlacer` が決め、`RoadView` がモデルを複製して置く。モデルは道路網の `Objects`（`RoadObjectSet`）から取り、空の欄の物は置かない。
-- 前の版で作った道路網では `Objects` が空。画面で置く物をオンにすると、`RoadNetworkMenu.FillObjects` が付属の組を入れる。コードから種類や範囲を直したときは入らないので、自分で呼ぶ。
+- 前の版で作った道路網では `Objects` が空。置く物があるのに空なら、`RoadDrawingTool.Commit` がどの編集でも付属の組を入れる（`RoadNetworkMenu.LacksObjects`、`FillObjects`）。シーンを開いただけでは入らないので、設定画面に知らせとボタンを出す。コードから直したときも入らないので、自分で呼ぶ。
 - 付属のモデルは `StandardObjectBuilder`（`UnityProject/Assets/Tools/Editor/`）が作る。直したら `StandardAssetBuilder.Build` で作り直す。
+- 街路樹と街灯の範囲は `RangeEditing.CreateObjects` で作る。長さを間隔以上にしないと、立つ場所の間に入って1本も出ない。
+- 外側線の左右は、中央分離帯があればその左か右かで決める（`SectionLayout.IsLeftOuterLine`）。
 - 数字の欄は、値が同じなら `SetValueWithoutNotify` を呼んでも、入力中の文字が残る。焦点が欄にあるかを調べなくてよい。
 
 ## 場所ごとの変更と置く物で見送った点
@@ -116,6 +118,9 @@
 - 歩道が車線と車線の間にある断面と、縁石の幅が0の「縁石なし」では、道路の端の切り口に細いすき間が残る。前からあるもの。
 - 枝道の口に、街路樹や街灯が立つことがある。縁石も口を横切っている。交差点の段階でまとめて直す。それまでは、その場所を「街路樹なし」にする。
 - 欄にある「入力している途中か」の判定（`field.Contains(focused)`、`SelectionPanel` など3か所）は、焦点が欄そのものにあるので効いていない。上の理由で、困ることはない。
+- 左右の幅が違う種類では、狭い側の範囲の線と印が、道路の外に少し浮く。`RoadIndex.HalfWidth` が広いほうの幅を返すため。
+- 「端から」を0にすると、右側の物だけ縁石の高さ（15 cm）だけ低く立つ。`SectionLayout.HeightAt` が、境目でいつも左隣の面の高さを取るため。
+- 高架の範囲の中の「街路樹」と、トンネルの中の「街路樹」「街灯」は、選んでも何も変わらないのに灰色にならない。
 - Unityのテストが、始まったまま進まないことが1回あった。やり直すと通った。原因は不明。
 
 ## 「種類を作る画面」前半で見送った点

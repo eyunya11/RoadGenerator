@@ -1,3 +1,6 @@
+using System;
+using System.Linq;
+using RoadGenerator.Core;
 using RoadGenerator.UnityRuntime;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -41,6 +44,14 @@ namespace RoadGenerator.UnityEditorTools
                 component.Objects = AssetDatabase.LoadAssetAtPath<RoadObjectSet>(Standard + "RoadObjectSet.asset");
             }
         }
+
+        /// <summary>街路樹などを置くことになっているのに、モデルの組が空で出ないか。</summary>
+        /// <param name="network">調べる中身。編集する前の写しでもよい。</param>
+        internal static bool LacksObjects(RoadNetworkComponent component, RoadNetwork network) =>
+            component.Objects == null && network.Roads.Any(road =>
+                road.Ranges.Any(range => range.Kind == RangeKind.Objects && range.IsOn)
+                || (component.TypeSource.Find(road.TypeId) is RoadType type
+                    && ((RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind))).Any(kind => type.RowFor(kind).IsOn)));
 
         [MenuItem("GameObject/Road Generator/道路網", false, 10)]
         private static void CreateFromMenu(MenuCommand command) => Create(command.context as GameObject);

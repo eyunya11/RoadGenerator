@@ -226,10 +226,8 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>Ctrl+Zで戻せる形で、道路網を編集する。断られたら何も変えず、理由を画面に出す。</summary>
         /// <param name="edit">先に写しで試すので、2回呼ばれる。</param>
         /// <param name="notFound">直せるものがなかったときに出す文。</param>
-        /// <param name="usesObjects">街路樹などを置くか。モデルの組が空なら、一緒に入れる。</param>
         /// <returns>断られなければ true。</returns>
-        internal bool Commit(
-            string undoName, Func<RoadNetworkEditor, EditResult> edit, string notFound = null, bool usesObjects = false)
+        internal bool Commit(string undoName, Func<RoadNetworkEditor, EditResult> edit, string notFound = null)
         {
             EditPreview preview = RoadEditing.Preview(_component.Network, _component.TypeSource, edit);
             if (preview.Error != EditError.None)
@@ -247,7 +245,7 @@ namespace RoadGenerator.UnityEditorTools
 
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(_component, undoName);
-            if (usesObjects)
+            if (RoadNetworkMenu.LacksObjects(_component, preview.Network))
             {
                 RoadNetworkMenu.FillObjects(_component);
             }

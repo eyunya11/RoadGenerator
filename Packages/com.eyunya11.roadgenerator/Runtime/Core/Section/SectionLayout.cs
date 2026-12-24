@@ -223,7 +223,7 @@ namespace RoadGenerator.Core
             }
 
             LineRole role = FindRole(bands[index], bands[index + 1]);
-            LineChoice line = ChooseLine(bands[index], bands[index + 1], role, end);
+            LineChoice line = ChooseLine(bands, index, role);
             bool isPainted = line.Style == LineStyle.Solid || line.Style == LineStyle.Dashed;
             if (isPainted)
             {
@@ -337,8 +337,13 @@ namespace RoadGenerator.Core
         private double KerbWidth(SectionBand band, bool isOnBothSides) =>
             Math.Min(_section.KerbWidth, isOnBothSides ? band.Width / 2 : band.Width);
 
-        /// <param name="right">外側線の、右の帯。</param>
-        internal static bool IsLeftOuterLine(SectionBand right) => right.Kind == BandKind.Lane;
+        /// <summary>外側線が、道路の左側のものか。中央分離帯があれば、その左か右かで決める。</summary>
+        /// <param name="index">線の左の帯の番号。</param>
+        internal static bool IsLeftOuterLine(List<SectionBand> bands, int index)
+        {
+            int median = bands.FindIndex(band => band.Kind == BandKind.Median);
+            return median < 0 ? bands[index + 1].Kind == BandKind.Lane : index < median;
+        }
 
         internal static LineRole FindRole(SectionBand left, SectionBand right)
         {
@@ -352,11 +357,13 @@ namespace RoadGenerator.Core
             return isOpposite ? LineRole.Center : LineRole.Lane;
         }
 
-        private LineChoice ChooseLine(SectionBand left, SectionBand right, LineRole role, double offset)
+        private LineChoice ChooseLine(List<SectionBand> bands, int index, LineRole role)
         {
+            SectionBand left = bands[index];
+            SectionBand right = bands[index + 1];
             LineChoice? place = role == LineRole.Center ? _options.CenterLine
                 : role == LineRole.Lane ? _options.LaneLine
-                : IsLeftOuterLine(right) ? _options.Left.OuterLine : _options.Right.OuterLine;
+                : IsLeftOuterLine(bands, index) ? _options.Left.OuterLine : _options.Right.OuterLine;
             LineChoice choice = place ?? new LineChoice(left.RightLine, left.RightLineColor);
             return choice.Style == LineStyle.Auto
                 ? new LineChoice(AutomaticStyle(left, right, role), choice.Color)

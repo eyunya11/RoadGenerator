@@ -20,12 +20,7 @@ namespace RoadGenerator.Core
         /// <summary>そこを真ん中にした範囲を作る。道路からはみ出す分はずらす。中身は、足すとすぐに見た目が変わるもの。</summary>
         public static RoadRange CreateAt(RoadShape shape, double distance, RangeKind kind, RoadSide side)
         {
-            double length = Math.Min(NewLength, shape.Length);
-            double start = Math.Max(0, Math.Min(shape.Length - length, distance - length / 2));
-            var range = new RoadRange
-            {
-                Start = start, End = start + length, Kind = kind, Side = HasSide(kind) ? side : RoadSide.Both,
-            };
+            RoadRange range = Create(shape, distance, NewLength, kind, side);
             switch (kind)
             {
                 case RangeKind.CenterLine:
@@ -41,6 +36,18 @@ namespace RoadGenerator.Core
                     break;
             }
 
+            return range;
+        }
+
+        /// <summary>
+        /// そこを真ん中にした、街路樹などの範囲を作る。物は間隔ごとにしか立たないので、いちばん近い1つが入る長さにする。
+        /// 置くかなくすかは、呼んだ側が決める。
+        /// </summary>
+        public static RoadRange CreateObjects(
+            RoadShape shape, RoadType type, RoadObjectKind kind, double distance, RoadSide side)
+        {
+            RoadRange range = Create(shape, distance, Math.Max(NewLength, type.RowFor(kind).Spacing), RangeKind.Objects, side);
+            range.Object = kind;
             return range;
         }
 
@@ -73,8 +80,8 @@ namespace RoadGenerator.Core
                     return Lines(LineRole.Lane).Any();
                 case RangeKind.OuterLine:
                     return HasSide(
-                        Lines(LineRole.Outer).Any(index => SectionLayout.IsLeftOuterLine(bands[index + 1])),
-                        Lines(LineRole.Outer).Any(index => !SectionLayout.IsLeftOuterLine(bands[index + 1])));
+                        Lines(LineRole.Outer).Any(index => SectionLayout.IsLeftOuterLine(bands, index)),
+                        Lines(LineRole.Outer).Any(index => !SectionLayout.IsLeftOuterLine(bands, index)));
                 default:
                     return true;
             }
@@ -197,6 +204,17 @@ namespace RoadGenerator.Core
             return isStart
                 ? Math.Max(0, Math.Min(Math.Min(length, road.Ranges[index].End) - shortest, target))
                 : Math.Min(length, Math.Max(Math.Max(0, road.Ranges[index].Start) + shortest, target));
+        }
+
+        private static RoadRange Create(
+            RoadShape shape, double distance, double wanted, RangeKind kind, RoadSide side)
+        {
+            double length = Math.Min(wanted, shape.Length);
+            double start = Math.Max(0, Math.Min(shape.Length - length, distance - length / 2));
+            return new RoadRange
+            {
+                Start = start, End = start + length, Kind = kind, Side = HasSide(kind) ? side : RoadSide.Both,
+            };
         }
 
         private static SectionPlan PlanFor(RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges) =>

@@ -65,7 +65,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             ChooseAt(new Vector3(30, 0, LeftZ), "街路樹を置く（左）");
             Assert.That(Component.Objects, Is.Not.Null);
             Component.RebuildAll();
-            Assert.That(Trees(), Is.EqualTo(1), "45〜55 mには、50 mの1本が立つ");
+            Assert.That(Trees(), Is.EqualTo(1), "いちばん近い1本が立つ");
 
             Input.RightClick(new Vector3(30, 0, LeftZ));
             Assert.That(_shown.Last().Any(item => item.Path == "場所ごとの変更/街路樹をなくす（左）"));
@@ -75,6 +75,48 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(Component.Objects, Is.Null);
             Assert.That(Road.Ranges, Is.Empty);
             Assert.That(Trees(), Is.Zero);
+        }
+
+        [TestCase("街路樹")]
+        [TestCase("街灯")]
+        public void PlacingObjects_AlwaysShowsOne(string name)
+        {
+            foreach (float x in new[] { -15, -3.5f, 0, 8, 20, 31, 44, 60, 75 })
+            {
+                Use(Straight());
+                ChooseAt(new Vector3(x, 0, LeftZ), $"{name}を置く（左）");
+                Component.RebuildAll();
+                Assert.That(Component.GetComponentsInChildren<LODGroup>(true)
+                    .Count(item => item.name.StartsWith("Street")), Is.EqualTo(1), $"x = {x}");
+            }
+        }
+
+        [Test]
+        public void AnyEdit_FillsTheModelsWhenTheyAreMissing()
+        {
+            ChooseAt(new Vector3(0, 0, LeftZ), "縁石なし（左）");
+            Assert.That(Component.Objects, Is.Null, "置く物がなければ、何も入れない");
+
+            AddRange(new RoadRange { Start = 0, End = 100, Kind = RangeKind.Objects, IsOn = true });
+            ChooseAt(new Vector3(40, 0, LeftZ), "縁石なし（左）");
+            Assert.That(Component.Objects, Is.Not.Null);
+
+            Undo.PerformUndo();
+            Assert.That(Component.Objects, Is.Null);
+        }
+
+        [Test]
+        public void DeleteAfterClickingTheList_RemovesOnlyTheRange()
+        {
+            AddRange(new RoadRange { Start = 20, End = 40, Kind = RangeKind.NoKerb, Side = RoadSide.Left });
+            Input.Click(new Vector3(0, 0, 0), EventModifiers.Shift);
+            Button row = AddPanel().Q<Button>("Select");
+            row.Focus();
+            Assert.That(row.focusController.focusedElement, Is.SameAs(row));
+            Click(row);
+            Assert.That(Selected.RangeIndex, Is.Zero);
+            Input.Command("Delete");
+            Assert.That(Road.Ranges, Is.Empty);
         }
 
         [Test]

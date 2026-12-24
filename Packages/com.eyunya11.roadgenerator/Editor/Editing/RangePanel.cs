@@ -51,7 +51,7 @@ namespace RoadGenerator.UnityEditorTools
             style.RegisterValueChangedCallback(input => Change(range => range.Style = input.newValue));
             color.RegisterValueChangedCallback(input => Change(range => range.Color = input.newValue));
             form.RegisterValueChangedCallback(input => Change(range => range.Form = input.newValue));
-            isOn.RegisterValueChangedCallback(input => Change(range => range.IsOn = input.newValue, input.newValue));
+            isOn.RegisterValueChangedCallback(input => Change(range => range.IsOn = input.newValue));
             start.RegisterValueChangedCallback(input => MoveEnd(true, input.newValue));
             end.RegisterValueChangedCallback(input => MoveEnd(false, input.newValue));
 
@@ -134,7 +134,7 @@ namespace RoadGenerator.UnityEditorTools
                 });
             }
 
-            void Change(Action<RoadRange> change, bool usesObjects = false)
+            void Change(Action<RoadRange> change)
             {
                 RoadDrawingTool tool = Tool();
                 Road road = FindRoad(tool);
@@ -143,9 +143,7 @@ namespace RoadGenerator.UnityEditorTools
                 {
                     RoadRange range = road.Ranges[index].Clone();
                     change(range);
-                    tool.Commit(
-                        "場所ごとの変更を直す", editor => editor.ChangeRange(road.Id, index, range),
-                        usesObjects: usesObjects);
+                    tool.Commit("場所ごとの変更を直す", editor => editor.ChangeRange(road.Id, index, range));
                     tool.Refresh();
                 }
 
