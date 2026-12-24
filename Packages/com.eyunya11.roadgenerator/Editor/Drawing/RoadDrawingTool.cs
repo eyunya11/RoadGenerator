@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace RoadGenerator.UnityEditorTools
 {
-    /// <summary>編集画面でクリックを続けて、道路を引く道具。</summary>
+    /// <summary>編集画面でクリックを続けて、道路を引く道具。引いた道路をつかんで直すこともできる。</summary>
     [EditorTool("道路を引く", typeof(RoadNetworkComponent))]
     public sealed class RoadDrawingTool : EditorTool
     {
@@ -21,6 +21,11 @@ namespace RoadGenerator.UnityEditorTools
         private const double SamePoint = 0.01;
         private const double HeightStep = 1;
         private const double LargeHeightStep = 5;
+
+        // 選んだものの高さを変える量。
+        private const double LiftStep = 0.1;
+        private const double LargeLiftStep = 1;
+        private const double SmallLiftStep = 0.01;
 
         private static readonly int ControlHint = "RoadDrawingTool".GetHashCode();
         private static readonly string[] DeleteCommands = { "SoftDelete", "Delete", "Cut" };
@@ -35,6 +40,10 @@ namespace RoadGenerator.UnityEditorTools
         private Vector2 _rightPressPosition;
         private int _pressCount;
         private int _pressControl;
+        private RoadGrip _pressGrip;
+        private bool _isShiftPress;
+        private RoadGrabber _grabber;
+        private SelectionBox _box;
 
         /// <summary>今使っている道具。使っていなければ null。</summary>
         public static RoadDrawingTool Active { get; private set; }
@@ -49,7 +58,25 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>次の点を置いたときの、できあがり。置いた点がなければ null。</summary>
         public DrawingPreview Preview { get; private set; }
 
+        /// <summary>まとめて直すために選んだもの。</summary>
+        public RoadSelection Selection { get; } = new RoadSelection();
+
+        /// <summary>マウスの下の、つかめる所。引いている途中と、道路の外では null。</summary>
+        public RoadGrip Hover { get; private set; }
+
+        /// <summary>つかんで動かしているときの、できあがり。動かしていなければ null。</summary>
+        public EditPreview DragPreview => _grabber?.Preview;
+
         internal RoadNetworkComponent Component => _component;
+
+        internal RoadGrabber Grabber => _grabber;
+
+        /// <summary>囲んで選んでいる四角。囲んでいなければ null。</summary>
+        internal SelectionBox Box => _box;
+
+        private bool IsGrabbing => _grabber?.Grip != null;
+
+        private bool IsDragging => IsGrabbing || _box != null;
 
         public override GUIContent toolbarIcon =>
             new GUIContent(EditorGUIUtility.IconContent("Grid.PaintTool").image, "道路を引く");
@@ -61,17 +88,15 @@ namespace RoadGenerator.UnityEditorTools
             Active = this;
             _component = target as RoadNetworkComponent;
             _draft = RoadDraftObject.Create();
-            Undo.undoRedoPerformed += Refresh;
+            _grabber = new RoadGrabber(this);
+            Selection.Clear();
+            Undo.undoRedoPerformed += OnUndo;
         }
 
         public override void OnWillBeDeactivated()
         {
-            Undo.undoRedoPerformed -= Refresh;
-            if (_pressControl != 0 && GUIUtility.hotControl == _pressControl)
-            {
-                GUIUtility.hotControl = 0;
-            }
-
+            Undo.undoRedoPerformed -= OnUndo;
+            StopDragging();
             Cancel();
             DestroyImmediate(_draft);
             _aim = null;
@@ -83,10 +108,19 @@ namespace RoadGenerator.UnityEditorTools
 
         public override void OnToolGUI(EditorWindow window)
         {
-            if (!(window is SceneView view) || _component == null || _draft == null || !_component.CanEdit)
+            if (!(window is SceneView) || _component == null || _draft == null || !_component.CanEdit)
             {
+                StopDragging();
                 return;
             }
+
+            if (IsDragging && GUIUtility.hotControl != _pressControl)
+            {
+                StopDragging();
+            }
+
+            // 設定画面やスクリプトから、道路が変わっていることがある。
+            Selection.Prune(_component.Network);
 
             Event input = Event.current;
             int control = GUIUtility.GetControlID(ControlHint, FocusType.Passive);
@@ -96,6 +130,11 @@ namespace RoadGenerator.UnityEditorTools
                     HandleUtility.AddDefaultControl(control);
                     break;
                 case EventType.Repaint:
+                    if (Points.Count == 0)
+                    {
+                        EditingGuides.Draw(this, _component);
+                    }
+
                     DrawingGuides.Draw(this, _component, RoadDrawingSettings.instance.HeightOffset);
                     break;
                 case EventType.KeyDown:
@@ -104,7 +143,7 @@ namespace RoadGenerator.UnityEditorTools
                     break;
                 case EventType.ValidateCommand:
                 case EventType.ExecuteCommand:
-                    OnCommand(view, input);
+                    OnCommand(input);
                     break;
                 case EventType.MouseMove:
                 case EventType.MouseDrag:
@@ -120,14 +159,23 @@ namespace RoadGenerator.UnityEditorTools
         {
             Snap = null;
             Preview = null;
+            Hover = null;
             if (_component == null || _draft == null)
             {
                 return;
             }
 
-            if (_aim != null)
+            if (IsGrabbing)
+            {
+                _grabber.Refresh();
+                SceneView.RepaintAll();
+                return;
+            }
+
+            if (_aim != null && _box == null)
             {
                 Snap = SnapTo(_aim);
+                Hover = Points.Count == 0 ? RoadGripFinder.Find(_component.Index, _aim, Selection) : null;
             }
 
             if (Snap != null && Points.Count > 0)
@@ -142,6 +190,71 @@ namespace RoadGenerator.UnityEditorTools
             }
 
             SceneView.RepaintAll();
+        }
+
+        /// <summary>Ctrl+Zで戻せる形で、道路網を編集する。断られたら何も変えず、理由を画面に出す。</summary>
+        /// <param name="edit">先に写しで試すので、2回呼ばれる。</param>
+        /// <param name="notFound">直せるものがなかったときに出す文。</param>
+        /// <returns>断られなければ true。</returns>
+        internal bool Commit(string undoName, Func<RoadNetworkEditor, EditResult> edit, string notFound = null)
+        {
+            EditPreview preview = RoadEditing.Preview(_component.Network, _component.TypeSource, edit);
+            if (preview.Error != EditError.None)
+            {
+                Notify(preview.Error == EditError.NotFound && notFound != null
+                    ? notFound
+                    : DrawingText.Error(preview.Error));
+                return false;
+            }
+
+            if (preview.ChangedRoadIds.Count == 0)
+            {
+                return true;
+            }
+
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(_component, undoName);
+            _component.Edit(edit);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
+            Undo.FlushUndoRecordObjects();
+            Undo.IncrementCurrentGroup();
+            Selection.Prune(_component.Network);
+            return true;
+        }
+
+        private static void Notify(string text)
+        {
+            if (SceneView.lastActiveSceneView != null)
+            {
+                SceneView.lastActiveSceneView.ShowNotification(new GUIContent(text));
+            }
+        }
+
+        private void OnUndo()
+        {
+            StopDragging();
+            if (_component != null)
+            {
+                Selection.Prune(_component.Network);
+            }
+
+            Refresh();
+        }
+
+        /// <summary>押しているマウスを放し、つかんでいるものを元に戻す。囲んでいる途中なら、選ばずにやめる。</summary>
+        private void StopDragging()
+        {
+            if (_pressControl != 0 && GUIUtility.hotControl == _pressControl)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
+            _pressControl = 0;
+            _pressGrip = null;
+            _box = null;
+
+            // スクリプトの読み込み直しのあとは、道具が始まる前に呼ばれることがある。
+            _grabber?.Cancel();
         }
 
         private void OnMouse(Event input, int control)
@@ -171,29 +284,148 @@ namespace RoadGenerator.UnityEditorTools
                     _pressAim = _aim;
                     _pressPosition = input.mousePosition;
                     _pressCount = input.clickCount;
+                    _pressGrip = _aim != null && Points.Count == 0
+                        ? RoadGripFinder.Find(_component.Index, _aim, Selection)
+                        : null;
+                    _isShiftPress = input.shift;
+                    input.Use();
+                    break;
+                case EventType.MouseDrag when GUIUtility.hotControl == control && Points.Count == 0:
+                    Pull(input);
                     input.Use();
                     break;
                 case EventType.MouseUp when isRelease:
                     GUIUtility.hotControl = 0;
-                    Release(input.mousePosition);
+                    if (IsGrabbing)
+                    {
+                        _grabber.Move(input.mousePosition, input.shift, input.control);
+                        _grabber.Refresh();
+                        _grabber.Drop();
+                    }
+                    else if (_box != null)
+                    {
+                        _box.End = input.mousePosition;
+                        Selection.AddInside(_component.Network, point => _box.Contains(_component, point));
+                        _box = null;
+                    }
+                    else
+                    {
+                        Release(input.mousePosition);
+                    }
+
+                    _pressGrip = null;
                     input.Use();
                     break;
                 case EventType.MouseDown when input.button == 1:
                     // ここで使うと、ドラッグで視点を動かせなくなる。
                     _rightPressPosition = input.mousePosition;
                     break;
-                case EventType.MouseUp when input.button == 1 && Points.Count > 0
+                case EventType.MouseUp when input.button == 1 && !IsDragging
                     && (input.mousePosition - _rightPressPosition).magnitude <= ClickPixels:
-                    Finish();
-                    input.Use();
+                    RightClick(input);
                     break;
             }
 
             Refresh();
         }
 
+        /// <summary>何も引いていないときに、押したまま動かした。</summary>
+        private void Pull(Event input)
+        {
+            if (!IsDragging && (input.mousePosition - _pressPosition).magnitude > ClickPixels)
+            {
+                if (_isShiftPress)
+                {
+                    _box = new SelectionBox(_pressPosition);
+                }
+                else if (_pressGrip != null)
+                {
+                    _grabber.Begin(_pressGrip, _pressPosition);
+                }
+            }
+
+            if (_box != null)
+            {
+                _box.End = input.mousePosition;
+            }
+            else if (IsGrabbing)
+            {
+                _grabber.Move(input.mousePosition, input.shift, input.control);
+            }
+        }
+
+        /// <summary>道路をクリックして選ぶ。</summary>
+        /// <returns>選ぶ操作でなければ false。</returns>
+        private bool TryClickToSelect()
+        {
+            if (_pressGrip == null)
+            {
+                return false;
+            }
+
+            RoadNetwork network = _component.Network;
+            bool isOnPoint = SceneAim.IsOn(_component, _pressGrip.Position, _pressPosition);
+            bool isPoint = _pressGrip.Kind == GripKind.End || _pressGrip.Kind == GripKind.Corner;
+            if (_pressGrip.Kind >= GripKind.FreeStart)
+            {
+                // 制御点の印の上では、何も始めない。
+                return true;
+            }
+
+            if (!_isShiftPress)
+            {
+                if (_pressGrip.Kind != GripKind.Corner || !isOnPoint)
+                {
+                    return false;
+                }
+
+                Selection.Select(network, _pressGrip.Point);
+                return true;
+            }
+
+            // 端のすぐ横から、吸い付かずに引き始められるように、道路の外では選ばない。
+            // 角の印は、カーブの外側に離れていることがある。
+            if (!(_pressGrip.Kind == GripKind.Corner && isOnPoint) && !_component.Index.TryPick(_pressAim.Ray, out _))
+            {
+                return false;
+            }
+
+            if (isPoint && isOnPoint)
+            {
+                Selection.Toggle(network, _pressGrip.Point);
+            }
+            else
+            {
+                Selection.ToggleRoad(network, _pressGrip.RoadId);
+            }
+
+            return true;
+        }
+
+        private void RightClick(Event input)
+        {
+            if (Points.Count > 0)
+            {
+                Finish();
+                input.Use();
+                return;
+            }
+
+            RoadGrip grip = _aim == null ? null : RoadGripFinder.Find(_component.Index, _aim, Selection);
+            if (grip != null)
+            {
+                input.Use();
+                RoadMenu.Show(this, grip);
+            }
+        }
+
         private void Release(Vector2 position)
         {
+            if (Points.Count == 0 && TryClickToSelect())
+            {
+                return;
+            }
+
             if (Points.Count > 0 && (_pressCount > 1 || IsLastPoint(position)))
             {
                 Finish();
@@ -219,6 +451,12 @@ namespace RoadGenerator.UnityEditorTools
 
         private void OnKey(Event input)
         {
+            if (IsDragging)
+            {
+                OnKeyWhileDragging(input);
+                return;
+            }
+
             if (input.keyCode == KeyCode.LeftShift || input.keyCode == KeyCode.RightShift)
             {
                 if (_aim != null)
@@ -237,6 +475,11 @@ namespace RoadGenerator.UnityEditorTools
 
             switch (input.keyCode)
             {
+                case KeyCode.PageUp when Points.Count == 0 && !Selection.IsEmpty:
+                case KeyCode.PageDown when Points.Count == 0 && !Selection.IsEmpty:
+                    double lift = input.control ? SmallLiftStep : input.shift ? LargeLiftStep : LiftStep;
+                    Lift(input.keyCode == KeyCode.PageUp ? lift : -lift);
+                    break;
                 case KeyCode.PageUp:
                 case KeyCode.PageDown:
                     double step = input.shift ? LargeHeightStep : HeightStep;
@@ -249,6 +492,9 @@ namespace RoadGenerator.UnityEditorTools
                 case KeyCode.Escape when Points.Count > 0:
                     Cancel();
                     break;
+                case KeyCode.Escape when !Selection.IsEmpty:
+                    Selection.Clear();
+                    break;
                 default:
                     return;
             }
@@ -257,8 +503,35 @@ namespace RoadGenerator.UnityEditorTools
             Refresh();
         }
 
+        private void OnKeyWhileDragging(Event input)
+        {
+            bool isDown = input.type == EventType.KeyDown;
+            switch (input.keyCode)
+            {
+                case KeyCode.LeftShift when IsGrabbing:
+                case KeyCode.RightShift when IsGrabbing:
+                    _grabber.Move(isDown, input.control);
+                    Refresh();
+                    break;
+                case KeyCode.LeftControl when IsGrabbing:
+                case KeyCode.RightControl when IsGrabbing:
+                    _grabber.Move(input.shift, isDown);
+                    Refresh();
+                    break;
+                case KeyCode.Escape when isDown:
+                    StopDragging();
+                    input.Use();
+                    Refresh();
+                    break;
+                case KeyCode.PageUp:
+                case KeyCode.PageDown:
+                    input.Use();
+                    break;
+            }
+        }
+
         // 受け取らないと、選択中の道路網のオブジェクトごと消える。
-        private static void OnCommand(SceneView view, Event input)
+        private void OnCommand(Event input)
         {
             if (!DeleteCommands.Contains(input.commandName))
             {
@@ -267,11 +540,41 @@ namespace RoadGenerator.UnityEditorTools
 
             if (input.type == EventType.ExecuteCommand)
             {
-                view.ShowNotification(new GUIContent("道路を引いている間は、道路網を消せません"));
+                if (Points.Count > 0 || IsDragging)
+                {
+                    Notify("道路を引いている間は、道路網を消せません");
+                }
+                else if (input.commandName == "Cut")
+                {
+                    Notify("道路の切り取りはできません。消すときはDeleteを押してください");
+                }
+                else
+                {
+                    Delete();
+                }
+
+                Refresh();
             }
 
             input.Use();
         }
+
+        private void Delete()
+        {
+            if (Selection.IsEmpty)
+            {
+                Notify("消す道路や角を選んでください");
+                return;
+            }
+
+            Commit(
+                "道路を消す", editor => RoadEditing.Delete(editor, Selection),
+                "端だけは消せません。道路を選んでください");
+        }
+
+        private void Lift(double height) => Commit(
+            "高さを変える", editor => RoadEditing.Lift(editor, Selection, height),
+            "道路の途中に付いた端の高さは変えられません。先に切り離してください");
 
         private void Place(SnapQuery aim)
         {
@@ -286,6 +589,7 @@ namespace RoadGenerator.UnityEditorTools
             if (Points.Count == 0)
             {
                 _draft.Draft.SetStartDirection(snap.RoadDirection);
+                Selection.Clear();
             }
 
             _draft.Draft.Points.Add(snap.Position);
@@ -301,24 +605,11 @@ namespace RoadGenerator.UnityEditorTools
                 return;
             }
 
-            Undo.IncrementCurrentGroup();
-            Undo.RecordObject(_component, UndoName);
-            EditResult result = _component.Edit(editor => RoadDrawing.Commit(editor, draft));
-            if (!result.Success)
+            // 断られたら、置いた点は残し、設定を直してから引き終われるようにする。
+            if (Commit(UndoName, editor => RoadDrawing.Commit(editor, draft)))
             {
-                // 置いた点は残し、設定を直してから引き終われるようにする。
-                if (SceneView.lastActiveSceneView != null)
-                {
-                    SceneView.lastActiveSceneView.ShowNotification(new GUIContent(DrawingText.Error(result.Error)));
-                }
-
-                return;
+                Cancel();
             }
-
-            PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
-            Undo.FlushUndoRecordObjects();
-            Cancel();
-            Undo.IncrementCurrentGroup();
         }
 
         /// <summary>置いた点と、そのCtrl+Zの記録だけを消す。途中でした別の操作の記録は残る。</summary>

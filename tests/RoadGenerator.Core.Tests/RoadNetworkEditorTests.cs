@@ -598,6 +598,169 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void MovePoints_TakesBranchesAndRangesAlong()
+        {
+            int main = Add(City, (0, 0), (100, 0), (120, 20));
+            int branch = Add(City, (30, 0), (30, -40));
+            _network.FindRoad(main).Ranges.Add(new RoadRange { Kind = RangeKind.NoSidewalk, Start = 10, End = 20 });
+
+            EditResult result = _editor.MovePoints(PointsOf(main), new Vec3(20, 0, 0));
+
+            Assert.That(result.ChangedRoadIds, Is.EqualTo(new[] { main, branch }));
+            Assert.That((Start(branch).Position - new Vec3(50, 0, 0)).Length, Is.LessThan(1e-6));
+            Assert.That(Start(branch).OnRoadDistance, Is.EqualTo(30).Within(1e-6));
+            Assert.That(End(branch).Position, Is.EqualTo(new Vec3(30, 0, -40)));
+            AssertRange(_network.FindRoad(main).Ranges.Single(), 10, 20);
+        }
+
+        [Test]
+        public void MovePoints_MovesARoadTogetherWithItsBranch()
+        {
+            int main = Add(City, (0, 0), (100, 0));
+            int branch = Add(City, (30, 0), (30, -40));
+
+            _editor.MovePoints(PointsOf(main).Concat(PointsOf(branch)).ToArray(), new Vec3(20, 1, 5));
+
+            Assert.That((Start(branch).Position - new Vec3(50, 1, 5)).Length, Is.LessThan(1e-6));
+            Assert.That((End(branch).Position - new Vec3(50, 1, -35)).Length, Is.LessThan(1e-6));
+            AssertAttached(Start(branch));
+        }
+
+        [Test]
+        public void MovePoints_MovesBranchesOfARoadBetweenTwoRoads()
+        {
+            int near = Add(City, (0, 0), (100, 0));
+            int far = Add(City, (0, 80), (100, 80));
+            int between = Add(City, (50, 0), (50, 80));
+            int branch = Add(City, (50, 40), (90, 40));
+            Assert.That(Start(branch).OnRoadId, Is.EqualTo(between));
+
+            RoadPointId[] all = new[] { near, far, between, branch }.SelectMany(PointsOf).ToArray();
+            _editor.MovePoints(all, new Vec3(0, 0, 10));
+
+            Assert.That((Start(branch).Position - new Vec3(50, 0, 50)).Length, Is.LessThan(1e-6));
+            Assert.That(Start(branch).OnRoadDistance, Is.EqualTo(40).Within(1e-6));
+            Assert.That((End(branch).Position - new Vec3(90, 0, 50)).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
+        public void MovePoints_MovesASelfAttachedRoadWithoutChangingItsShape()
+        {
+            int road = Add(City, (0, 0), (100, 0), (100, 50), (50, 50), (50, 0));
+            Assert.That(End(road).OnRoadId, Is.EqualTo(road));
+            double length = Shape(road).Length;
+            Vec3 end = End(road).Position;
+
+            _editor.MovePoints(PointsOf(road), new Vec3(300, 0, 200));
+
+            Assert.That(Shape(road).Length, Is.EqualTo(length).Within(1e-6));
+            Assert.That((End(road).Position - (end + new Vec3(300, 0, 200))).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
+        public void MovePoints_ReportsEveryRoadAtTheNode()
+        {
+            int first = Add(City, (0, 0), (50, 0));
+            int second = Add(Rural, (50, 0), (100, 0));
+
+            EditResult result = _editor.MovePoints(new[] { RoadPointId.Node(End(first).Id) }, new Vec3(0, 0, 10));
+
+            Assert.That(result.ChangedRoadIds, Is.EqualTo(new[] { first, second }));
+        }
+
+        [TestCase(5, 0, 3, 35)]
+        [TestCase(0, 1, 0, 30)]
+        public void MovePoints_KeepsABranchOnItsRoad(double x, double y, double z, double expected)
+        {
+            Add(City, (0, 0), (100, 0));
+            int branch = Add(City, (30, 0), (30, -40));
+
+            _editor.MovePoints(new[] { RoadPointId.Node(Start(branch).Id) }, new Vec3(x, y, z));
+
+            Assert.That((Start(branch).Position - new Vec3(expected, 0, 0)).Length, Is.LessThan(1e-6));
+        }
+
+        private static IEnumerable<TestCaseData> BadMoves()
+        {
+            yield return Bad("短すぎる", EditError.TooShort, new Vec3(-49.9, 0, 0), RoadPointId.Node(2));
+            yield return Bad("無い角", EditError.NotFound, new Vec3(1, 0, 0), RoadPointId.Node(2), RoadPointId.Corner(3, 0));
+            yield return Bad("無い点", EditError.NotFound, new Vec3(1, 0, 0), RoadPointId.Node(99));
+            yield return Bad("点なし", EditError.NotFound, new Vec3(1, 0, 0));
+            yield return Bad("数値でない", EditError.NotFinite, new Vec3(double.NaN, 0, 0), RoadPointId.Node(2));
+
+            TestCaseData Bad(string name, EditError error, Vec3 offset, params RoadPointId[] points) =>
+                new TestCaseData(error, offset, points).SetArgDisplayNames(name);
+        }
+
+        [TestCaseSource(nameof(BadMoves))]
+        public void BadMoves_ChangeNothing(EditError error, Vec3 offset, RoadPointId[] points)
+        {
+            int road = Add(City, (0, 0), (50, 0));
+            Assert.That((Start(road).Id, End(road).Id, road), Is.EqualTo((1, 2, 3)));
+            string before = ToJson(_network);
+
+            Assert.That(_editor.MovePoints(points, offset).Error, Is.EqualTo(error));
+            Assert.That(ToJson(_network), Is.EqualTo(before));
+        }
+
+        [TestCase(City, 1)]
+        [TestCase(Rural, 2)]
+        public void JoinEnd_ConnectsToAnotherEnd(string type, int roads)
+        {
+            int first = Add(City, (0, 0), (50, 0));
+            Add(type, (80, 0), (130, 0));
+            _editor.MoveNode(End(first).Id, new Vec3(80, 0, 0));
+
+            EditResult result = _editor.JoinEnd(End(first).Id);
+
+            Assert.That(result.RoadId, Is.EqualTo(first));
+            Assert.That(_network.Roads, Has.Count.EqualTo(roads));
+            Assert.That(_network.Nodes, Has.Count.EqualTo(roads + 1));
+            Assert.That(_network.Roads.Sum(road => road.Corners.Count), Is.EqualTo(2 - roads));
+            Assert.That(result.ChangedRoadIds, Has.Count.EqualTo(3 - roads));
+        }
+
+        [Test]
+        public void JoinEnd_AttachesToTheMiddleOfAnotherRoad()
+        {
+            int main = Add(City, (0, 0), (100, 0));
+            int branch = Add(City, (30, 40), (30, 20));
+            _editor.MoveNode(End(branch).Id, new Vec3(30, 0, 0));
+
+            EditResult result = _editor.JoinEnd(End(branch).Id);
+
+            Assert.That(result.RoadId, Is.EqualTo(branch));
+            Assert.That(End(branch).OnRoadId, Is.EqualTo(main));
+            Assert.That(End(branch).OnRoadDistance, Is.EqualTo(30).Within(1e-6));
+        }
+
+        [Test]
+        public void JoinEnd_ClosesALoop()
+        {
+            int road = Add(City, (0, 0), (100, 0), (100, 100), (0, 100));
+            _editor.MoveNode(End(road).Id, new Vec3(0, 0, 0));
+
+            Assert.That(_editor.JoinEnd(End(road).Id).RoadId, Is.EqualTo(road));
+            Assert.That(Start(road).Id, Is.EqualTo(End(road).Id));
+            Assert.That(_network.Nodes, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void JoinEnd_IgnoresAnEndAtAnotherHeight()
+        {
+            int first = Add(City, (0, 0), (50, 0));
+            Add(City, (80, 0), (130, 0));
+            _editor.MoveNode(End(first).Id, new Vec3(80, 1, 0));
+            string before = ToJson(_network);
+
+            EditResult result = _editor.JoinEnd(End(first).Id);
+
+            Assert.That(result.Success);
+            Assert.That(result.ChangedRoadIds, Is.Empty);
+            Assert.That(ToJson(_network), Is.EqualTo(before));
+        }
+
+        [Test]
         public void Corners_CanBeEdited()
         {
             int road = Add(City, (0, 0), (100, 0));
@@ -749,6 +912,13 @@ namespace RoadGenerator.Core.Tests
         private RoadNode Start(int road) => _network.FindNode(_network.FindRoad(road).StartNodeId);
 
         private RoadNode End(int road) => _network.FindNode(_network.FindRoad(road).EndNodeId);
+
+        private RoadPointId[] PointsOf(int road)
+        {
+            Road found = _network.FindRoad(road);
+            return found.Corners.Select((_, index) => RoadPointId.Corner(road, index))
+                .Append(RoadPointId.Node(found.StartNodeId)).Append(RoadPointId.Node(found.EndNodeId)).ToArray();
+        }
 
         private RoadShape Shape(int road) => RoadShapeBuilder.Build(_network, _network.FindRoad(road), _types);
 

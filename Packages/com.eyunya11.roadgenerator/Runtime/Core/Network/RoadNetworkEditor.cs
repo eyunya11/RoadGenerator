@@ -36,6 +36,8 @@ namespace RoadGenerator.Core
         /// <summary>この編集で変わったすべての道路の番号。小さい順。消えた道路も入る。</summary>
         public IReadOnlyCollection<int> ChangedRoadIds => _changedRoadIds;
 
+        internal RoadNetwork Network => _network;
+
         internal IRoadTypeSource Types => _types;
 
         /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。途中の点は「いつも最大」の角になる。</summary>
@@ -126,37 +128,74 @@ namespace RoadGenerator.Core
         public EditResult MoveNode(int nodeId, Vec3 position)
         {
             RoadNode node = _network.FindNode(nodeId);
-            if (node == null)
+            return node == null
+                ? EditResult.Failed(EditError.NotFound)
+                : Move(new Dictionary<int, Vec3> { [nodeId] = position }, Array.Empty<RoadPointId>(), default);
+        }
+
+        /// <summary>
+        /// 端と角を、まとめて同じだけ動かす。道路の途中に付いている端は、その道路も動くなら一緒に動き、
+        /// 動かないならその道路に沿って動く。
+        /// </summary>
+        public EditResult MovePoints(IReadOnlyCollection<RoadPointId> points, Vec3 offset)
+        {
+            bool isFound = points.Count > 0 && points.All(point => point.IsNode
+                ? _network.FindNode(point.NodeId) != null
+                : HasCorner(_network.FindRoad(point.RoadId), point.CornerIndex));
+            if (!isFound)
             {
                 return EditResult.Failed(EditError.NotFound);
             }
 
-            if (!position.IsFinite)
-            {
-                return EditResult.Failed(EditError.NotFinite);
-            }
+            Dictionary<int, Vec3> nodes = points.Where(point => point.IsNode).Select(point => point.NodeId).Distinct()
+                .ToDictionary(id => id, id => _network.FindNode(id).Position + offset);
+            return Move(nodes, points.Where(point => !point.IsNode).Distinct().ToArray(), offset);
+        }
 
-            RoadNode moved = node.Clone();
-            moved.Position = position;
-            Road host = _network.FindRoad(node.OnRoadId);
-            RoadShape hostShape = host == null ? null : RoadShapeBuilder.Build(_network, host, _types);
-            if (hostShape != null)
-            {
-                RoadLocator.TryPlace(moved, host, hostShape, position, null);
-            }
-
+        /// <summary>
+        /// 動かした端を、同じ場所にある別の端か、ほかの道路の途中につなぐ。同じ種類の2本だけになったら、1本にまとめる。
+        /// つなぐ相手がなければ、何も変えない。
+        /// </summary>
+        /// <returns><see cref="EditResult.RoadId"/> は、つないだ道路か、まとめて残った道路。つながなければ0。</returns>
+        public EditResult JoinEnd(int nodeId)
+        {
+            RoadNode node = _network.FindNode(nodeId);
             Road[] roads = _network.Roads.Where(road => road.Uses(nodeId)).ToArray();
-            if (roads.Any(road => Measure(PointsOf(road, moved, road.Corners)) < ShortestRoad))
+            if (node == null || roads.Length == 0)
             {
-                return EditResult.Failed(EditError.TooShort);
+                return EditResult.Failed(EditError.NotFound);
             }
 
-            int[] ids = roads.Select(road => road.Id).ToArray();
-            var propagation = new RoadPropagation(_network, _types);
-            propagation.Remember(ids);
-            node.Position = moved.Position;
-            node.OnRoadDistance = moved.OnRoadDistance;
-            return Done(0, propagation.Run(ids));
+            if (node.OnRoadId != 0)
+            {
+                return Done(0, Array.Empty<int>());
+            }
+
+            RoadNode other = FindNodeAt(node.Position, nodeId);
+            if (other == null)
+            {
+                AttachToRoad(node);
+                if (node.OnRoadId == 0)
+                {
+                    AttachToItself(node, roads[0]);
+                }
+
+                return node.OnRoadId == 0
+                    ? Done(0, Array.Empty<int>())
+                    : Done(roads[0].Id, new RoadPropagation(_network, _types).Run(roads.Select(road => road.Id)));
+            }
+
+            foreach (Road road in roads)
+            {
+                road.StartNodeId = road.StartNodeId == nodeId ? other.Id : road.StartNodeId;
+                road.EndNodeId = road.EndNodeId == nodeId ? other.Id : road.EndNodeId;
+            }
+
+            _network.Nodes.Remove(node);
+            var removed = new List<int>();
+            Road joined = MergeAt(other, roads[0], removed);
+            IEnumerable<int> left = roads.Select(road => road.Id).Append(joined.Id).Except(removed);
+            return Done(joined.Id, new RoadPropagation(_network, _types).Run(left).Concat(removed));
         }
 
         /// <summary>道路の端を、共有している点や、付いている道路から切り離す。</summary>
@@ -215,6 +254,80 @@ namespace RoadGenerator.Core
             return HasCorner(road, index)
                 ? ChangeCorners(road, corners => corners[index] = corner.Clone())
                 : EditResult.Failed(EditError.NotFound);
+        }
+
+        /// <param name="nodes">端の行き先。</param>
+        /// <param name="corners"><paramref name="offset"/> だけ動かす角。</param>
+        private EditResult Move(
+            IReadOnlyDictionary<int, Vec3> nodes, IReadOnlyCollection<RoadPointId> corners, Vec3 offset)
+        {
+            if (!offset.IsFinite || !nodes.Values.All(position => position.IsFinite))
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            // 付いている道路も動く点は、このあと道路をたどって直すときに、元と同じ距離の所へ決まる。
+            var moving = new HashSet<int>(corners.Select(corner => corner.RoadId));
+            moving.UnionWith(_network.Roads
+                .Where(road => nodes.Keys.Any(id => road.Uses(id) && _network.FindNode(id).OnRoadId == 0))
+                .Select(road => road.Id));
+
+            // 動く道路に付いた端で結ばれている道路も動く。枝道の枝道まで、増えなくなるまで足す。
+            int count;
+            do
+            {
+                count = moving.Count;
+                moving.UnionWith(_network.Roads
+                    .Where(road => nodes.Keys.Any(id =>
+                        road.Uses(id) && moving.Contains(_network.FindNode(id).OnRoadId)))
+                    .Select(road => road.Id));
+            }
+            while (moving.Count > count);
+
+            var moved = new Dictionary<int, RoadNode>();
+            foreach (KeyValuePair<int, Vec3> target in nodes)
+            {
+                RoadNode node = _network.FindNode(target.Key).Clone();
+                node.Position = target.Value;
+                Road host = moving.Contains(node.OnRoadId) ? null : _network.FindRoad(node.OnRoadId);
+                RoadShape hostShape = host == null ? null : RoadShapeBuilder.Build(_network, host, _types);
+                if (hostShape != null)
+                {
+                    RoadLocator.TryPlace(node, host, hostShape, target.Value, null);
+                }
+
+                moved[node.Id] = node;
+            }
+
+            Road[] roads = _network.Roads
+                .Where(road => moving.Contains(road.Id) || nodes.Keys.Any(road.Uses)).ToArray();
+            Dictionary<int, List<RoadCorner>> edited = roads.ToDictionary(road => road.Id, road => road.Clone().Corners);
+            foreach (RoadPointId corner in corners)
+            {
+                edited[corner.RoadId][corner.CornerIndex].Position += offset;
+            }
+
+            if (roads.Any(road => Measure(PointsOf(road, moved, edited[road.Id])) < ShortestRoad))
+            {
+                return EditResult.Failed(EditError.TooShort);
+            }
+
+            int[] ids = roads.Select(road => road.Id).ToArray();
+            var propagation = new RoadPropagation(_network, _types);
+            propagation.Remember(ids);
+            foreach (RoadNode node in moved.Values)
+            {
+                RoadNode saved = _network.FindNode(node.Id);
+                saved.Position = node.Position;
+                saved.OnRoadDistance = node.OnRoadDistance;
+            }
+
+            foreach (Road road in roads)
+            {
+                road.Corners = edited[road.Id];
+            }
+
+            return Done(0, propagation.Run(ids));
         }
 
         private static bool HasCorner(Road road, int index) =>
@@ -283,7 +396,7 @@ namespace RoadGenerator.Core
             new RoadPropagation(_network, _types).Run(new[] { roadId });
 
         /// <param name="moved">動かしたあとの点。動かさないときは null。</param>
-        private List<Vec3> PointsOf(Road road, RoadNode moved, List<RoadCorner> corners)
+        private List<Vec3> PointsOf(Road road, IReadOnlyDictionary<int, RoadNode> moved, List<RoadCorner> corners)
         {
             var points = new List<Vec3>();
             AddNodePoint(road.StartNodeId);
@@ -293,7 +406,7 @@ namespace RoadGenerator.Core
 
             void AddNodePoint(int id)
             {
-                RoadNode node = moved != null && moved.Id == id ? moved : _network.FindNode(id);
+                RoadNode node = moved != null && moved.TryGetValue(id, out RoadNode found) ? found : _network.FindNode(id);
                 if (node != null)
                 {
                     points.Add(node.Position);
@@ -327,34 +440,42 @@ namespace RoadGenerator.Core
 
         private RoadNode FindOrAddNode(Vec3 position)
         {
-            RoadNode near = _network.Nodes
-                .Where(node => (node.Position - position).Length <= SamePoint)
-                .OrderBy(node => (node.Position - position).Length)
-                .FirstOrDefault();
+            RoadNode near = FindNodeAt(position, 0);
             if (near != null)
             {
                 return near;
             }
 
             RoadNode added = AddNode(position);
-            foreach (Road road in _network.Roads.Where(road => IsNear(road, position)))
+            AttachToRoad(added);
+            return added;
+        }
+
+        private RoadNode FindNodeAt(Vec3 position, int exceptId) => _network.Nodes
+            .Where(node => node.Id != exceptId && (node.Position - position).Length <= SamePoint)
+            .OrderBy(node => (node.Position - position).Length)
+            .FirstOrDefault();
+
+        /// <summary>点が、その点を使っていない道路の途中に重なっていれば、そこに付ける。</summary>
+        private void AttachToRoad(RoadNode node)
+        {
+            Vec3 position = node.Position;
+            foreach (Road road in _network.Roads.Where(road => !road.Uses(node.Id) && IsNear(road, position)))
             {
                 RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
                 if (shape != null)
                 {
-                    RoadNode placed = added.Clone();
+                    RoadNode placed = node.Clone();
                     if (RoadLocator.TryPlace(placed, road, shape, position, null)
                         && (placed.Position - position).Length <= SamePoint)
                     {
-                        added.Position = placed.Position;
-                        added.OnRoadId = road.Id;
-                        added.OnRoadDistance = placed.OnRoadDistance;
+                        node.Position = placed.Position;
+                        node.OnRoadId = road.Id;
+                        node.OnRoadDistance = placed.OnRoadDistance;
                         break;
                     }
                 }
             }
-
-            return added;
         }
 
         /// <summary>道路が通るかもしれない四角の中か。形を計算する前に、遠い道路を除くために使う。</summary>

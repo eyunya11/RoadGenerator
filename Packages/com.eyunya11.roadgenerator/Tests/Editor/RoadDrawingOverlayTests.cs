@@ -80,14 +80,14 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public void EverySnap_CanBeSwitched()
         {
             RoadDrawingSettings settings = RoadDrawingSettings.instance;
-            Assert.That(OnSnaps(), Has.Length.EqualTo(9));
+            Assert.That(OnSnaps(), Has.Length.EqualTo(10));
 
             // どの種類にも、対応する切り替えがある。
             var kinds = ((SnapKind[])Enum.GetValues(typeof(SnapKind))).Where(kind => kind != SnapKind.None);
             foreach (SnapKind kind in kinds)
             {
                 settings.SetSnaps(new[] { kind }, false);
-                Assert.That(OnSnaps(), Has.Length.EqualTo(8), $"{kind}");
+                Assert.That(OnSnaps(), Has.Length.EqualTo(9), $"{kind}");
                 settings.SetSnaps(new[] { kind }, true);
             }
 

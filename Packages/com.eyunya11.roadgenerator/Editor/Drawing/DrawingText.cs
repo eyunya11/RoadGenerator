@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RoadGenerator.Core;
 
 namespace RoadGenerator.UnityEditorTools
@@ -9,6 +10,7 @@ namespace RoadGenerator.UnityEditorTools
     {
         private const double SmallestAngle = 1;
         private const double SmallestGrade = 0.001;
+        private const double SamePoint = 0.01;
 
         /// <summary>何に吸い付いたか。吸い付いていなければ空。</summary>
         public static string Snap(SnapKind kind, SnapKind second) =>
@@ -47,6 +49,105 @@ namespace RoadGenerator.UnityEditorTools
             return string.Join("  ", parts);
         }
 
+        /// <summary>つかんで動かすと、どうなるか。</summary>
+        public static string GripHint(GripKind kind) => kind switch
+        {
+            GripKind.End => "端を動かす",
+            GripKind.Corner => "角を動かす",
+            GripKind.Line => "ここから曲げる",
+            GripKind.Curve => "半径を変える",
+            GripKind.FreeStart => "カーブの始まり",
+            GripKind.FreeEnd => "カーブの終わり",
+            _ => "曲がり方",
+        };
+
+        /// <summary>つかんで動かしている間の、マウスの横の文。</summary>
+        /// <param name="preview">まだ動いていなければ null。</param>
+        /// <param name="snap">吸い付かないものをつかんでいれば null。</param>
+        /// <param name="offset">つかんだ所から動いた分。</param>
+        public static string DragLabel(EditPreview preview, RoadGrip grip, SnapResult snap, Vec3 offset)
+        {
+            if (preview == null)
+            {
+                return GripHint(grip.Kind);
+            }
+
+            if (preview.Error != EditError.None)
+            {
+                return Error(preview.Error);
+            }
+
+            // いくつも動かしたときは、道路の番号が付かない。
+            if (preview.RoadId == 0)
+            {
+                return $"{offset.Plan.Length:F1} m";
+            }
+
+            string text = grip.Kind switch
+            {
+                GripKind.End => EndLength(preview, grip),
+                GripKind.Corner => AroundCorner(preview, grip, offset),
+                GripKind.Line => AroundCorner(preview, grip, offset),
+                GripKind.Curve => Radius(preview, grip.CornerIndex),
+                _ => GripHint(grip.Kind),
+            };
+            string name = snap == null ? "" : Snap(snap.Kind, snap.Second);
+            return name == "" || text == "" ? name + text : $"{name}\n{text}";
+        }
+
+        /// <summary>端から、隣の点まで。つながってまとまったら空。</summary>
+        private static string EndLength(EditPreview preview, RoadGrip grip)
+        {
+            Road road = preview.Network.FindRoad(grip.RoadId);
+            RoadNode end = preview.Network.FindNode(grip.Point.NodeId);
+            bool isStart = road?.StartNodeId == grip.Point.NodeId;
+            if (road == null || end == null || (!isStart && road.EndNodeId != grip.Point.NodeId))
+            {
+                return "";
+            }
+
+            Vec3 next = PointAt(preview.Network, road, isStart ? 0 : road.Corners.Count - 1);
+            return $"{(next.Plan - end.Position.Plan).Length:F1} m";
+        }
+
+        private static string AroundCorner(EditPreview preview, RoadGrip grip, Vec3 offset)
+        {
+            Road road = preview.Network.FindRoad(grip.RoadId);
+            int index = grip.CornerIndex;
+            Vec3 corner = grip.Position + offset;
+
+            // まっすぐに戻した角は、なくなっている。
+            if (road == null || index >= road.Corners.Count
+                || (road.Corners[index].Position - corner).Length > SamePoint)
+            {
+                return "";
+            }
+
+            double before = (corner.Plan - PointAt(preview.Network, road, index - 1).Plan).Length;
+            double after = (PointAt(preview.Network, road, index + 1).Plan - corner.Plan).Length;
+            string radius = Radius(preview, index);
+            return $"前 {before:F1} m  後 {after:F1} m" + (radius == "" ? "" : $"  {radius}");
+        }
+
+        private static string Radius(EditPreview preview, int index)
+        {
+            SolvedCorner solved = preview.Shape?.Plan.Corners.FirstOrDefault(corner => corner.Index == index);
+            Road road = preview.Network.FindRoad(preview.RoadId);
+            if (solved == null || double.IsInfinity(solved.Radius) || road == null)
+            {
+                return "";
+            }
+
+            bool isLargest = road.Corners[index].Mode == CornerMode.Largest;
+            return $"半径 {solved.Radius:F1} m" + (isLargest ? "（いつも最大）" : "");
+        }
+
+        /// <summary>角の位置。番号が角の外なら、道路の端。</summary>
+        private static Vec3 PointAt(RoadNetwork network, Road road, int index) =>
+            index < 0 ? network.FindNode(road.StartNodeId).Position
+            : index < road.Corners.Count ? road.Corners[index].Position
+            : network.FindNode(road.EndNodeId).Position;
+
         public static string Warning(RoadWarning warning) => warning.Kind switch
         {
             RoadWarningKind.SmallRadius => $"半径 {warning.Value:F1} m は目安の {warning.Limit:F0} m より小さい",
@@ -82,6 +183,7 @@ namespace RoadGenerator.UnityEditorTools
             SnapKind.SameLength => "前と同じ長さ",
             SnapKind.AxisX => "X方向",
             SnapKind.AxisZ => "Z方向",
+            SnapKind.Original => "元の向き",
             _ => "",
         };
     }

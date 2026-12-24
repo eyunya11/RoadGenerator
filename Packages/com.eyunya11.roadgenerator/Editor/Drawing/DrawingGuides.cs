@@ -27,10 +27,16 @@ namespace RoadGenerator.UnityEditorTools
             using (new Handles.DrawingScope(component.transform.localToWorldMatrix))
             {
                 List<Vector3> line = tool.Points.Select(point => point.ToVector3()).ToList();
-                SnapResult snap = tool.Snap;
+
+                // 角や制御点の上のクリックでは、引き始めない。
+                RoadGrip hover = tool.Hover;
+                bool isOnGrip = hover != null && (hover.Kind == GripKind.Corner || hover.Kind >= GripKind.FreeStart)
+                    && SceneAim.IsOn(component, hover.Position, Event.current.mousePosition);
+                string hint = hover == null ? "" : $"ドラッグ: {DrawingText.GripHint(hover.Kind)}";
+                SnapResult snap = isOnGrip ? null : tool.Snap;
                 if (snap != null)
                 {
-                    DrawGuides(snap);
+                    DrawSnapLines(snap);
                     line.Add(snap.Position.ToVector3());
                     if (snap.RoadId == 0 && heightOffset != 0)
                     {
@@ -57,17 +63,22 @@ namespace RoadGenerator.UnityEditorTools
                         ? DrawingText.Error(EditError.UnknownType) : "";
                     DrawText(
                         snap.Position.ToVector3(),
-                        string.Join("\n", new[] { name, label, error }.Where(text => text != "")), Color.white, used);
+                        string.Join("\n", new[] { name, label, hint, error }.Where(text => text != "")), Color.white, used);
+                }
+
+                if (isOnGrip)
+                {
+                    DrawText(hover.Position.ToVector3(), hint, Color.white, used);
                 }
 
                 if (tool.Preview != null)
                 {
-                    DrawWarnings(tool.Preview, used);
+                    DrawWarnings(tool.Preview.Warnings, used);
                 }
             }
         }
 
-        private static void DrawGuides(SnapResult snap)
+        internal static void DrawSnapLines(SnapResult snap)
         {
             Handles.color = GuideColor;
             Vector3 end = snap.Position.ToVector3();
@@ -80,9 +91,9 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
-        private static void DrawWarnings(DrawingPreview preview, List<Rect> used)
+        internal static void DrawWarnings(IReadOnlyList<PlacedWarning> warnings, List<Rect> used)
         {
-            foreach (IGrouping<Vec3, PlacedWarning> place in preview.Warnings.GroupBy(warning => warning.Position))
+            foreach (IGrouping<Vec3, PlacedWarning> place in warnings.GroupBy(warning => warning.Position))
             {
                 Handles.color = WarningColor;
                 DrawDot(place.Key.ToVector3());
@@ -97,7 +108,7 @@ namespace RoadGenerator.UnityEditorTools
             0, point, Quaternion.identity, HandleUtility.GetHandleSize(point) * DotSize, EventType.Repaint);
 
         /// <param name="used">もう文字を描いた所。重なるときは、その上にずらす。</param>
-        private static void DrawText(Vector3 point, string text, Color color, List<Rect> used)
+        internal static void DrawText(Vector3 point, string text, Color color, List<Rect> used)
         {
             Vector3 position = HandleUtility.WorldToGUIPointWithDepth(point);
             if (text == "" || position.z < 0)

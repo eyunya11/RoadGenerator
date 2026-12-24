@@ -28,6 +28,20 @@ namespace RoadGenerator.Core.Tests
             Assert.That(plan.Corners[0].Issue, Is.EqualTo(CornerIssue.None));
         }
 
+        [TestCase(0.0, false)]
+        [TestCase(30.0, true)]
+        [TestCase(179.0, false)]
+        public void Begin_NeedsACurve(double degrees, bool expected)
+        {
+            double turn = degrees * Math.PI / 180;
+            var corner = new RoadCorner { Position = new Vec3(50, 0, 0), Mode = CornerMode.Fixed, Radius = 25 };
+            var end = new Vec2(50 + 50 * Math.Cos(turn), 50 * Math.Sin(turn));
+            SolvedCorner solved = PlanSolver.Solve(new Vec2(0, 0), new[] { corner }, end, 4, 4).Corners[0];
+
+            Assert.That(FreeCorner.Begin(corner, solved), Is.EqualTo(expected));
+            Assert.That(corner.Mode, Is.EqualTo(expected ? CornerMode.Free : CornerMode.Fixed));
+        }
+
         [Test]
         public void Curve_JoinsTheLinesSmoothly()
         {

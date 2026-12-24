@@ -1,7 +1,9 @@
 using System.Collections;
+using System.Linq;
 using NUnit.Framework;
 using RoadGenerator.Core;
 using RoadGenerator.UnityRuntime;
+using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -39,6 +41,41 @@ namespace RoadGenerator.UnityEditorTools.Tests
             yield return new ExitPlayMode();
             Assert.That(RoadTestScene.Roads(Component), Has.Length.EqualTo(2));
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+
+        [UnityTest]
+        public IEnumerator PausedPlayMode_ShowsOnlyTheLastPreview()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RoadTestScene.Show(RoadTestScene.TwoRoads());
+            yield return new EnterPlayMode();
+            EditorApplication.isPaused = true;
+            for (int i = 0; i < 30; i++)
+            {
+                PreviewFirstRoad(Component, 90 + i);
+                Assert.That(VisibleRoads(), Is.EqualTo(2));
+                yield return null;
+            }
+
+            Component.EndPreview();
+            Assert.That(VisibleRoads(), Is.EqualTo(2));
+            MoveFirstRoad(Component);
+            Assert.That(VisibleRoads(), Is.EqualTo(2));
+
+            EditorApplication.isPaused = false;
+            yield return new ExitPlayMode();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+
+        private static int VisibleRoads() =>
+            RoadTestScene.Roads(Component).Count(road => road.gameObject.activeSelf);
+
+        private static void PreviewFirstRoad(RoadNetworkComponent component, double x)
+        {
+            RoadNetwork edited = component.Network.Clone();
+            var editor = new RoadNetworkEditor(edited, component.TypeSource);
+            editor.MoveNode(edited.Roads[0].EndNodeId, new Vec3(x, 0, 0));
+            component.ShowPreview(edited, editor.ChangedRoadIds);
         }
 
         private static void MoveFirstRoad(RoadNetworkComponent component) =>

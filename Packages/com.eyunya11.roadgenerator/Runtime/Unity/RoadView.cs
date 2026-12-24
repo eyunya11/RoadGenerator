@@ -30,6 +30,9 @@ namespace RoadGenerator.UnityRuntime
         /// <summary>編集を決める前の、仮の表示か。</summary>
         public bool IsPreview { get; private set; }
 
+        /// <summary>消したあとで、まだ部品だけが残っているか。</summary>
+        public bool IsRemoved { get; private set; }
+
         /// <param name="materialFor">面の種類から材質を選ぶ。</param>
         /// <param name="isPreview">仮の表示なら、すばやく作れるように、細かい形だけにして当たり判定も付けない。</param>
         public static RoadView Create(
@@ -65,15 +68,9 @@ namespace RoadGenerator.UnityRuntime
 
         public void Remove()
         {
-            if (Application.isPlaying)
-            {
-                // Destroy で消えるのはフレームの終わりなので、それまで当たり判定が残らないようにする。
-                foreach (MeshCollider part in GetComponentsInChildren<MeshCollider>())
-                {
-                    part.enabled = false;
-                }
-            }
-
+            // 再生中の Destroy で消えるのは、フレームの終わり。一時停止中は、再開するまで残る。
+            IsRemoved = true;
+            gameObject.SetActive(false);
             Remove(gameObject);
         }
 

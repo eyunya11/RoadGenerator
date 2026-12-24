@@ -356,6 +356,127 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [Test]
+        public void FourthPoint_ClosesTheLoop()
+        {
+            (double, double)[] points = { (0, 200), (100, 200), (100, 300) };
+
+            AssertSnap(Snap(0.5, 200.6, points), SnapKind.RoadEnd, 0, 200);
+            Assert.That(Snap(0.5, 200.6, points[0], points[1]).Kind, Is.Not.EqualTo(SnapKind.RoadEnd));
+
+            var draft = new RoadDraft { TypeId = City };
+            draft.Points.AddRange(new[]
+            {
+                new Vec3(0, 0, 200), new Vec3(100, 0, 200), new Vec3(100, 0, 300), Snap(0.5, 200.6, points).Position,
+            });
+            Road road = _network.FindRoad(
+                RoadDrawing.Commit(new RoadNetworkEditor(_network, _types), draft).RoadId);
+            Assert.That(road.StartNodeId, Is.EqualTo(road.EndNodeId));
+        }
+
+        [Test]
+        public void DraggedLine_ReturnsToItsLine()
+        {
+            int road = AddBent();
+
+            AssertSnap(Drag(road, 20, 200, 30, 200.6), SnapKind.Original, 30, 200);
+        }
+
+        [Test]
+        public void DraggedCorner_SlidesAlongTheOldDirection()
+        {
+            int road = AddBent();
+
+            AssertSnap(Drag(road, 50, 200, 60.4, 200.5), SnapKind.Original, 60, 200);
+            AssertSnap(Drag(road, 50, 200, 50.4, 190.3), SnapKind.Original, 50, 190);
+            Assert.That(Drag(road, 50, 200, 57.3, 193.4).Position, Is.EqualTo(new Vec3(57.3, 0, 193.4)));
+        }
+
+        [Test]
+        public void DraggedEnd_KeepsItsDirectionInWholeMetres()
+        {
+            int road = AddBent();
+
+            AssertSnap(Drag(road, 50, 250, 50.5, 270.3), SnapKind.Original, 50, 270);
+
+            Vec3 free = Drag(road, 50, 250, 57.3, 268.8).Position;
+            Assert.That((free.Plan - new Vec2(50, 200)).Length, Is.EqualTo(Math.Round(new Vec2(7.3, 68.8).Length)).Within(1e-6));
+        }
+
+        [Test]
+        public void OnlyADraggedEnd_SnapsToOtherRoads()
+        {
+            int road = AddBent();
+            SnapResult end = Drag(road, 50, 250, 100.8, 0.3);
+
+            AssertSnap(end, SnapKind.RoadEnd, 100, 0);
+            Assert.That(end.RoadId, Is.EqualTo(_road));
+            Assert.That(Drag(road, 50, 250, 60.3, 3).RoadId, Is.EqualTo(_road));
+            Assert.That(Drag(road, 50, 200, 100.8, 0.3).Kind, Is.Not.EqualTo(SnapKind.RoadEnd));
+            Assert.That(Drag(road, 50, 200, 60.3, 3).RoadId, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void DraggedEnd_IgnoresItsOwnRoadsButClosesALoop()
+        {
+            int road = Add(new Vec3(0, 0, 200), new Vec3(100, 0, 200), new Vec3(100, 0, 300), new Vec3(0, 0, 300));
+            Add(new Vec3(50, 0, 200), new Vec3(50, 0, 150));
+
+            Assert.That(Drag(road, 0, 300, 0.4, 300.3).Kind, Is.Not.EqualTo(SnapKind.RoadEnd), "元の場所");
+            Assert.That(Drag(road, 0, 300, 30, 202).RoadId, Is.EqualTo(0), "自分の途中");
+            Assert.That(Drag(road, 0, 300, 50, 151).RoadId, Is.EqualTo(0), "付いてくる枝道");
+            AssertSnap(Drag(road, 0, 300, 0.5, 200.6), SnapKind.RoadEnd, 0, 200);
+        }
+
+        [Test]
+        public void DraggedPoint_ObeysTheSwitches()
+        {
+            int road = AddBent();
+            var index = new RoadIndex(_network, _types);
+            RoadGrip grip = Grip(index, 20, 200);
+            SnapQuery query = Query(30, 200.6);
+
+            query.Off = new[] { SnapKind.Original };
+            Assert.That(RoadSnapper.SnapDragged(index, query, grip).Kind, Is.Not.EqualTo(SnapKind.Original));
+            query.Off = Array.Empty<SnapKind>();
+            query.IsFree = true;
+            Assert.That(RoadSnapper.SnapDragged(index, query, grip).Kind, Is.EqualTo(SnapKind.None));
+            Assert.That(road, Is.Not.Zero);
+        }
+
+        [Test]
+        public void DraggedAttachedEnd_DoesNotSnapToAnotherRoad()
+        {
+            Add(new Vec3(0, 0, 200), new Vec3(100, 0, 200));
+            int branch = Add(new Vec3(50, 0, 200), new Vec3(50, 0, 240));
+            Add(new Vec3(0, 0, 300), new Vec3(100, 0, 300));
+
+            // すでに付いている端は、離すまでほかの道路につながらない。
+            AssertSnap(Drag(branch, 50, 200, 0.5, 300.5), SnapKind.None, 0.5, 300.5);
+        }
+
+        /// <summary>(50,200) で左へ直角に曲がる道路。</summary>
+        private int AddBent()
+        {
+            int road = Add(new Vec3(0, 0, 200), new Vec3(50, 0, 200), new Vec3(50, 0, 250));
+            new RoadNetworkEditor(_network, _types).SetCorner(road, 0, new RoadCorner
+            {
+                Position = new Vec3(50, 0, 200), Mode = CornerMode.Fixed, Radius = 20,
+            });
+            return road;
+        }
+
+        private static RoadGrip Grip(RoadIndex index, double x, double z) =>
+            RoadGripFinder.Find(index, Query(x, z), new RoadSelection());
+
+        private SnapResult Drag(int road, double fromX, double fromZ, double x, double z)
+        {
+            RoadIndex index = Index();
+            RoadGrip grip = Grip(index, fromX, fromZ);
+            Assert.That(grip.RoadId, Is.EqualTo(road));
+            return RoadSnapper.SnapDragged(index, Query(x, z), grip);
+        }
+
         private static SnapKind[] Kinds(SnapResult snap) => new[] { snap.Kind, snap.Second };
 
         private static void AssertSnap(SnapResult snap, SnapKind kind, double x, double z, double y = 0)
