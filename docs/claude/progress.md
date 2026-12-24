@@ -9,20 +9,20 @@
 - 3つ目「引く道具」は、2つのPRに分けて作る（ユーザー了承済み）。前半「引く」は `main` にマージ済み（PR #4）。計画書は `plans/2026-12-24-road-drawing.md`。
 - 後半「引いたあとに直す」も `main` にマージ済み（PR #5）。計画書は `plans/2026-12-24-road-editing.md`。
 - 4つ目「まとめて整える道具」も `main` にマージ済み（PR #6）。計画書は `plans/2026-12-24-road-tidying.md`。
-- 5つ目「種類を作る画面」は、2つのPRに分けて作る（ユーザー了承済み）。前半「種類の編集」は `main` にマージ済み（PR #7）。計画書は `plans/2026-12-24-road-type-editor.md`。後半「場所ごとの変更、道路に置く物」は計画書 `plans/2026-12-25-road-side-objects.md` を書き、ユーザーの確認待ち。実装はまだ。
-- 速さ: 1 km、角10個、街の2車線、リアル寄り。Coreだけで6〜8 ms（Release）、Unityエディタで3段階の粗さと当たり判定まで含めて約11 ms（目標は50 ms）。引いている間の仮の表示は約5 ms。1 kmに枝道5本を付けた道路の角をつかんで動かすと、1回に約7 ms。同じ長さの道路で、坂の見本の作り直しは約6 ms。100 km分の道路から、指した1本を探すのに約2 ms。
+- 5つ目「種類を作る画面」は、2つのPRに分けて作る（ユーザー了承済み）。前半「種類の編集」は `main` にマージ済み（PR #7）。計画書は `plans/2026-12-24-road-type-editor.md`。後半「場所ごとの変更、道路に置く物」は実装を終えた。計画書は `plans/2026-12-25-road-side-objects.md`。これがマージされると、「手で引いた線から道路を作る」はすべてそろう。
+- 速さ: 1 km、角10個、街の2車線、リアル寄り。Coreだけで6〜8 ms（Release）、Unityエディタで3段階の粗さと当たり判定まで含めて約11 ms（目標は50 ms）。引いている間の仮の表示は約5 ms。1 kmに枝道5本を付けた道路の角をつかんで動かすと、1回に約7 ms。同じ長さの道路で、坂の見本の作り直しは約6 ms。100 km分の道路から、指した1本を探すのに約2 ms。1 kmの道路に街路樹96本と街灯48本を並べると、作り直しが約11 msから約13 msに増える。
 - 引き心地の見本（捨てる試作）は、このままの引き方でよいと返事をもらった。
 - ユーザーが挙げたMOD3つの調査は終わり、一覧を `road_tool_reference.md` に書いた。
 
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-side-objects`（計画書だけ。PRはまだ）。
+- ブランチ: `feature/road-side-objects`。全体のレビューのあとにPRを作る。
 
 ## 次にやること
 
-1. 後半の計画書 `plans/2026-12-25-road-side-objects.md` をユーザーに見てもらい、進め方（この会話でまとめて実行か、サブエージェントか）を選んでもらう。
-2. Task 1から順に実装する。計画書の「先に試して分かったこと」に、縁石の不具合の原因と直し方がある。
+1. 後半のPRをユーザーに確かめてもらい、マージしてもらう。確かめてほしい点はPRに書く。
+2. マージされたら、次の段階「交差点」（信号、横断歩道などの設備と、格子状に引く機能）を、設計の質問から始める。順番は「作る順番と全体の方針」にある。
 
 ## Coreの使い方と決まり（表示と道具を作るときに要る）
 
@@ -84,7 +84,7 @@
 - 見本は `RoadTidier`。`RoadDrawingTool.Commit` が成功すると、どの編集でも見本が終わる。見本を見ている間は、引くときの仮の表示、吸い付き、つかめる所の印を出さない。
 - 見本の間は、引く設定の欄を隠す（`RoadDrawingOverlay.ShowDrawing`）。欄が縦に長く、道路を隠すため。端をつなぐときだけは「種類」を使うので残す。
 
-## 種類を作る画面の使い方と決まり（後半を作るときに要る）
+## 種類を作る画面の使い方と決まり
 
 - 画面は `Editor/Types/RoadTypeWindow.cs`。帯を直す欄は `BandPanel`、図は `SectionDiagram`、名前と目安の文は `RoadTypeText`。
 - 断面を直す計算はCoreの `Types/SectionEditing`、基準との比較は `RoadTypeChecker`。
@@ -99,6 +99,24 @@
 - 角は並び順の番号で選ぶので、道路の向きを逆にしたら `RoadSelection.RemoveCorners` で外す。
 - 場所ごとの変更の範囲は、`RoadSplitter.CutRanges` で、道路の終わりまでちょうど届くようにした。
 - 画面のテストは、部品の `name` で探す。選び直しの結果は、数コマ待たないと出ない（`WaitFor`）。画面の写真は `ScenePhotographer` が撮る。
+
+## 場所ごとの変更と置く物の使い方と決まり（交差点を作るときに要る）
+
+- 範囲の計算はCoreの `Editing/RangeEditing`、足す・直す・消すは `RoadNetworkEditor` の `AddRange`、`ChangeRange`、`RemoveRange`。画面は `RangePanel`（欄）、`RangeGrabber`（両端の印）、`RangeText`（文）。
+- 範囲は並び順の番号で指す。選んでいる範囲は `RoadSelection.RangeIndex` で、範囲の数が変わると外れる。
+- 中央線、境界線、地面・高架・トンネルの変更には左右がない（`RangeEditing.HasSide`）。いつも「両側」で作り、線を道路の真ん中に描く。
+- つかむ操作は `IGrabber` にそろえた（`RoadGrabber` と `RangeGrabber`）。新しくつかめる物を足すときは、これを実装して `RoadDrawingTool` に加える。
+- 置く場所はCoreの `Objects/RoadObjectPlacer` が決め、`RoadView` がモデルを複製して置く。モデルは道路網の `Objects`（`RoadObjectSet`）から取り、空の欄の物は置かない。
+- 前の版で作った道路網では `Objects` が空。画面で置く物をオンにすると、`RoadNetworkMenu.FillObjects` が付属の組を入れる。コードから種類や範囲を直したときは入らないので、自分で呼ぶ。
+- 付属のモデルは `StandardObjectBuilder`（`UnityProject/Assets/Tools/Editor/`）が作る。直したら `StandardAssetBuilder.Build` で作り直す。
+- 数字の欄は、値が同じなら `SetValueWithoutNotify` を呼んでも、入力中の文字が残る。焦点が欄にあるかを調べなくてよい。
+
+## 場所ごとの変更と置く物で見送った点
+
+- 歩道が車線と車線の間にある断面と、縁石の幅が0の「縁石なし」では、道路の端の切り口に細いすき間が残る。前からあるもの。
+- 枝道の口に、街路樹や街灯が立つことがある。縁石も口を横切っている。交差点の段階でまとめて直す。それまでは、その場所を「街路樹なし」にする。
+- 欄にある「入力している途中か」の判定（`field.Contains(focused)`、`SelectionPanel` など3か所）は、焦点が欄そのものにあるので効いていない。上の理由で、困ることはない。
+- Unityのテストが、始まったまま進まないことが1回あった。やり直すと通った。原因は不明。
 
 ## 「種類を作る画面」前半で見送った点
 
