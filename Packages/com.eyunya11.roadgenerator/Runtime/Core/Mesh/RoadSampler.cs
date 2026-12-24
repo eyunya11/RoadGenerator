@@ -83,7 +83,7 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>道路の端。カーブの内側では、円の中心を越えない。</summary>
-        private static Vec3 Edge(RoadPoint point, double offset)
+        internal static Vec3 Edge(RoadPoint point, double offset)
         {
             double inside = offset * point.Curvature > 1 ? 1 / point.Curvature : offset;
             return new Vec3(point.Position.Plan + point.Direction.Left() * inside, point.Position.Y);
