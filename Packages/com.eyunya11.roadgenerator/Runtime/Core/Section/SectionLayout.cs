@@ -115,7 +115,7 @@ namespace RoadGenerator.Core
         internal static SectionLayout Build(RoadSection section, SectionOptions options) =>
             new SectionLayout(section, options);
 
-        private static bool IsCarriageway(SectionBand band) =>
+        internal static bool IsCarriageway(SectionBand band) =>
             band.Kind == BandKind.Lane || band.Kind == BandKind.Shoulder || band.Kind == BandKind.Median;
 
         private static bool IsRoad(SectionBand band) => band.Kind == BandKind.Lane || band.Kind == BandKind.Shoulder;
@@ -307,7 +307,10 @@ namespace RoadGenerator.Core
         private double KerbWidth(SectionBand band, bool isOnBothSides) =>
             Math.Min(_section.KerbWidth, isOnBothSides ? band.Width / 2 : band.Width);
 
-        private static LineRole FindRole(SectionBand left, SectionBand right)
+        /// <param name="right">外側線の、右の帯。</param>
+        internal static bool IsLeftOuterLine(SectionBand right) => right.Kind == BandKind.Lane;
+
+        internal static LineRole FindRole(SectionBand left, SectionBand right)
         {
             if (left.Kind != right.Kind)
             {
@@ -323,7 +326,7 @@ namespace RoadGenerator.Core
         {
             LineChoice? place = role == LineRole.Center ? _options.CenterLine
                 : role == LineRole.Lane ? _options.LaneLine
-                : right.Kind == BandKind.Lane ? _options.Left.OuterLine : _options.Right.OuterLine;
+                : IsLeftOuterLine(right) ? _options.Left.OuterLine : _options.Right.OuterLine;
             LineChoice choice = place ?? new LineChoice(left.RightLine, left.RightLineColor);
             return choice.Style == LineStyle.Auto
                 ? new LineChoice(AutomaticStyle(left, right, role), choice.Color)

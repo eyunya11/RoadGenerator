@@ -893,6 +893,72 @@ namespace RoadGenerator.Core.Tests
 
         private static string ToJson(RoadNetwork network) => JsonSerializer.Serialize(network, Json);
 
+        [Test]
+        public void AddRange_KeepsItsOwnCopyInsideTheRoad()
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            int other = Add(City, (0, 50), (100, 50));
+            var range = new RoadRange { Start = 20, End = 40, Kind = RangeKind.NoKerb };
+
+            EditResult result = _editor.AddRange(road, range);
+            _editor.AddRange(road, new RoadRange { Start = -5, End = 130, Kind = RangeKind.NoSidewalk });
+            range.End = 99;
+
+            Assert.That(result.RoadId, Is.EqualTo(road));
+            Assert.That(result.ChangedRoadIds, Is.EqualTo(new[] { road }));
+            List<RoadRange> ranges = _network.FindRoad(road).Ranges;
+            Assert.That(ranges.Select(item => item.Kind), Is.EqualTo(new[] { RangeKind.NoKerb, RangeKind.NoSidewalk }));
+            AssertRange(ranges[0], 20, 40);
+            AssertRange(ranges[1], 0, 100);
+            Assert.That(_network.FindRoad(other).Ranges, Is.Empty);
+        }
+
+        [TestCase(double.NaN, 40, EditError.NotFinite)]
+        [TestCase(20, double.PositiveInfinity, EditError.NotFinite)]
+        [TestCase(40, 40, EditError.TooShort)]
+        [TestCase(40, 20, EditError.TooShort)]
+        [TestCase(120, 130, EditError.TooShort)]
+        public void BadRange_ChangesNothing(double start, double end, EditError error)
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            _editor.AddRange(road, new RoadRange { Start = 20, End = 40 });
+            var bad = new RoadRange { Start = start, End = end };
+
+            Assert.That(_editor.AddRange(road, bad).Error, Is.EqualTo(error));
+            Assert.That(_editor.ChangeRange(road, 0, bad).Error, Is.EqualTo(error));
+            AssertRange(_network.FindRoad(road).Ranges.Single(), 20, 40);
+        }
+
+        [Test]
+        public void ChangingAndRemovingARange_LeaveTheOthersAlone()
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            for (int i = 0; i < 3; i++)
+            {
+                _editor.AddRange(road, new RoadRange { Start = i * 10, End = i * 10 + 5 });
+            }
+
+            _editor.ChangeRange(road, 1, new RoadRange { Start = 50, End = 60, Side = RoadSide.Left });
+            List<RoadRange> ranges = _network.FindRoad(road).Ranges;
+            Assert.That(ranges.Select(range => range.Start), Is.EqualTo(new[] { 0, 50, 20 }));
+            Assert.That(ranges[1].Side, Is.EqualTo(RoadSide.Left));
+
+            _editor.RemoveRange(road, 1);
+            Assert.That(ranges.Select(range => range.Start), Is.EqualTo(new[] { 0, 20 }));
+        }
+
+        [Test]
+        public void MissingRange_IsNotFound()
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            var range = new RoadRange { Start = 20, End = 40 };
+
+            Assert.That(_editor.AddRange(99, range).Error, Is.EqualTo(EditError.NotFound));
+            Assert.That(_editor.ChangeRange(road, 0, range).Error, Is.EqualTo(EditError.NotFound));
+            Assert.That(_editor.RemoveRange(road, 0).Error, Is.EqualTo(EditError.NotFound));
+            Assert.That(_editor.RemoveRange(road, -1).Error, Is.EqualTo(EditError.NotFound));
+        }
+
         private static Vec3[] Points(params (double X, double Z)[] points) =>
             points.Select(p => new Vec3(p.X, 0, p.Z)).ToArray();
 

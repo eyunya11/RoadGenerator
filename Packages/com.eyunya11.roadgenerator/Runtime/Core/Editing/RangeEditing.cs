@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>場所ごとの変更を、画面で足したり伸び縮みさせたりするための計算。</summary>
+    public static class RangeEditing
+    {
+        /// <summary>範囲の長さの下限（m）。</summary>
+        public const double ShortestLength = 1;
+
+        /// <summary>足したばかりの範囲の長さ（m）。</summary>
+        public const double NewLength = 10;
+
+        private const double Step = 0.5;
+        private const double SearchStep = 1;
+        private const int SearchCount = 40;
+
+        /// <summary>そこを真ん中にした範囲を作る。道路からはみ出す分はずらす。中身は、足すとすぐに見た目が変わるもの。</summary>
+        public static RoadRange CreateAt(RoadShape shape, double distance, RangeKind kind, RoadSide side)
+        {
+            double length = Math.Min(NewLength, shape.Length);
+            double start = Math.Max(0, Math.Min(shape.Length - length, distance - length / 2));
+            var range = new RoadRange { Start = start, End = start + length, Kind = kind, Side = side };
+            switch (kind)
+            {
+                case RangeKind.CenterLine:
+                case RangeKind.LaneLine:
+                    range.Style = LineStyle.Solid;
+                    range.Color = LineColor.Orange;
+                    break;
+                case RangeKind.OuterLine:
+                    range.Style = LineStyle.None;
+                    break;
+                case RangeKind.Form:
+                    range.Form = RoadForm.Bridge;
+                    break;
+            }
+
+            return range;
+        }
+
+        /// <summary>道路の左右どちらにあるか。</summary>
+        public static RoadSide SideAt(RoadShape shape, Vec3 position)
+        {
+            PlanPoint point = shape.Plan.PointAt(shape.Plan.Nearest(position.Plan).Distance);
+            return Vec2.Dot(position.Plan - point.Position, point.Direction.Left()) >= 0 ? RoadSide.Left : RoadSide.Right;
+        }
+
+        /// <summary>その断面に、変えられるものがあるか。</summary>
+        public static bool CanChange(RoadSection section, RangeKind kind, RoadSide side)
+        {
+            List<SectionBand> bands = section.Bands;
+            switch (kind)
+            {
+                case RangeKind.NoKerb:
+                case RangeKind.NoSidewalk:
+                    int first = bands.FindIndex(SectionLayout.IsCarriageway);
+                    int last = bands.FindLastIndex(SectionLayout.IsCarriageway);
+                    return HasSide(
+                        bands.Take(first).Any(IsSidewalk), bands.Skip(last + 1).Any(IsSidewalk));
+                case RangeKind.CenterLine:
+                    return Lines(LineRole.Center).Any();
+                case RangeKind.LaneLine:
+                    return Lines(LineRole.Lane).Any();
+                case RangeKind.OuterLine:
+                    return HasSide(
+                        Lines(LineRole.Outer).Any(index => SectionLayout.IsLeftOuterLine(bands[index + 1])),
+                        Lines(LineRole.Outer).Any(index => !SectionLayout.IsLeftOuterLine(bands[index + 1])));
+                default:
+                    return true;
+            }
+
+            IEnumerable<int> Lines(LineRole role) => Enumerable.Range(0, bands.Count).Where(index =>
+                section.HasLineAfter(index) && SectionLayout.FindRole(bands[index], bands[index + 1]) == role);
+
+            bool HasSide(bool left, bool right) =>
+                (left && side != RoadSide.Right) || (right && side != RoadSide.Left);
+
+            static bool IsSidewalk(SectionBand band) => band.Kind == BandKind.Sidewalk;
+        }
+
+        /// <summary>選んだ範囲の両端。始まり、終わりの順。範囲を選んでいなければ空。</summary>
+        public static IReadOnlyList<RangeHandle> HandlesOf(RoadIndex index, RoadSelection selection)
+        {
+            if (selection.RangeIndex < 0)
+            {
+                return Array.Empty<RangeHandle>();
+            }
+
+            int roadId = selection.RoadIds.First();
+            RoadShape shape = index.Shape(roadId);
+            if (shape == null)
+            {
+                return Array.Empty<RangeHandle>();
+            }
+
+            RoadRange range = index.Network.FindRoad(roadId).Ranges[selection.RangeIndex];
+            double offset = OffsetOf(range, index.HalfWidth(roadId));
+            return new[] { Create(true, range.Start), Create(false, range.End) };
+
+            RangeHandle Create(bool isStart, double distance) => new RangeHandle(
+                roadId, selection.RangeIndex, isStart, offset,
+                PointAt(shape, Math.Max(0, Math.Min(shape.Length, distance)), offset));
+        }
+
+        /// <summary>範囲を描く位置。中心線から左へ測る。</summary>
+        public static double OffsetOf(RoadRange range, double halfWidth) =>
+            range.Side == RoadSide.Left ? halfWidth : range.Side == RoadSide.Right ? -halfWidth : 0;
+
+        /// <summary>道路に沿った線の上の点。</summary>
+        /// <param name="offset">線の位置。中心線から左へ測る。</param>
+        public static Vec3 PointAt(RoadShape shape, double distance, double offset) =>
+            RoadSampler.Edge(shape.PointAt(distance), offset);
+
+        /// <summary>道路に沿った線の上で、光線にいちばん近い所を探す。坂の上でもずれない。</summary>
+        /// <param name="offset">線の位置。中心線から左へ測る。</param>
+        public static double DistanceAt(RoadShape shape, double offset, Ray3 ray)
+        {
+            int count = Math.Max(1, (int)Math.Ceiling(shape.Length / SearchStep));
+            double step = shape.Length / count;
+            double best = 0;
+            double bestGap = double.PositiveInfinity;
+            for (int i = 0; i <= count; i++)
+            {
+                double gap = GapAt(i * step);
+                if (gap < bestGap)
+                {
+                    best = i * step;
+                    bestGap = gap;
+                }
+            }
+
+            double low = Math.Max(0, best - step);
+            double high = Math.Min(shape.Length, best + step);
+            for (int i = 0; i < SearchCount; i++)
+            {
+                double third = (high - low) / 3;
+                if (GapAt(low + third) < GapAt(high - third))
+                {
+                    high -= third;
+                }
+                else
+                {
+                    low += third;
+                }
+            }
+
+            return (low + high) / 2;
+
+            double GapAt(double distance) => ray.GapTo(PointAt(shape, distance, offset));
+        }
+
+        /// <summary>範囲の端を動かす先。道路の端とほかの範囲の端に吸い付き、もう片方の端は追い越さない。</summary>
+        /// <param name="reach">吸い付く距離（m）。</param>
+        /// <param name="isFree">吸い付きと丸めを止めるか。</param>
+        public static double MoveTo(
+            RoadShape shape, Road road, int index, bool isStart, double distance, double reach, bool isFree)
+        {
+            double length = shape.Length;
+            double target = distance;
+            if (!isFree)
+            {
+                double nearest = road.Ranges.Where((_, i) => i != index)
+                    .SelectMany(range => new[] { range.Start, range.End }).Append(0).Append(length)
+                    .OrderBy(end => Math.Abs(end - distance)).First();
+                target = Math.Abs(nearest - distance) <= reach ? nearest : Math.Round(distance / Step) * Step;
+            }
+
+            double shortest = Math.Min(ShortestLength, length);
+            return isStart
+                ? Math.Max(0, Math.Min(Math.Min(length, road.Ranges[index].End) - shortest, target))
+                : Math.Min(length, Math.Max(Math.Max(0, road.Ranges[index].Start) + shortest, target));
+        }
+    }
+}

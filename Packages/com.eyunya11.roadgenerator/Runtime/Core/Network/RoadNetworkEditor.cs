@@ -396,6 +396,34 @@ namespace RoadGenerator.Core
                 : EditResult.Failed(EditError.NotFound);
         }
 
+        /// <summary>場所ごとの変更を最後に足す。道路からはみ出す分は切る。</summary>
+        public EditResult AddRange(int roadId, RoadRange range)
+        {
+            Road road = _network.FindRoad(roadId);
+            return WithRange(road, range, clipped => road.Ranges.Add(clipped));
+        }
+
+        /// <summary>場所ごとの変更を置き換える。道路からはみ出す分は切る。</summary>
+        public EditResult ChangeRange(int roadId, int index, RoadRange range)
+        {
+            Road road = _network.FindRoad(roadId);
+            return HasRange(road, index)
+                ? WithRange(road, range, clipped => road.Ranges[index] = clipped)
+                : EditResult.Failed(EditError.NotFound);
+        }
+
+        public EditResult RemoveRange(int roadId, int index)
+        {
+            Road road = _network.FindRoad(roadId);
+            if (!HasRange(road, index))
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            road.Ranges.RemoveAt(index);
+            return Done(roadId, new[] { roadId });
+        }
+
         /// <summary>
         /// 端の位置と、道路の角と高さの点を、まとめて置き換える。
         /// 渡した高さの点は、端が動いてもそのまま使う。端が動いただけの道路の高さの点は、端に付いていく。
@@ -587,6 +615,34 @@ namespace RoadGenerator.Core
 
         private IEnumerable<int> Propagate(int roadId) =>
             new RoadPropagation(_network, _types).Run(new[] { roadId });
+
+        /// <summary>範囲を道路の中に収め、写しを渡す。</summary>
+        private EditResult WithRange(Road road, RoadRange range, Action<RoadRange> put)
+        {
+            RoadShape shape = road == null ? null : RoadShapeBuilder.Build(_network, road, _types);
+            if (shape == null)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            if (!Vec3.IsNumber(range.Start) || !Vec3.IsNumber(range.End))
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            RoadRange clipped = range.Clone();
+            clipped.Start = Math.Max(0, range.Start);
+            clipped.End = Math.Min(shape.Length, range.End);
+            if (clipped.Start >= clipped.End)
+            {
+                return EditResult.Failed(EditError.TooShort);
+            }
+
+            put(clipped);
+            return Done(road.Id, new[] { road.Id });
+        }
+
+        private static bool HasRange(Road road, int index) => road != null && index >= 0 && index < road.Ranges.Count;
 
         /// <param name="moved">動かしたあとの点。動かさないときは null。</param>
         private List<Vec3> PointsOf(Road road, IReadOnlyDictionary<int, RoadNode> moved, List<RoadCorner> corners)
