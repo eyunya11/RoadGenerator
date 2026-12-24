@@ -5,7 +5,7 @@ using System.Linq;
 namespace RoadGenerator.Core
 {
     /// <summary>
-    /// 次の点を、近くの道路や案内線に合わせる。種類ごとの入り切りはなく、強いものから自動で選ぶ。
+    /// 次の点を、近くの道路や案内線に合わせる。止めていないものの中から、強いものを自動で選ぶ。
     /// </summary>
     public static class RoadSnapper
     {
@@ -51,6 +51,10 @@ namespace RoadGenerator.Core
 
             bool isOnRoad = index.TryPick(query.Ray, out RoadHit hit)
                 && hit.RayDistance <= query.Ray.DistanceTo(query.Ground);
+            double? level = isOnRoad ? hit.Position.Y : (double?)null;
+
+            // 道路の途中に吸い付かないなら、道路の上でも、その下の地面を指しているとみなす。
+            isOnRoad &= query.IsOn(SnapKind.RoadMiddle);
             Vec3 aim = isOnRoad ? query.Ray.PointAt(hit.RayDistance) : query.Ground;
             double reach = query.ReachAt(query.Ray.DistanceTo(aim));
             var best = new Choice(aim.Plan);
@@ -58,13 +62,20 @@ namespace RoadGenerator.Core
             // 引き始めは、置いた点がまだない。
             Vec2? last = query.Points.Count > 0 ? query.Points[query.Points.Count - 1].Plan : (Vec2?)null;
             Vec2? previous = query.Points.Count > 1 ? query.Points[query.Points.Count - 2].Plan : (Vec2?)null;
-            List<Line> lines = Lines(index, aim.Plan, last, previous, query.StartDirection)
+            List<Line> lines = Lines(index, query, aim.Plan, last, previous)
                 .Where(line => line.GapTo(aim.Plan) <= reach * PointReach && line.IsAhead(aim.Plan))
                 .ToList();
 
-            double? level = isOnRoad ? hit.Position.Y : (double?)null;
-            FindEnds(index, query, level, best);
-            FindRoads(index, query, reach, level, last, lines, best);
+            if (query.IsOn(SnapKind.RoadEnd))
+            {
+                FindEnds(index, query, level, best);
+            }
+
+            if (query.IsOn(SnapKind.RoadMiddle))
+            {
+                FindRoads(index, query, reach, level, last, lines, best);
+            }
+
             if (best.Result != null && isOnRoad)
             {
                 // 道路の上を指しているのに、つながらない点や、橋の下の地面の点を選ばない。
@@ -78,7 +89,7 @@ namespace RoadGenerator.Core
                 best.Offer(Rank.Line, reach + LineReachExtra, line.PointAt(along), height, line.Kind, line);
             }
 
-            if (last != null && previous != null)
+            if (last != null && previous != null && query.IsOn(SnapKind.SameLength))
             {
                 FindSameLength(reach, height, last.Value, previous.Value, lines, best);
             }
@@ -88,20 +99,21 @@ namespace RoadGenerator.Core
 
         /// <summary>案内線の候補。同じ所から同じ向きに出る線は、先のものだけにする。</summary>
         private static List<Line> Lines(
-            RoadIndex index, Vec2 aim, Vec2? last, Vec2? previous, Vec2? startDirection)
+            RoadIndex index, SnapQuery query, Vec2 aim, Vec2? last, Vec2? previous)
         {
             var lines = new List<Line>();
             if (last != null)
             {
                 Vec2 origin = last.Value;
-                Vec2? direction = previous != null ? (origin - previous.Value).Normalized() : startDirection;
+                Vec2? direction = previous != null ? (origin - previous.Value).Normalized() : query.StartDirection;
                 if (direction != null)
                 {
                     Add(direction.Value, SnapKind.Straight, true);
                     Add(direction.Value.Left(), SnapKind.Square, false);
                 }
 
-                foreach (Vec2 road in NearDirections(index, origin))
+                List<Vec2> roads = NearDirections(index, origin).ToList();
+                foreach (Vec2 road in roads)
                 {
                     Add(road, SnapKind.Parallel, false);
                     Add(road.Left(), SnapKind.ParallelSquare, false);
@@ -113,7 +125,7 @@ namespace RoadGenerator.Core
                     Add(direction.Value.Rotate(-Math.PI / 4), SnapKind.Diagonal, false);
                 }
 
-                if (lines.Count == 0)
+                if (direction == null && roads.Count == 0)
                 {
                     Add(new Vec2(1, 0), SnapKind.AxisX, false);
                     Add(new Vec2(0, 1), SnapKind.AxisZ, false);
@@ -121,11 +133,16 @@ namespace RoadGenerator.Core
 
                 void Add(Vec2 line, SnapKind kind, bool isRay)
                 {
-                    if (!lines.Any(other => Math.Abs(Vec2.Cross(other.Direction, line)) < SameDirection))
+                    if (query.IsOn(kind) && !lines.Any(other => Math.Abs(Vec2.Cross(other.Direction, line)) < SameDirection))
                     {
                         lines.Add(new Line(origin, line, kind, isRay));
                     }
                 }
+            }
+
+            if (!query.IsOn(SnapKind.Extension))
+            {
+                return lines;
             }
 
             lines.AddRange(
@@ -204,7 +221,7 @@ namespace RoadGenerator.Core
 
                 Offer(Rank.Middle, middleReach, nearest.Distance, SnapKind.RoadMiddle, null);
                 IReadOnlyList<double> samples = index.Samples(id);
-                if (last != null)
+                if (last != null && query.IsOn(SnapKind.RoadSquare))
                 {
                     foreach (double distance in Crossings(shape, samples, FromFoot))
                     {

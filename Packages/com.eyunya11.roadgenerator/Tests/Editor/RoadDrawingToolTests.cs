@@ -19,6 +19,9 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         private const string PrefabPath = "Assets/RoadDrawingToolTests.prefab";
 
+        /// <summary>街の2車線を、平らな地面に埋まらないように上げる高さ。</summary>
+        private const float CityLift = 0.12f;
+
         private SceneInput _input;
         private RoadNetworkComponent _component;
 
@@ -199,8 +202,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
             _input.Key(KeyCode.Return);
 
             Road road = _component.Network.Roads.Single();
-            Assert.That(NodeAt(road.StartNodeId).y, Is.EqualTo(2).Within(1e-4f));
-            Assert.That(NodeAt(road.EndNodeId).y, Is.EqualTo(-3).Within(1e-4f));
+            Assert.That(NodeAt(road.StartNodeId).y, Is.EqualTo(2 + CityLift).Within(1e-4f));
+            Assert.That(NodeAt(road.EndNodeId).y, Is.EqualTo(-3 + CityLift).Within(1e-4f));
             Assert.That(RoadDrawingSettings.instance.HeightOffset, Is.EqualTo(-3));
         }
 
@@ -280,8 +283,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
             _input.Key(KeyCode.Return);
 
             Road road = _component.Network.Roads.Last();
-            Assert.That(NodeAt(road.StartNodeId).y, Is.EqualTo(3).Within(0.01f));
-            Assert.That(NodeAt(road.EndNodeId).y, Is.EqualTo(3).Within(0.01f));
+            Assert.That(NodeAt(road.StartNodeId).y, Is.EqualTo(3 + CityLift).Within(0.01f));
+            Assert.That(NodeAt(road.EndNodeId).y, Is.EqualTo(3 + CityLift).Within(0.01f));
         }
 
         [Test]
@@ -350,6 +353,42 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(NodeAt(_component.Network.Roads[1].StartNodeId).z, Is.EqualTo(-13).Within(0.01f));
             Undo.PerformUndo();
             Assert.That(_component.Network.Roads, Is.Empty);
+        }
+
+        [TestCase("city-avenue")]
+        [TestCase("city-two-lane")]
+        [TestCase("residential")]
+        [TestCase("rural-two-lane")]
+        [TestCase("rural-narrow")]
+        public void RoadOnFlatGround_IsNotBuried(string typeId)
+        {
+            RoadDrawingSettings.instance.TypeId = typeId;
+            DrawCorner();
+            _input.Key(KeyCode.Return);
+
+            // 上を向いた面は、どれも地面（高さ0）より上に出る。横の面の下は、地面に届いてすき間を隠す。
+            MeshFilter[] parts = _component.GetComponentsInChildren<MeshFilter>();
+            float lowestTop = parts.SelectMany(part => part.sharedMesh.vertices
+                .Zip(part.sharedMesh.normals, (vertex, normal) => (Vertex: vertex, Normal: normal))
+                .Where(at => at.Normal.y > 0.5f).Select(at => part.transform.TransformPoint(at.Vertex).y)).Min();
+            float lowest = parts.SelectMany(part => part.sharedMesh.vertices.Select(part.transform.TransformPoint))
+                .Min(at => at.y);
+            Assert.That(lowestTop, Is.InRange(0.03f, 0.1f));
+            Assert.That(lowest, Is.LessThan(-0.1f));
+        }
+
+        [Test]
+        public void SwitchedOffSnap_IsNotUsed()
+        {
+            Use(RoadTestScene.TwoRoads());
+            Vec3 end = _component.Network.FindNode(_component.Network.Roads[0].EndNodeId).Position;
+            _input.Move(end.ToVector3());
+            Assert.That(RoadDrawingTool.Active.Snap.Kind, Is.EqualTo(SnapKind.RoadEnd));
+
+            RoadDrawingSettings.instance.SetSnaps(new[] { SnapKind.RoadEnd, SnapKind.RoadMiddle }, false);
+            _input.Move(end.ToVector3());
+            Assert.That(RoadDrawingTool.Active.Snap.Kind, Is.Not.EqualTo(SnapKind.RoadEnd));
+            Assert.That(RoadDrawingTool.Active.Snap.RoadId, Is.Zero);
         }
 
         [Test]

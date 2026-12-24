@@ -342,7 +342,9 @@ namespace RoadGenerator.UnityEditorTools
         {
             aim.Points = Points;
             aim.StartDirection = _draft.Draft.StartDirection;
-            aim.HeightOffset = RoadDrawingSettings.instance.HeightOffset;
+            RoadDrawingSettings settings = RoadDrawingSettings.instance;
+            aim.HeightOffset = settings.HeightOffset + RoadDrawing.GroundLift(settings.TypeFor(_component));
+            aim.Off = settings.SnapsOff;
             return RoadSnapper.Snap(_component.Index, aim);
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -24,11 +25,16 @@ namespace RoadGenerator.Core
         /// <summary>吸い付きを止めるか。</summary>
         public bool IsFree { get; set; }
 
+        /// <summary>使わない吸い付き。</summary>
+        public IReadOnlyCollection<SnapKind> Off { get; set; } = Array.Empty<SnapKind>();
+
         /// <summary>もう置いた点。</summary>
         public IReadOnlyList<Vec3> Points { get; set; } = Array.Empty<Vec3>();
 
         /// <summary>道路から引き始めたときの、その道路の向き。</summary>
         public Vec2? StartDirection { get; set; }
+
+        internal bool IsOn(SnapKind kind) => !Off.Contains(kind);
 
         /// <summary>光線の始点からの距離に合わせた、吸い付く距離。近いものほど大きく見えるので、短くする。</summary>
         internal double ReachAt(double rayDistance)

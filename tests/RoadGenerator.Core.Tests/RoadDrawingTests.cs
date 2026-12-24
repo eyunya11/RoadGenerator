@@ -201,6 +201,19 @@ namespace RoadGenerator.Core.Tests
             Assert.That(draft.StartDirection, Is.Null);
         }
 
+        [Test]
+        public void GroundLift_PutsTheLowestSurfaceJustAboveTheGround()
+        {
+            foreach (RoadType type in StandardRoadTypes.All)
+            {
+                double lowest = SectionLayout.Build(type.Ground, true).Strips
+                    .Min(strip => Math.Min(strip.LeftHeight, strip.RightHeight));
+                Assert.That(RoadDrawing.GroundLift(type) + lowest, Is.EqualTo(0.05).Within(1e-9), type.Id);
+            }
+
+            Assert.That(RoadDrawing.GroundLift(null), Is.EqualTo(0.05));
+        }
+
         private static string ToJson(RoadNetwork network) =>
             JsonSerializer.Serialize(network, new JsonSerializerOptions { IncludeFields = true });
 

@@ -19,6 +19,20 @@ namespace RoadGenerator.UnityEditorTools
             "左クリック: 点を置く\n右クリック / Enter: 終わる\nEsc: やめる\nCtrl+Z: 1点戻す\n"
             + "Shift: 吸い付きを止める\nPageUp / PageDown: 高さ 1 m（Shiftで 5 m）";
 
+        // 使う人から見て、1つの機能に見えるものをまとめる。
+        private static readonly (string Name, SnapKind[] Kinds)[] SnapGroups =
+        {
+            ("道路の端", new[] { SnapKind.RoadEnd }),
+            ("道路の途中", new[] { SnapKind.RoadMiddle, SnapKind.RoadSquare }),
+            ("まっすぐ", new[] { SnapKind.Straight }),
+            ("直角", new[] { SnapKind.Square }),
+            ("45度", new[] { SnapKind.Diagonal }),
+            ("近くの道路と平行・直角", new[] { SnapKind.Parallel, SnapKind.ParallelSquare }),
+            ("延長線", new[] { SnapKind.Extension }),
+            ("前と同じ長さ", new[] { SnapKind.SameLength }),
+            ("X方向・Z方向", new[] { SnapKind.AxisX, SnapKind.AxisZ }),
+        };
+
         public bool visible => RoadDrawingTool.Active != null;
 
         public override VisualElement CreatePanelContent() =>
@@ -39,6 +53,21 @@ namespace RoadGenerator.UnityEditorTools
             var parallel = new Toggle("2本同時");
             var gap = new DoubleField("間隔（m、0で自動）") { isDelayed = true };
             var left = new Toggle("反対側に作る");
+
+            var toggles = new List<Toggle>();
+            var snaps = new Foldout { text = "吸い付き", value = false, viewDataKey = "RoadGenerator.Snaps" };
+            var all = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            all.Add(new Button(() => ChangeAllSnaps(true)) { text = "すべてオン" });
+            all.Add(new Button(() => ChangeAllSnaps(false)) { text = "すべてオフ" });
+            snaps.Add(all);
+            foreach ((string name, SnapKind[] kinds) in SnapGroups)
+            {
+                var toggle = new Toggle(name);
+                toggle.RegisterValueChangedCallback(change => Change(() => settings.SetSnaps(kinds, change.newValue)));
+                toggles.Add(toggle);
+                snaps.Add(toggle);
+            }
+
             Show();
 
             type.RegisterValueChangedCallback(change => Change(() => settings.TypeId = change.newValue));
@@ -47,7 +76,7 @@ namespace RoadGenerator.UnityEditorTools
             gap.RegisterValueChangedCallback(change => Change(() => settings.Gap = Math.Max(0, Clean(change.newValue))));
             left.RegisterValueChangedCallback(change => Change(() => settings.IsOnLeft = change.newValue));
 
-            foreach (VisualElement field in new VisualElement[] { type, height, parallel, gap, left })
+            foreach (VisualElement field in new VisualElement[] { type, height, parallel, gap, left, snaps })
             {
                 root.Add(field);
             }
@@ -57,6 +86,9 @@ namespace RoadGenerator.UnityEditorTools
             // 高さはキーでも、種類の一覧は設定画面でも変わる。
             root.schedule.Execute(Show).Every(RefreshInterval);
             return root;
+
+            void ChangeAllSnaps(bool isOn) =>
+                Change(() => settings.SetSnaps(SnapGroups.SelectMany(group => group.Kinds).ToArray(), isOn));
 
             void Change(Action change)
             {
@@ -83,6 +115,11 @@ namespace RoadGenerator.UnityEditorTools
                 parallel.SetValueWithoutNotify(settings.IsParallel);
                 ShowNumber(gap, settings.GapFor(selected));
                 left.SetValueWithoutNotify(settings.IsOnLeft);
+                for (int i = 0; i < toggles.Count; i++)
+                {
+                    toggles[i].SetValueWithoutNotify(!SnapGroups[i].Kinds.Any(settings.SnapsOff.Contains));
+                }
+
                 gap.style.display = left.style.display =
                     settings.IsParallel ? DisplayStyle.Flex : DisplayStyle.None;
             }

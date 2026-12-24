@@ -29,8 +29,21 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>2本の中心線の間隔（m）。0なら、道路の幅から決める。</summary>
         public double Gap;
 
+        /// <summary>使わない吸い付き。最初は、どれも使う。</summary>
+        public List<SnapKind> SnapsOff = new List<SnapKind>();
+
+        public void SetSnaps(IReadOnlyCollection<SnapKind> kinds, bool isOn)
+        {
+            SnapsOff.RemoveAll(kinds.Contains);
+            if (!isOn)
+            {
+                SnapsOff.AddRange(kinds);
+            }
+        }
+
         public void Reset()
         {
+            SnapsOff.Clear();
             TypeId = FirstType;
             HeightOffset = 0;
             IsParallel = false;

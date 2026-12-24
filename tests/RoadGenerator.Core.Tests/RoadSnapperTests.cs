@@ -265,6 +265,61 @@ namespace RoadGenerator.Core.Tests
             Assert.That(snap.Guides, Is.Empty);
         }
 
+        [TestCase(SnapKind.RoadEnd, 100.4, 0.3)]
+        [TestCase(SnapKind.RoadMiddle, 45, 0.6)]
+        [TestCase(SnapKind.RoadSquare, 70.3, 0.6, 70, 40)]
+        [TestCase(SnapKind.Straight, 60.2, 60.4, 20, 60, 40, 60)]
+        [TestCase(SnapKind.Square, 40.4, 80.2, 20, 60, 40, 60)]
+        [TestCase(SnapKind.Diagonal, 50.2, 70.4, 20, 60, 40, 60)]
+        [TestCase(SnapKind.Extension, 120.2, 0.4)]
+        [TestCase(SnapKind.AxisX, 520.2, 500.4, 500, 500)]
+        public void SnapThatIsOff_IsNotUsed(SnapKind kind, double x, double z, params double[] points)
+        {
+            SnapQuery query = Query(
+                x, z, Enumerable.Range(0, points.Length / 2).Select(i => (points[2 * i], points[2 * i + 1])).ToArray());
+            Assert.That(Kinds(RoadSnapper.Snap(Index(), query)), Has.Member(kind));
+
+            query.Off = new[] { kind };
+            Assert.That(Kinds(RoadSnapper.Snap(Index(), query)), Has.No.Member(kind));
+        }
+
+        [Test]
+        public void SameLengthThatIsOff_IsNotUsed()
+        {
+            SnapQuery query = Query(60.2, 60.4, (20, 60), (40, 60));
+            Assert.That(RoadSnapper.Snap(Index(), query).Second, Is.EqualTo(SnapKind.SameLength));
+
+            query.Off = new[] { SnapKind.SameLength };
+            SnapResult snap = RoadSnapper.Snap(Index(), query);
+            Assert.That(snap.Kind, Is.EqualTo(SnapKind.Straight));
+            Assert.That(snap.Second, Is.EqualTo(SnapKind.None));
+        }
+
+        [Test]
+        public void EverythingOff_StaysAtTheMouse()
+        {
+            // 高架の上を指しても、Shiftと同じように地面の位置になる。
+            Add(new Vec3(0, 6, 200), new Vec3(100, 6, 200));
+            foreach ((double x, double z) in new[] { (50.3, 200.4), (100.2, 0.3), (50.3, 1.2), (30.2, 60.3) })
+            {
+                SnapQuery query = Query(x, z, (20, 60), (40, 60));
+                query.Off = (SnapKind[])Enum.GetValues(typeof(SnapKind));
+                SnapResult snap = RoadSnapper.Snap(Index(), query);
+
+                Assert.That(snap.Kind, Is.EqualTo(SnapKind.None));
+                Assert.That(snap.Position.Y, Is.Zero);
+                Assert.That((snap.Position.Plan - new Vec2(x, z)).Length, Is.LessThanOrEqualTo(0.5 + 1e-9));
+            }
+        }
+
+        [Test]
+        public void AxesStayHidden_WhenOnlyTheOtherLinesAreOff()
+        {
+            SnapQuery query = Query(60.2, 500.4, (20, 480), (40, 500));
+            query.Off = new[] { SnapKind.Straight, SnapKind.Square, SnapKind.Diagonal, SnapKind.SameLength };
+            Assert.That(RoadSnapper.Snap(Index(), query).Kind, Is.EqualTo(SnapKind.None));
+        }
+
         [Test]
         public void SnappedPlace_ConnectsToTheRoad()
         {
@@ -300,6 +355,8 @@ namespace RoadGenerator.Core.Tests
                 Assert.That((snap.Position.Plan - new Vec2(x, z)).Length, Is.LessThan(5.6));
             }
         }
+
+        private static SnapKind[] Kinds(SnapResult snap) => new[] { snap.Kind, snap.Second };
 
         private static void AssertSnap(SnapResult snap, SnapKind kind, double x, double z, double y = 0)
         {

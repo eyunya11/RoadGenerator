@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using RoadGenerator.Core;
@@ -76,7 +77,35 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void EverySnap_CanBeSwitched()
+        {
+            RoadDrawingSettings settings = RoadDrawingSettings.instance;
+            Assert.That(OnSnaps(), Has.Length.EqualTo(9));
+
+            // どの種類にも、対応する切り替えがある。
+            var kinds = ((SnapKind[])Enum.GetValues(typeof(SnapKind))).Where(kind => kind != SnapKind.None);
+            foreach (SnapKind kind in kinds)
+            {
+                settings.SetSnaps(new[] { kind }, false);
+                Assert.That(OnSnaps(), Has.Length.EqualTo(8), $"{kind}");
+                settings.SetSnaps(new[] { kind }, true);
+            }
+
+            settings.SetSnaps(kinds.ToArray(), false);
+            settings.SetSnaps(kinds.ToArray(), false);
+            Assert.That(OnSnaps(), Is.Empty);
+            Assert.That(settings.SnapsOff, Is.Unique);
+
+            settings.SetSnaps(new[] { SnapKind.Parallel, SnapKind.ParallelSquare }, true);
+            Assert.That(OnSnaps(), Is.EqualTo(new[] { "近くの道路と平行・直角" }));
+        }
+
+        [Test]
         public void ClosedNetwork_DoesNotBreakThePanel() =>
             Assert.That(() => RoadDrawingOverlay.CreatePanel(() => null), Throws.Nothing);
+
+        /// <summary>欄でオンになっている吸い付き。</summary>
+        private string[] OnSnaps() => RoadDrawingOverlay.CreatePanel(() => _component).Q<Foldout>().contentContainer
+            .Query<Toggle>().ToList().Where(toggle => toggle.value).Select(toggle => toggle.label).ToArray();
     }
 }

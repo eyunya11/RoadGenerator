@@ -9,6 +9,23 @@ namespace RoadGenerator.Core
     {
         private const double SamePoint = 0.01;
 
+        /// <summary>道路のいちばん低い面と、地面との間（m）。重なってちらつくのを防ぐ。</summary>
+        private const double GroundGap = 0.05;
+
+        /// <summary>平らな地面に埋まらないように、道路の中央を地面から上げる高さ。車道は外へ向かって下がるため。</summary>
+        /// <param name="type">種類がなければ null。</param>
+        public static double GroundLift(RoadType type)
+        {
+            if (type == null || !type.IsValid)
+            {
+                return GroundGap;
+            }
+
+            double lowest = SectionLayout.Build(type.SectionFor(RoadForm.Auto), true).Strips
+                .Min(strip => Math.Min(strip.LeftHeight, strip.RightHeight));
+            return GroundGap + Math.Max(0, -lowest);
+        }
+
         /// <summary>次の点を <paramref name="aim"/> に置いて終えたときの、できあがりを調べる。元の道路網は変えない。</summary>
         public static DrawingPreview Preview(RoadNetwork network, IRoadTypeSource types, RoadDraft draft, Vec3 aim)
         {
