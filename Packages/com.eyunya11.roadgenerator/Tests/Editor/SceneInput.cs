@@ -35,8 +35,13 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         public SceneView View { get; }
 
-        public void Look(Quaternion rotation, float height = 0) =>
+        public void Look(Quaternion rotation, float height = 0)
+        {
             View.LookAt(new Vector3(40, height, 20), rotation, 60, false, true);
+
+            // カメラは、次に画面が動いたときに向きが変わる。
+            Repaint();
+        }
 
         public Vector2 PositionOf(Vector3 world)
         {
@@ -80,10 +85,22 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         public void Repaint() => Send(new Event { type = EventType.Repaint });
 
-        public void Press(Vector3 world) => Mouse(EventType.MouseDown, PositionOf(world), 0, EventModifiers.None, 1);
+        public void Press(Vector3 world) => Press(PositionOf(world));
 
-        public void Release(Vector3 world, EventModifiers modifiers) =>
-            Mouse(EventType.MouseUp, PositionOf(world), 0, modifiers, 1);
+        public void Press(Vector2 position, EventModifiers modifiers = EventModifiers.None)
+        {
+            Mouse(EventType.MouseMove, position, 0, modifiers, 0);
+            Mouse(EventType.MouseDown, position, 0, modifiers, 1);
+        }
+
+        /// <summary>押したまま動かす。</summary>
+        public void Pull(Vector2 position, EventModifiers modifiers = EventModifiers.None) =>
+            Mouse(EventType.MouseDrag, position, 0, modifiers, 0);
+
+        public void Release(Vector2 position, EventModifiers modifiers = EventModifiers.None) =>
+            Mouse(EventType.MouseUp, position, 0, modifiers, 1);
+
+        public void Release(Vector3 world, EventModifiers modifiers) => Release(PositionOf(world), modifiers);
 
         private void Mouse(EventType type, Vector2 position, int button, EventModifiers modifiers, int count) =>
             Send(new Event

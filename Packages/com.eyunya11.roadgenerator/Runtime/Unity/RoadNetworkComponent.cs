@@ -395,6 +395,6 @@ namespace RoadGenerator.UnityRuntime
         private RoadView[] Views() => Views(transform);
 
         private static RoadView[] Views(Transform parent) => parent.Cast<Transform>()
-            .Select(child => child.GetComponent<RoadView>()).Where(view => view != null).ToArray();
+            .Select(child => child.GetComponent<RoadView>()).Where(view => view != null && !view.IsRemoved).ToArray();
     }
 }

@@ -22,11 +22,7 @@ namespace RoadGenerator.UnityEditorTools
         /// <returns>空を指していて、地面も道路もなければ null。</returns>
         public static SnapQuery Read(RoadNetworkComponent component, Vector2 mouse)
         {
-            Transform network = component.transform;
-            UnityEngine.Ray world = HandleUtility.GUIPointToWorldRay(mouse);
-            var ray = new Ray3(
-                network.InverseTransformPoint(world.origin).ToVec3(),
-                network.InverseTransformVector(world.direction).ToVec3());
+            Ray3 ray = RayFrom(component, mouse, out UnityEngine.Ray world);
             if (!TryFindGround(component, world, ray, out Vec3 ground))
             {
                 if (!component.Index.TryPick(ray, out RoadHit hit))
@@ -37,6 +33,30 @@ namespace RoadGenerator.UnityEditorTools
                 ground = ray.PointAt(hit.RayDistance);
             }
 
+            return Create(component, ray, ground);
+        }
+
+        /// <summary>地面の代わりに、決まった高さの面を使う。</summary>
+        /// <param name="mouse">Sceneの画面での位置。描いている途中にだけ呼べる。</param>
+        /// <param name="height">道路網から見た高さ。</param>
+        /// <returns>面に当たらなければ null。</returns>
+        public static SnapQuery ReadAt(RoadNetworkComponent component, Vector2 mouse, double height)
+        {
+            Ray3 ray = RayFrom(component, mouse, out _);
+            return TryHitPlane(ray, height, out Vec3 ground) ? Create(component, ray, ground) : null;
+        }
+
+        private static Ray3 RayFrom(RoadNetworkComponent component, Vector2 mouse, out UnityEngine.Ray world)
+        {
+            world = HandleUtility.GUIPointToWorldRay(mouse);
+            return new Ray3(
+                component.transform.InverseTransformPoint(world.origin).ToVec3(),
+                component.transform.InverseTransformVector(world.direction).ToVec3());
+        }
+
+        private static SnapQuery Create(RoadNetworkComponent component, Ray3 ray, Vec3 ground)
+        {
+            Transform network = component.transform;
             Vector3 at = network.TransformPoint(ground.ToVector3());
             Vector3 side = Camera.current.transform.right;
             float pixels = (HandleUtility.WorldToGUIPoint(at + side) - HandleUtility.WorldToGUIPoint(at)).magnitude;
@@ -69,7 +89,12 @@ namespace RoadGenerator.UnityEditorTools
                 from = hit.point + world.direction * PastRoad;
             }
 
-            double distance = -ray.Origin.Y / ray.Direction.Y;
+            return TryHitPlane(ray, 0, out ground);
+        }
+
+        private static bool TryHitPlane(Ray3 ray, double height, out Vec3 ground)
+        {
+            double distance = (height - ray.Origin.Y) / ray.Direction.Y;
             ground = ray.PointAt(distance);
             return distance > 0 && distance < FarthestGround;
         }

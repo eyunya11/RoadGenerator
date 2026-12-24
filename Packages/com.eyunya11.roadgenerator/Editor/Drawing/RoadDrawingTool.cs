@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace RoadGenerator.UnityEditorTools
 {
-    /// <summary>編集画面でクリックを続けて、道路を引く道具。</summary>
+    /// <summary>編集画面でクリックを続けて、道路を引く道具。引いた道路をつかんで直すこともできる。</summary>
     [EditorTool("道路を引く", typeof(RoadNetworkComponent))]
     public sealed class RoadDrawingTool : EditorTool
     {
@@ -35,6 +35,8 @@ namespace RoadGenerator.UnityEditorTools
         private Vector2 _rightPressPosition;
         private int _pressCount;
         private int _pressControl;
+        private RoadGrip _pressGrip;
+        private RoadGrabber _grabber;
 
         /// <summary>今使っている道具。使っていなければ null。</summary>
         public static RoadDrawingTool Active { get; private set; }
@@ -49,7 +51,20 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>次の点を置いたときの、できあがり。置いた点がなければ null。</summary>
         public DrawingPreview Preview { get; private set; }
 
+        /// <summary>まとめて直すために選んだもの。</summary>
+        public RoadSelection Selection { get; } = new RoadSelection();
+
+        /// <summary>マウスの下の、つかめる所。引いている途中と、道路の外では null。</summary>
+        public RoadGrip Hover { get; private set; }
+
+        /// <summary>つかんで動かしているときの、できあがり。動かしていなければ null。</summary>
+        public EditPreview DragPreview => _grabber?.Preview;
+
         internal RoadNetworkComponent Component => _component;
+
+        internal RoadGrabber Grabber => _grabber;
+
+        private bool IsGrabbing => _grabber.Grip != null;
 
         public override GUIContent toolbarIcon =>
             new GUIContent(EditorGUIUtility.IconContent("Grid.PaintTool").image, "道路を引く");
@@ -61,17 +76,15 @@ namespace RoadGenerator.UnityEditorTools
             Active = this;
             _component = target as RoadNetworkComponent;
             _draft = RoadDraftObject.Create();
-            Undo.undoRedoPerformed += Refresh;
+            _grabber = new RoadGrabber(this);
+            Selection.Clear();
+            Undo.undoRedoPerformed += OnUndo;
         }
 
         public override void OnWillBeDeactivated()
         {
-            Undo.undoRedoPerformed -= Refresh;
-            if (_pressControl != 0 && GUIUtility.hotControl == _pressControl)
-            {
-                GUIUtility.hotControl = 0;
-            }
-
+            Undo.undoRedoPerformed -= OnUndo;
+            StopGrabbing();
             Cancel();
             DestroyImmediate(_draft);
             _aim = null;
@@ -85,7 +98,13 @@ namespace RoadGenerator.UnityEditorTools
         {
             if (!(window is SceneView view) || _component == null || _draft == null || !_component.CanEdit)
             {
+                StopGrabbing();
                 return;
+            }
+
+            if (IsGrabbing && GUIUtility.hotControl != _pressControl)
+            {
+                StopGrabbing();
             }
 
             Event input = Event.current;
@@ -120,14 +139,23 @@ namespace RoadGenerator.UnityEditorTools
         {
             Snap = null;
             Preview = null;
+            Hover = null;
             if (_component == null || _draft == null)
             {
+                return;
+            }
+
+            if (IsGrabbing)
+            {
+                _grabber.Refresh();
+                SceneView.RepaintAll();
                 return;
             }
 
             if (_aim != null)
             {
                 Snap = SnapTo(_aim);
+                Hover = Points.Count == 0 ? RoadGripFinder.Find(_component.Index, _aim, Selection) : null;
             }
 
             if (Snap != null && Points.Count > 0)
@@ -142,6 +170,65 @@ namespace RoadGenerator.UnityEditorTools
             }
 
             SceneView.RepaintAll();
+        }
+
+        /// <summary>Ctrl+Zで戻せる形で、道路網を編集する。断られたら何も変えず、理由を画面に出す。</summary>
+        /// <param name="edit">先に写しで試すので、2回呼ばれる。</param>
+        /// <returns>断られなければ true。</returns>
+        internal bool Commit(string undoName, Func<RoadNetworkEditor, EditResult> edit)
+        {
+            EditPreview preview = RoadEditing.Preview(_component.Network, _component.TypeSource, edit);
+            if (preview.Error != EditError.None)
+            {
+                Notify(DrawingText.Error(preview.Error));
+                return false;
+            }
+
+            if (preview.ChangedRoadIds.Count == 0)
+            {
+                return true;
+            }
+
+            Undo.IncrementCurrentGroup();
+            Undo.RecordObject(_component, undoName);
+            _component.Edit(edit);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
+            Undo.FlushUndoRecordObjects();
+            Undo.IncrementCurrentGroup();
+            Selection.Prune(_component.Network);
+            return true;
+        }
+
+        private static void Notify(string text)
+        {
+            if (SceneView.lastActiveSceneView != null)
+            {
+                SceneView.lastActiveSceneView.ShowNotification(new GUIContent(text));
+            }
+        }
+
+        private void OnUndo()
+        {
+            StopGrabbing();
+            if (_component != null)
+            {
+                Selection.Prune(_component.Network);
+            }
+
+            Refresh();
+        }
+
+        /// <summary>押しているマウスを放し、つかんでいるものを元に戻す。</summary>
+        private void StopGrabbing()
+        {
+            if (_pressControl != 0 && GUIUtility.hotControl == _pressControl)
+            {
+                GUIUtility.hotControl = 0;
+            }
+
+            _pressControl = 0;
+            _pressGrip = null;
+            _grabber.Cancel();
         }
 
         private void OnMouse(Event input, int control)
@@ -171,11 +258,37 @@ namespace RoadGenerator.UnityEditorTools
                     _pressAim = _aim;
                     _pressPosition = input.mousePosition;
                     _pressCount = input.clickCount;
+                    _pressGrip = _aim != null && Points.Count == 0
+                        ? RoadGripFinder.Find(_component.Index, _aim, Selection)
+                        : null;
+                    input.Use();
+                    break;
+                case EventType.MouseDrag when GUIUtility.hotControl == control && _pressGrip != null:
+                    if (!IsGrabbing && (input.mousePosition - _pressPosition).magnitude > ClickPixels)
+                    {
+                        _grabber.Begin(_pressGrip, _pressPosition);
+                    }
+
+                    if (IsGrabbing)
+                    {
+                        _grabber.Move(input.mousePosition, input.shift, input.control);
+                    }
+
                     input.Use();
                     break;
                 case EventType.MouseUp when isRelease:
                     GUIUtility.hotControl = 0;
-                    Release(input.mousePosition);
+                    if (IsGrabbing)
+                    {
+                        _grabber.Move(input.mousePosition, input.shift, input.control);
+                        _grabber.Drop();
+                    }
+                    else
+                    {
+                        Release(input.mousePosition);
+                    }
+
+                    _pressGrip = null;
                     input.Use();
                     break;
                 case EventType.MouseDown when input.button == 1:
@@ -219,6 +332,12 @@ namespace RoadGenerator.UnityEditorTools
 
         private void OnKey(Event input)
         {
+            if (IsGrabbing)
+            {
+                OnKeyWhileGrabbing(input);
+                return;
+            }
+
             if (input.keyCode == KeyCode.LeftShift || input.keyCode == KeyCode.RightShift)
             {
                 if (_aim != null)
@@ -257,6 +376,33 @@ namespace RoadGenerator.UnityEditorTools
             Refresh();
         }
 
+        private void OnKeyWhileGrabbing(Event input)
+        {
+            bool isDown = input.type == EventType.KeyDown;
+            switch (input.keyCode)
+            {
+                case KeyCode.LeftShift:
+                case KeyCode.RightShift:
+                    _grabber.Move(isDown, input.control);
+                    SceneView.RepaintAll();
+                    break;
+                case KeyCode.LeftControl:
+                case KeyCode.RightControl:
+                    _grabber.Move(input.shift, isDown);
+                    SceneView.RepaintAll();
+                    break;
+                case KeyCode.Escape when isDown:
+                    StopGrabbing();
+                    input.Use();
+                    Refresh();
+                    break;
+                case KeyCode.PageUp:
+                case KeyCode.PageDown:
+                    input.Use();
+                    break;
+            }
+        }
+
         // 受け取らないと、選択中の道路網のオブジェクトごと消える。
         private static void OnCommand(SceneView view, Event input)
         {
@@ -286,6 +432,7 @@ namespace RoadGenerator.UnityEditorTools
             if (Points.Count == 0)
             {
                 _draft.Draft.SetStartDirection(snap.RoadDirection);
+                Selection.Clear();
             }
 
             _draft.Draft.Points.Add(snap.Position);
@@ -301,24 +448,11 @@ namespace RoadGenerator.UnityEditorTools
                 return;
             }
 
-            Undo.IncrementCurrentGroup();
-            Undo.RecordObject(_component, UndoName);
-            EditResult result = _component.Edit(editor => RoadDrawing.Commit(editor, draft));
-            if (!result.Success)
+            // 断られたら、置いた点は残し、設定を直してから引き終われるようにする。
+            if (Commit(UndoName, editor => RoadDrawing.Commit(editor, draft)))
             {
-                // 置いた点は残し、設定を直してから引き終われるようにする。
-                if (SceneView.lastActiveSceneView != null)
-                {
-                    SceneView.lastActiveSceneView.ShowNotification(new GUIContent(DrawingText.Error(result.Error)));
-                }
-
-                return;
+                Cancel();
             }
-
-            PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
-            Undo.FlushUndoRecordObjects();
-            Cancel();
-            Undo.IncrementCurrentGroup();
         }
 
         /// <summary>置いた点と、そのCtrl+Zの記録だけを消す。途中でした別の操作の記録は残る。</summary>
