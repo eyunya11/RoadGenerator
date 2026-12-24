@@ -52,7 +52,7 @@
 - 出す: `[Serializable] struct Vec3`。公開フィールド `X`、`Y`、`Z` と、コンストラクタ、`Vec2 Plan`、`bool IsFinite`
 - 出す: `sealed class DesignStandard`。`static DesignStandard For(int speed)`、`static bool IsSupported(int speed)`、`int Speed`、`double MinRadius`、`double MaxGrade`、`double MinVerticalLength`、`double CrestRadius`、`double SagRadius`
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // Vec2Tests: 左は、+Z を向いたときの -X
@@ -69,10 +69,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // For(45) は ArgumentOutOfRangeException
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 3つの型を書き、仮の型を消す**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `座標と設計速度ごとの基準の値を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 3つの型を書き、仮の型を消す**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `座標と設計速度ごとの基準の値を追加`
 
 ---
 
@@ -105,7 +105,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 曲がる角度は178度までとして計算する。0.01 m未満の間隔で並ぶ点は、1つとして扱う。
 - 形の `Issue` は、`Pinched`（下限まで広げられない）、`Widened`（下限まで広げた）、`Shortened`（希望より縮めた）の順に優先する。
 
-- [ ] **手順1: 失敗するテストを書く**（幅は、書いていなければ左右とも2 m。座標は (X, Z)。許す差は1e-6）
+- [x] **手順1: 失敗するテストを書く**（幅は、書いていなければ左右とも2 m。座標は (X, Z)。許す差は1e-6）
 
 ```csharp
 // まっすぐ: (0,0)→(100,0)            Length 100、PointAt(40).Position = (40,0)
@@ -132,10 +132,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 範囲の外: PointAt(-1) は始点、PointAt(Length + 1) は終点
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く** `PlanSegment` は `Length`、`PointAt`、`Nearest` を持つ抽象クラス。`Nearest` は、直線と円弧とも式で求める。
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `直線と円弧で道路の形を求める計算を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く** `PlanSegment` は `Length`、`PointAt`、`Nearest` を持つ抽象クラス。`Nearest` は、直線と円弧とも式で求める。
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `直線と円弧で道路の形を求める計算を追加`
 
 ---
 
@@ -163,7 +163,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 半径が下限より小さくても広げず、`Pinched` にする。
 - 曲線に沿った距離は、64区間の数値積分の表で当たりを付け、ニュートン法で合わせる。
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // 直角 (0,0),(50,0),(50,50) を固定30で解き、Begin する
@@ -177,10 +177,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 距離の正確さ: PointAt を0.1 mごとに取り、隣との間隔が 0.1 ± 0.0005
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → `FreeCorner` がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `制御点で細かく直すカーブを追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → `FreeCorner` がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `制御点で細かく直すカーブを追加`
 
 ---
 
@@ -205,7 +205,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 勾配の差を `Δ` とすると、放物線の長さは `max(MinVerticalLength, 半径 × |Δ|)`。半径は、山なりなら `CrestRadius`、くぼみなら `SagRadius`。`|Δ| < 1e-6` なら入れない。
 - 入りきらないときは `LegSharing` で分け、前後の長さをそろえる。
 
-- [ ] **手順1: 失敗するテストを書く**（どれも一直線。許す差は1e-9）
+- [x] **手順1: 失敗するテストを書く**（どれも一直線。許す差は1e-9）
 
 ```csharp
 // 100 mで0→10 m、角なし: GradeAt(どこでも) 0.10、HeightAt(50) 5
@@ -217,10 +217,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 勾配の続き方: 0.5 mごとに見て、隣との勾配の差が、0.5 / 100 以下（20 km/h、角2つ）
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `道路の高さと勾配の計算を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `道路の高さと勾配の計算を追加`
 
 ---
 
@@ -254,7 +254,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - `crown` が真なら、車道の高さは中央から外へ2 %下がる。中央分離帯があれば、その両端から外へ下がる。線がない車線が中央をまたぐときは、中央で分ける。
 - 縁石は、歩道と中央分離帯が車線か路肩に接する側に、その帯の幅の中から取る。縁石の上面は、接する車道の端より `KerbHeight` 高く、歩道の面は `SidewalkHeight` 高い。中央分離帯の面は、縁石と同じ高さ。
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // 全幅: 22.5、11、4、7、3（LeftWidth + RightWidth）。左右対称なので LeftWidth = 全幅/2
@@ -269,10 +269,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 縁石の幅: 街の歩道側は、位置3.5〜3.65が Kerb、3.65〜5.5が Sidewalk
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `道路の種類5つと、断面と白線の計算を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `道路の種類5つと、断面と白線の計算を追加`
 
 ---
 
@@ -310,7 +310,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 外側の側面と両端の面は、`Side` として端の高さから0.3 m下まで作る。`Collision` にも付ける。
 - 三角形は、表から見て時計回り。`(b−a)×(c−a)` が表を向く。UVは、横が位置、縦が距離（m）。
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // 面積は、上を向いた三角形の合計。Simple、まっすぐ100 m
@@ -328,10 +328,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 同じ結果: 2回作って、すべての配列が一致
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `道路のメッシュを作る計算を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `道路のメッシュを作る計算を追加`
 
 ---
 
@@ -358,7 +358,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 線の範囲は、種類の設定より優先する。`Side` は `OuterLine` だけで使う。
 - 破線は、範囲の始まりからではなく、道路の始点から数える。
 
-- [ ] **手順1: 失敗するテストを書く**（街の2車線、まっすぐ100 m、`Simple`）
+- [x] **手順1: 失敗するテストを書く**（街の2車線、まっすぐ100 m、`Simple`）
 
 ```csharp
 // NoSidewalk 左 20–40: Kerb と Sidewalk の上面の合計 360（ないとき400）
@@ -371,10 +371,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // すき間なし: 上のすべてで、タスク6の「すき間なし」と「向き」が通る
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → `RoadRange` がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `縁石や線を場所ごとに変えられるようにする`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → `RoadRange` がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `縁石や線を場所ごとに変えられるようにする`
 
 ---
 
@@ -411,7 +411,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - つかんで動かす画面は、つかむ前の `Clone()` から毎回やり直す。Coreは途中の状態を持たない。
 - 種類が見つからない道路は、`StandardRoadTypes.Missing` で形を作る。`TypeId` は書き換えない。
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // 同じ種類を続けて引く: (0,0)-(50,0) と (50,0)-(50,50) → 道路1本、角1つ、Largest、Length 78.539816
@@ -430,10 +430,10 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // Validate: Version 2 → NewerVersion。ない種類 → MissingType で、TypeId は残り、幅4 mの形ができる
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめる** `dotnet test` → 失敗0
-- [ ] **手順5: コミット** `道路網のデータと、つながりを守る編集を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめる** `dotnet test` → 失敗0
+- [x] **手順5: コミット** `道路網のデータと、つながりを守る編集を追加`
 
 ---
 
@@ -452,7 +452,7 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 - 出す: `static IReadOnlyList<RoadWarning> RoadChecker.Check(RoadShape shape, RoadType type)`（距離の小さい順）
 - 出す: `readonly struct RoadWarning`。`RoadWarningKind Kind { SmallRadius, SteepGrade, Widened, Shortened, Pinched }`、`double Distance`、`double Value`、`double Limit`
 
-- [ ] **手順1: 失敗するテストを書く**
+- [x] **手順1: 失敗するテストを書く**
 
 ```csharp
 // 街の2車線（40 km/h）、直角、半径30 → SmallRadius、Value 30、Limit 60、Distance は角の MiddleDistance
@@ -462,13 +462,13 @@ Assert.That(Vec2.Cross(new Vec2(1, 0), new Vec2(0, 1)), Is.EqualTo(1));   // 正
 // 速さ: 1 km、角10個、街の2車線、Realistic。1回慣らしてから5回測った中央の値を TestContext に書く。500 ms未満
 ```
 
-- [ ] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
-- [ ] **手順3: 書く**
-- [ ] **手順4: 成功を確かめ、速さを読む** `dotnet test -c Release --logger "console;verbosity=detailed"` → 失敗0。速さの値を `progress.md` に書く。設計書の目標は50 ms。超えたら、いちばん時間のかかる所を直してから進む。500 msは、遅いCIでも落ちないようにした上限
-- [ ] **手順5: コミット** `基準から外れた所を知らせる警告を追加`
-- [ ] **手順6: Unityで開いて `.meta` を作り、テストする** `UnityProject` をエディタで開いていないことを確かめ、CLAUDE.mdのEditModeのコマンドを実行する。`UnityProject/Logs/test-results.xml` で失敗0、`test.log` に `error CS` がないこと
-- [ ] **手順7: `.meta` の過不足を調べる** `bash tools/check-meta.sh` → 出力なし、終了コード0
-- [ ] **手順8: 進捗を更新し、コミット** `道路の形の計算の.metaと進捗を追加`
+- [x] **手順2: 失敗を確かめる** `dotnet test` → 型がないというコンパイルエラー
+- [x] **手順3: 書く**
+- [x] **手順4: 成功を確かめ、速さを読む** `dotnet test -c Release --logger "console;verbosity=detailed"` → 失敗0。速さの値を `progress.md` に書く。設計書の目標は50 ms。超えたら、いちばん時間のかかる所を直してから進む。500 msは、遅いCIでも落ちないようにした上限
+- [x] **手順5: コミット** `基準から外れた所を知らせる警告を追加`
+- [x] **手順6: Unityで開いて `.meta` を作り、テストする** `UnityProject` をエディタで開いていないことを確かめ、CLAUDE.mdのEditModeのコマンドを実行する。`UnityProject/Logs/test-results.xml` で失敗0、`test.log` に `error CS` がないこと
+- [x] **手順7: `.meta` の過不足を調べる** `bash tools/check-meta.sh` → 出力なし、終了コード0
+- [x] **手順8: 進捗を更新し、コミット** `道路の形の計算の.metaと進捗を追加`
 
 ---
 
