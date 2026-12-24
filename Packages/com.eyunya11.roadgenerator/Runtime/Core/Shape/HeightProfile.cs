@@ -72,6 +72,36 @@ namespace RoadGenerator.Core
             return _heights[leg] + _grades[leg] * (along - _distances[leg]);
         }
 
+        /// <summary>
+        /// 一部だけを、丸める前の折れ線にして取り出す。丸みの途中で切れるときは、切れた丸みごとに、同じ形になる折れ点を置く。
+        /// </summary>
+        /// <returns>両端を含む。距離は、元の始点から測る。</returns>
+        internal List<(double Distance, double Height)> Cut(double start, double end)
+        {
+            const double AtEdge = 1e-6;
+            var points = new List<(double Distance, double Height)> { (start, HeightAt(start)) };
+            foreach ((double distance, double height, double half) in Points)
+            {
+                double from = Math.Max(start, distance - half);
+                double to = Math.Min(end, distance + half);
+                if (distance - half >= start - AtEdge && distance + half <= end + AtEdge)
+                {
+                    if (distance > start + AtEdge && distance < end - AtEdge)
+                    {
+                        points.Add((distance, height));
+                    }
+                }
+                else if (to - from > AtEdge)
+                {
+                    double middle = (from + to) / 2;
+                    points.Add((middle, HeightAt(from) + GradeAt(from) * (middle - from)));
+                }
+            }
+
+            points.Add((end, HeightAt(end)));
+            return points;
+        }
+
         public double GradeAt(double distance)
         {
             double along = Clamp(distance);

@@ -16,5 +16,11 @@ namespace RoadGenerator.Core
 
         /// <summary>道路の種類が見つからない。</summary>
         UnknownType,
+
+        /// <summary>選んだものが、ひと続きの区間にならない。</summary>
+        NoPath,
+
+        /// <summary>途中に、ほかの道路に付いた端がある。その端の位置と高さは、相手の道路で決まる。</summary>
+        AttachedEnd,
     }
 }

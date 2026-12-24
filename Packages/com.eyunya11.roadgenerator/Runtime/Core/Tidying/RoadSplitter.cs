@@ -50,8 +50,9 @@ namespace RoadGenerator.Core
             PlanCurve firstPlan = splitter.KeepCurves(start, splitter._first, splitter._point.Plan);
             PlanCurve secondPlan = splitter.KeepCurves(splitter._point.Plan, splitter._second, end);
 
-            List<(double Distance, double Height)> before = splitter.CutHeights(true);
-            List<(double Distance, double Height)> after = splitter.CutHeights(false);
+            List<(double Distance, double Height)> before = shape.Heights.Cut(0, distance);
+            List<(double Distance, double Height)> after = shape.Heights.Cut(distance, shape.Length)
+                .Select(point => (point.Distance - distance, point.Height)).ToList();
             (first.Corners, first.Heights) = PlaceHeights(splitter._first, firstPlan, before);
             (second.Corners, second.Heights) = PlaceHeights(splitter._second, secondPlan, after);
             first.Ranges = splitter.CutRanges(true);
@@ -166,34 +167,10 @@ namespace RoadGenerator.Core
             return true;
         }
 
-        /// <summary>坂の折れ点を分ける。丸みの途中で切れるときは、切れた丸みごとに、切れ目の勾配に合う折れ点を置く。</summary>
-        /// <returns>両端を含む折れ線。距離は、分けたあとの始点から測る。</returns>
-        private List<(double Distance, double Height)> CutHeights(bool isFirst)
-        {
-            HeightProfile profile = _shape.Heights;
-            var points = new List<(double Distance, double Height)>();
-            for (int i = 0; i < profile.Points.Count; i++)
-            {
-                (double distance, double height, double half) = profile.Points[i];
-                if (Math.Abs(distance - _distance) < half)
-                {
-                    double middle = isFirst ? (distance - half + _distance) / 2 : (_distance + distance + half) / 2;
-                    points.Add((middle, _point.Y + profile.GradeAt(_distance) * (middle - _distance)));
-                }
-                else if (isFirst ? distance < _distance - SamePoint : distance > _distance + SamePoint)
-                {
-                    points.Add((distance, height));
-                }
-            }
-
-            points.Insert(isFirst ? points.Count : 0, (_distance, _point.Y));
-            return isFirst ? points : points.Select(point => (point.Distance - _distance, point.Height)).ToList();
-        }
-
         /// <summary>角の高さを折れ線に合わせ、角のない折れ点を、高さの点にする。</summary>
         private static (List<RoadCorner> Corners, List<RoadHeight> Heights) PlaceHeights(
             List<(RoadCorner Corner, SolvedCorner Old)> corners, PlanCurve plan,
-            List<(double Distance, double Height)> points)
+            IReadOnlyList<(double Distance, double Height)> points)
         {
             var line = new HeightLine(points);
             foreach (SolvedCorner solved in plan.Corners)

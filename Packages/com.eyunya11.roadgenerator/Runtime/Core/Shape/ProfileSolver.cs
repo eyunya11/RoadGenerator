@@ -29,6 +29,12 @@ namespace RoadGenerator.Core
                 }
             }
 
+            return Solve(points, standard);
+        }
+
+        /// <param name="points">距離の順。両端を含む。</param>
+        internal static HeightProfile Solve(List<(double Distance, double Height)> points, DesignStandard standard)
+        {
             RemoveUnbent(points);
             return Round(points, standard);
         }

@@ -350,7 +350,7 @@ namespace RoadGenerator.Core
             }
 
             bool isFinite = nodes.Values.All(position => position.IsFinite) && lines.Values.All(line =>
-                line.Corners.All(corner => corner.IsFinite) && line.Heights.All(height => height.IsFinite));
+                line.Corners.All(corner => corner.IsFinite) && (line.Heights == null || line.Heights.All(height => height.IsFinite)));
             if (!isFinite)
             {
                 return EditResult.Failed(EditError.NotFinite);
@@ -367,7 +367,8 @@ namespace RoadGenerator.Core
             return Apply(
                 moved,
                 lines.ToDictionary(line => line.Key, line => line.Value.Corners.Select(corner => corner.Clone()).ToList()),
-                lines.ToDictionary(line => line.Key, line => line.Value.Heights.Select(height => height.Clone()).ToList()));
+                lines.Where(line => line.Value.Heights != null).ToDictionary(
+                    line => line.Key, line => line.Value.Heights.Select(height => height.Clone()).ToList()));
         }
 
         /// <param name="nodes">端の行き先。</param>
