@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 42f62aec2af4997488d171a2ca531183, type: 3}
+  m_Name: RoadMaterialSet
+  m_EditorClassIdentifier: RoadGenerator.UnityRuntime::RoadGenerator.UnityRuntime.RoadMaterialSet
+  _asphalt: {fileID: 2100000, guid: 5b2b2f9134360944db37fda44c75b17c, type: 2}
+  _whiteLine: {fileID: 2100000, guid: b50a70390940c7145842b9c82fb95c23, type: 2}
+  _orangeLine: {fileID: 2100000, guid: eabe0c006d426ea4b98c20ec824d0a3d, type: 2}
+  _kerb: {fileID: 2100000, guid: ec50490780b1b0e4a8eaf826d74fc148, type: 2}
+  _sidewalk: {fileID: 2100000, guid: 19ec4b736757a7141bd5bba01d0f83d3, type: 2}
+  _median: {fileID: 2100000, guid: 461d02de3124cdd4bb961ac391d3cf00, type: 2}
+  _gutter: {fileID: 2100000, guid: a81cdd9f8cb048e4da38ba19caa885ce, type: 2}
+  _side: {fileID: 2100000, guid: 7a56d18d95d79994a802b243069aec1b, type: 2}
+  _missing: {fileID: 2100000, guid: d9e05a17b05cd1b4e82d2127d73d412d, type: 2}
