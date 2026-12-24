@@ -17,7 +17,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-type-editor`（`main` から作成）。PRはまだない。
+- ブランチ: `feature/road-type-editor`。[PR #7](https://github.com/eyunya11/RoadGenerator/pull/7) のマージ待ち。
 
 ## 次にやること
 
