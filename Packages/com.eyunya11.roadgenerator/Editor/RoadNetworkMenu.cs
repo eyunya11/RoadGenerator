@@ -1,5 +1,6 @@
 using RoadGenerator.UnityRuntime;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace RoadGenerator.UnityEditorTools
@@ -10,10 +11,15 @@ namespace RoadGenerator.UnityEditorTools
         private const string Standard = "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard/";
 
         /// <summary>付属の種類と材質が入った、空の道路網を置く。</summary>
-        /// <param name="parent">入れる先。null なら、シーンのいちばん上に置く。</param>
+        /// <param name="parent">入れる先。null なら、開いているシーンかプレハブのいちばん上に置く。</param>
         public static GameObject Create(GameObject parent)
         {
             var created = new GameObject("道路網");
+            if (parent == null)
+            {
+                StageUtility.PlaceGameObjectInCurrentStage(created);
+            }
+
             GameObjectUtility.SetParentAndAlign(created, parent);
             var component = created.AddComponent<RoadNetworkComponent>();
             component.Types = AssetDatabase.LoadAssetAtPath<RoadTypeCatalog>(Standard + "RoadTypeCatalog.asset");

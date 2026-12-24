@@ -27,9 +27,14 @@ namespace RoadGenerator.UnityEditorTools.Tests
             yield return null;
             Assert.That(RoadTestScene.Roads(Component), Has.Length.EqualTo(3));
 
-            Component.enabled = false;
+            // 消した道路は、同じフレームでも当たらない。
+            Component.Edit(editor => editor.RemoveRoad(Component.Network.Roads[1].Id));
+            Physics.SyncTransforms();
+            Assert.That(Physics.Raycast(new Vector3(40, 50, 100), Vector3.down), Is.False);
+
+            Component.gameObject.SetActive(false);
             yield return null;
-            Assert.That(RoadTestScene.Roads(Component), Is.Empty);
+            Assert.That(RoadTestScene.MeshCount, Is.Zero);
 
             yield return new ExitPlayMode();
             Assert.That(RoadTestScene.Roads(Component), Has.Length.EqualTo(2));

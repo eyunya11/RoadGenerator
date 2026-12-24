@@ -13,6 +13,9 @@ namespace RoadGenerator.UnityRuntime
     [AddComponentMenu("Road Generator/道路網")]
     public sealed class RoadNetworkComponent : MonoBehaviour
     {
+        /// <summary>設定画面で入れられる、区切る長さの下限（m）。短すぎると、部品が増えて動かなくなる。</summary>
+        private const double ShortestChunk = 10;
+
         private static readonly RoadTypeLibrary StandardTypes = new RoadTypeLibrary(StandardRoadTypes.All);
 
         // 種類や材質のアセットが変わったときに、作り直す相手。
@@ -26,6 +29,7 @@ namespace RoadGenerator.UnityRuntime
         [SerializeField] private bool _hasColliders = true;
 
         [NonSerialized] private bool _isDirty;
+        [NonSerialized] private int _shownLayer;
         [NonSerialized] private IReadOnlyList<NetworkProblem> _problems;
         [NonSerialized] private string _reported = "";
 
@@ -34,7 +38,7 @@ namespace RoadGenerator.UnityRuntime
             get => _network;
             set
             {
-                _network = value;
+                _network = value ?? throw new ArgumentNullException(nameof(value));
                 RebuildAll();
             }
         }
@@ -66,7 +70,7 @@ namespace RoadGenerator.UnityRuntime
             get => _quality;
             set
             {
-                _quality = value;
+                _quality = value ?? throw new ArgumentNullException(nameof(value));
                 RebuildAll();
             }
         }
@@ -91,7 +95,7 @@ namespace RoadGenerator.UnityRuntime
 
         private IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
 
-        /// <summary>道路を引く。</summary>
+        /// <summary>道路を引く。Ctrl+Zと保存については、<see cref="Edit"/> を参照。</summary>
         /// <param name="points">道路網から見た位置（ローカル座標）。途中の点は角になる。</param>
         /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
         public EditResult AddRoad(string typeId, IReadOnlyList<Vector3> points)
@@ -100,7 +104,12 @@ namespace RoadGenerator.UnityRuntime
             return Edit(editor => editor.AddRoad(typeId, converted));
         }
 
-        /// <summary>道路網を編集し、変わった道路だけを作り直す。断られたときは何も変えない。</summary>
+        /// <summary>
+        /// 道路網を編集し、変わった道路だけを作り直す。断られた操作は何も変えない。
+        /// エディタから使うときは、先に <c>Undo.RecordObject</c> を呼ぶ。呼ばないと、Ctrl+Zで戻せず、
+        /// シーンに未保存の印も付かない。
+        /// </summary>
+        /// <param name="edit">いくつ操作してもよい。返した結果が、そのまま戻り値になる。</param>
         /// <exception cref="InvalidOperationException"><see cref="CanEdit"/> が false。</exception>
         public EditResult Edit(Func<RoadNetworkEditor, EditResult> edit)
         {
@@ -109,13 +118,19 @@ namespace RoadGenerator.UnityRuntime
                 throw new InvalidOperationException("新しい版で保存された道路網は編集できません。");
             }
 
-            EditResult result = edit(new RoadNetworkEditor(_network, TypeSource));
-            Rebuild(result.ChangedRoadIds);
-            return result;
+            var editor = new RoadNetworkEditor(_network, TypeSource);
+            try
+            {
+                return edit(editor);
+            }
+            finally
+            {
+                Rebuild(editor.ChangedRoadIds);
+            }
         }
 
         /// <summary>指定した道路だけを作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
-        public void Rebuild(IReadOnlyList<int> roadIds)
+        public void Rebuild(IEnumerable<int> roadIds)
         {
             _problems = null;
             if (!isActiveAndEnabled || !CanEdit)
@@ -123,8 +138,9 @@ namespace RoadGenerator.UnityRuntime
                 return;
             }
 
-            RemoveViews(view => roadIds.Contains(view.RoadId));
-            foreach (int id in roadIds)
+            var ids = new HashSet<int>(roadIds);
+            RemoveViews(view => ids.Contains(view.RoadId));
+            foreach (int id in ids)
             {
                 Road road = _network.FindRoad(id);
                 if (road != null)
@@ -139,6 +155,7 @@ namespace RoadGenerator.UnityRuntime
         {
             _isDirty = false;
             _problems = null;
+            _shownLayer = gameObject.layer;
             if (!isActiveAndEnabled)
             {
                 return;
@@ -155,6 +172,16 @@ namespace RoadGenerator.UnityRuntime
             {
                 Show(road);
             }
+        }
+
+        /// <summary>次の Update で、すべての道路を作り直す。部品を作れない OnValidate の中からも呼べる。</summary>
+        public void MarkDirty()
+        {
+            _isDirty = true;
+            _problems = null;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
+#endif
         }
 
         /// <summary>種類か材質のアセットが変わったときに呼ぶ。</summary>
@@ -185,23 +212,20 @@ namespace RoadGenerator.UnityRuntime
             RemoveViews(view => true);
         }
 
-        private void OnValidate() => MarkDirty();
+        private void OnValidate()
+        {
+            _quality.ChunkLength = Math.Max(ShortestChunk, _quality.ChunkLength);
+            MarkDirty();
+        }
+
+        private void Reset() => MarkDirty();
 
         private void Update()
         {
-            if (_isDirty)
+            if (_isDirty || _shownLayer != gameObject.layer)
             {
                 RebuildAll();
             }
-        }
-
-        // OnValidate の中では部品を作れないので、次の Update まで待つ。
-        private void MarkDirty()
-        {
-            _isDirty = true;
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
-#endif
         }
 
         private void Show(Road road)

@@ -132,6 +132,102 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(3));
         }
 
+        [Test]
+        public void TwoEditsAtOnce_AreBothShown()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            EditResult result = component.Edit(editor =>
+            {
+                editor.AddRoad(RoadTestScene.City, new[] { new Vec3(0, 0, 200), new Vec3(50, 0, 200) });
+                return editor.RemoveRoad(99);
+            });
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(component.Network.Roads, Has.Count.EqualTo(3));
+            Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(3));
+        }
+
+        [Test]
+        public void RepeatedIds_ShowEachRoadOnce()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            int id = component.Network.Roads[0].Id;
+            component.Rebuild(new[] { id, id });
+
+            Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(2));
+        }
+
+        [UnityTest]
+        public IEnumerator Reset_ClearsTheRoads()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Unsupported.SmartReset(component);
+            yield return null;
+
+            Assert.That(component.Network.Roads, Is.Empty);
+            Assert.That(RoadTestScene.Roads(component), Is.Empty);
+        }
+
+        [UnityTest]
+        public IEnumerator ChangingTheLayer_ChangesTheRoads()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            component.gameObject.layer = 8;
+            EditorApplication.QueuePlayerLoopUpdate();
+            yield return null;
+
+            Assert.That(component.GetComponentsInChildren<Transform>().Select(part => part.gameObject.layer),
+                Is.All.EqualTo(8));
+        }
+
+        [Test]
+        public void FixingADisabledNetwork_ClearsTheProblems()
+        {
+            RoadNetwork network = RoadTestScene.TwoRoads();
+            RoadNetworkComponent component = RoadTestScene.Show(network);
+            component.Types = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            component.enabled = false;
+            Assert.That(component.Problems, Has.Count.EqualTo(2));
+
+            var fields = new SerializedObject(component);
+            fields.FindProperty("_types").objectReferenceValue = null;
+            fields.ApplyModifiedProperties();
+            Assert.That(component.Problems, Is.Empty);
+        }
+
+        [Test]
+        public void TinyChunks_AreNotAcceptedInTheInspector()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            var fields = new SerializedObject(component);
+            fields.FindProperty("_quality.ChunkLength").doubleValue = 1;
+            fields.ApplyModifiedProperties();
+
+            Assert.That(component.Quality.ChunkLength, Is.EqualTo(10));
+        }
+
+        [UnityTest]
+        public IEnumerator DeletingAType_ShowsTheMissingType()
+        {
+            var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
+            asset.Type = StandardRoadTypes.All.Single(type => type.Id == RoadTestScene.City);
+            AssetDatabase.CreateAsset(asset, TypePath);
+            var catalog = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            catalog.Types.Add(asset);
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            component.Types = catalog;
+            Assert.That(component.Problems, Is.Empty);
+
+            AssetDatabase.DeleteAsset(TypePath);
+            for (int i = 0; i < 3; i++)
+            {
+                yield return null;
+            }
+
+            Assert.That(component.Problems, Has.Count.EqualTo(2));
+            Assert.That(Width(component), Is.EqualTo(4).Within(1e-3f));
+        }
+
         [UnityTest]
         public IEnumerator Undo_BringsTheRoadsBack()
         {

@@ -62,6 +62,21 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void ChangedRoadIds_CollectsEveryEdit()
+        {
+            int first = Add(City, (0, 0), (50, 0));
+            int second = Add(City, (0, 100), (50, 100));
+            Use(_network);
+            Assert.That(_editor.ChangedRoadIds, Is.Empty);
+
+            _editor.RemoveRoad(first);
+            _editor.MoveNode(_network.FindRoad(second).EndNodeId, new Vec3(80, 0, 100));
+            _editor.RemoveRoad(99);
+
+            Assert.That(_editor.ChangedRoadIds, Is.EquivalentTo(new[] { first, second }));
+        }
+
+        [Test]
         public void ConnectingTwoRoads_MergesAllThree()
         {
             int first = Add(City, (0, 0), (50, 0));

@@ -33,10 +33,12 @@
 
 ## Unityでの表示の使い方と決まり（引く道具を作るときに要る）
 
-- シーンに置くのは `RoadNetworkComponent`。編集は `Edit(editor => …)` か `AddRoad` で行い、変わった道路だけが作り直される。Ctrl+Zに入れるときは、先に `Undo.RecordObject(component, …)` を呼ぶ。
+- シーンに置くのは `RoadNetworkComponent`。編集は `Edit(editor => …)` か `AddRoad` で行い、変わった道路だけが作り直される。1回の `Edit` の中で、いくつ操作してもよい。Ctrl+Zに入れるときは、先に `Undo.RecordObject(component, …)` を呼ぶ。
 - 表示の部品（`RoadView`）は保存しない。`OnEnable` で作り、`OnDisable` で全部消す。複製で写った部品は、複製先の `OnEnable` で消える。
 - 元に戻すと `OnValidate` から全部を作り直す。大きな道路網では遅くなる見込みなので、「引く道具」で変わった道路だけにする。
-- `OnValidate` の中では部品を作れない。印を付けて、次の `Update` で作り直す。
+- `OnValidate` の中では部品を作れない。`MarkDirty` で印を付けて、次の `Update` で作り直す。
+- 種類や材質をコードから変えたときは、`RebuildAll` を呼ぶ。アセットを消したときは `DeletedAssetWatcher` が作り直す。
+- 新しい版の道路網を開いている間は、そのシーンの保存と、名前を付けた保存を止める（`NewerVersionSaveGuard`）。どのシーンの保存かは分からないので、同時に開いたほかの新しいシーンの初回の保存も止まる。プレハブの保存は止めない。
 - 150 mと500 mで粗い形に切り替わる（視野角60度、Unityの品質設定のLOD Biasが1のとき。2なら倍の距離）。
 - 種類の一覧と材質は、`Runtime/Unity/Standard/` に付属のものがある。Coreの `StandardRoadTypes` を変えたら、`StandardAssetBuilder.Build` で作り直す（ずれるとテストが失敗する）。
 - 再生中（`EnterPlayMode`）のテストは、読み込み直しでテストの変数が消える。ラムダで変数を使う処理は、別のメソッドに分ける。

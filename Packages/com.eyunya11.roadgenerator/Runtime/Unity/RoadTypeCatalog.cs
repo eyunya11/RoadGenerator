@@ -10,7 +10,10 @@ namespace RoadGenerator.UnityRuntime
     {
         [SerializeField] private List<RoadTypeAsset> _types = new List<RoadTypeAsset>();
 
-        /// <summary>空の欄があってもよい。同じ番号の種類があれば、先のものを使う。</summary>
+        /// <summary>
+        /// 空の欄があってもよい。同じ番号の種類があれば、先のものを使う。
+        /// コードから変えたら、道路網の <see cref="RoadNetworkComponent.RebuildAll"/> を呼ぶ。
+        /// </summary>
         public List<RoadTypeAsset> Types => _types;
 
         public RoadType Find(string id)

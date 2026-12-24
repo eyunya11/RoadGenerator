@@ -18,6 +18,8 @@ namespace RoadGenerator.UnityRuntime
                 NetworkProblemKind.MissingType =>
                     "種類が見つからないか、種類の設定がおかしいため、代わりの種類で表示しています",
                 NetworkProblemKind.InvalidNumber => "数値でない値があります",
+                NetworkProblemKind.DuplicateId when problem.RoadId != 0 && problem.NodeId != 0 =>
+                    "点と道路が同じ番号を使っています",
                 NetworkProblemKind.DuplicateId => "同じ番号が2つ以上あります。先にあるものだけを使います",
                 NetworkProblemKind.MissingHostRoad => "付いている道路がありません",
                 _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, null),

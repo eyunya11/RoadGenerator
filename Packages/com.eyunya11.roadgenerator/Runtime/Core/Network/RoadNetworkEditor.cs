@@ -18,6 +18,7 @@ namespace RoadGenerator.Core
 
         private readonly RoadNetwork _network;
         private readonly IRoadTypeSource _types;
+        private readonly SortedSet<int> _changedRoadIds = new SortedSet<int>();
 
         public RoadNetworkEditor(RoadNetwork network, IRoadTypeSource types)
         {
@@ -31,6 +32,9 @@ namespace RoadGenerator.Core
                 network.NextId = Math.Max(network.NextId, last + 1);
             }
         }
+
+        /// <summary>この編集で変わったすべての道路の番号。小さい順。消えた道路も入る。</summary>
+        public IReadOnlyCollection<int> ChangedRoadIds => _changedRoadIds;
 
         /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。</summary>
         public EditResult AddRoad(string typeId, IReadOnlyList<Vec3> points)
@@ -67,7 +71,7 @@ namespace RoadGenerator.Core
 
             // 引いた道路の番号は、まだ誰にも知らせていない。まとまって消えたら、知らせない。
             removed.Remove(road.Id);
-            return EditResult.Done(merged.Id, Propagate(merged.Id).Concat(removed));
+            return Done(merged.Id, Propagate(merged.Id).Concat(removed));
         }
 
         /// <summary>道路を消す。付いていた枝道の端は、その場所に残る。</summary>
@@ -88,7 +92,7 @@ namespace RoadGenerator.Core
                 node.OnRoadDistance = 0;
             }
 
-            return EditResult.Done(roadId, new[] { roadId });
+            return Done(roadId, new[] { roadId });
         }
 
         public EditResult SetType(int roadId, string typeId)
@@ -141,7 +145,7 @@ namespace RoadGenerator.Core
             propagation.Remember(ids);
             node.Position = moved.Position;
             node.OnRoadDistance = moved.OnRoadDistance;
-            return EditResult.Done(0, propagation.Run(ids));
+            return Done(0, propagation.Run(ids));
         }
 
         /// <summary>道路の端を、共有している点や、付いている道路から切り離す。</summary>
@@ -165,7 +169,7 @@ namespace RoadGenerator.Core
             }
 
             RemoveUnusedNode(nodeId);
-            return EditResult.Done(roadId, new[] { roadId });
+            return Done(roadId, new[] { roadId });
         }
 
         /// <param name="index">足したあとの、角の並びでの番号。</param>
@@ -252,7 +256,7 @@ namespace RoadGenerator.Core
             var propagation = new RoadPropagation(_network, _types);
             propagation.Remember(new[] { road.Id });
             edit();
-            return EditResult.Done(road.Id, propagation.Run(new[] { road.Id }));
+            return Done(road.Id, propagation.Run(new[] { road.Id }));
         }
 
         private IEnumerable<int> Propagate(int roadId) =>
@@ -275,6 +279,13 @@ namespace RoadGenerator.Core
                     points.Add(node.Position);
                 }
             }
+        }
+
+        private EditResult Done(int roadId, IEnumerable<int> changedRoadIds)
+        {
+            EditResult result = EditResult.Done(roadId, changedRoadIds);
+            _changedRoadIds.UnionWith(result.ChangedRoadIds);
+            return result;
         }
 
         private int TakeId() => _network.NextId++;

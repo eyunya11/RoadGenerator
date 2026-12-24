@@ -9,6 +9,7 @@ namespace RoadGenerator.UnityRuntime
     {
         [SerializeField] private RoadType _type = new RoadType();
 
+        /// <summary>コードから変えたら、道路網の <see cref="RoadNetworkComponent.RebuildAll"/> を呼ぶ。</summary>
         public RoadType Type
         {
             get => _type;

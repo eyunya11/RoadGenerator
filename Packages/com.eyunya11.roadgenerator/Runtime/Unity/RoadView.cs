@@ -8,6 +8,8 @@ using Object = UnityEngine.Object;
 namespace RoadGenerator.UnityRuntime
 {
     /// <summary>道路1本分の表示。シーンには保存しない。</summary>
+    [ExecuteAlways]
+    [AddComponentMenu("")]
     internal sealed class RoadView : MonoBehaviour
     {
         private const HideFlags Generated = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild
@@ -57,13 +59,27 @@ namespace RoadGenerator.UnityRuntime
 
         public void Remove()
         {
+            if (Application.isPlaying)
+            {
+                // Destroy で消えるのはフレームの終わりなので、それまで当たり判定が残らないようにする。
+                foreach (MeshCollider part in GetComponentsInChildren<MeshCollider>())
+                {
+                    part.enabled = false;
+                }
+            }
+
+            Remove(gameObject);
+        }
+
+        // プレハブを元に戻したときなど、Remove を通らずに消えることもある。
+        private void OnDestroy()
+        {
             foreach (Mesh mesh in _meshes)
             {
-                Destroy(mesh, Application.isPlaying);
+                Remove(mesh);
             }
 
             _meshes.Clear();
-            Destroy(gameObject, Application.isPlaying);
         }
 
         private GameObject AddChunk(RoadMeshChunk[] levels, Func<SurfaceKind, Material> materialFor)
@@ -107,11 +123,11 @@ namespace RoadGenerator.UnityRuntime
             return created;
         }
 
-        private static void Destroy(Object target, bool isPlaying)
+        private static void Remove(Object target)
         {
-            if (isPlaying)
+            if (Application.isPlaying)
             {
-                Object.Destroy(target);
+                Destroy(target);
             }
             else
             {

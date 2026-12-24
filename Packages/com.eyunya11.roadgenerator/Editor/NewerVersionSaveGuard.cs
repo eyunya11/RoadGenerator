@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 using RoadGenerator.UnityRuntime;
 using UnityEditor;
@@ -15,29 +14,31 @@ namespace RoadGenerator.UnityEditorTools
     {
         private static string[] OnWillSaveAssets(string[] paths)
         {
-            string[] blocked = paths.Intersect(NewerScenePaths()).ToArray();
+            Scene[] scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
+            string[] newer = scenes.Where(HasNewerNetwork).Select(scene => scene.path).ToArray();
+            if (newer.Length == 0)
+            {
+                return paths;
+            }
+
+            // 開いているシーンのものではない行き先は、名前を付けた保存かもしれない。どのシーンかは分からないので止める。
+            string[] blocked = paths
+                .Where(path => newer.Contains(path)
+                    || (path.EndsWith(".unity") && scenes.All(scene => scene.path != path)))
+                .ToArray();
             foreach (string path in blocked)
             {
                 Debug.LogError(
-                    $"{path} には、新しい版のRoad Generatorで作られた道路網があるため、保存しませんでした。"
+                    $"新しい版のRoad Generatorで作られた道路網が開かれているため、{path} を保存しませんでした。"
                     + "Road Generatorを更新してください。");
             }
 
             return paths.Except(blocked).ToArray();
         }
 
-        private static IEnumerable<string> NewerScenePaths()
-        {
-            for (int i = 0; i < SceneManager.sceneCount; i++)
-            {
-                Scene scene = SceneManager.GetSceneAt(i);
-                if (scene.isLoaded && scene.GetRootGameObjects()
-                    .SelectMany(root => root.GetComponentsInChildren<RoadNetworkComponent>(true))
-                    .Any(component => !component.CanEdit))
-                {
-                    yield return scene.path;
-                }
-            }
-        }
+        private static bool HasNewerNetwork(Scene scene) =>
+            scene.isLoaded && scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<RoadNetworkComponent>(true))
+                .Any(component => !component.CanEdit);
     }
 }

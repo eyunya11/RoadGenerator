@@ -78,8 +78,19 @@ namespace RoadGenerator.UnityEditorTools.Tests
             LODGroup[] chunks = RoadTestScene.Chunks(component);
 
             Assert.That(chunks, Has.Length.GreaterThan(8));
-            Assert.That(chunks.SelectMany(chunk => chunk.GetLODs()).Select(level => level.renderers.Length),
-                Is.All.EqualTo(1));
+            var types = new RoadTypeLibrary(StandardRoadTypes.All);
+            Road road = network.Roads[0];
+            RoadShape shape = RoadShapeBuilder.Build(network, road, types);
+            MeshQuality[] qualities =
+            {
+                MeshQuality.Realistic, MeshQuality.Realistic.AtLevel(1), MeshQuality.Realistic.AtLevel(2),
+                MeshQuality.Collision,
+            };
+            double[][] starts = qualities.Select(quality => RoadMeshBuilder
+                .Build(shape, types.Find(road.TypeId), road.Ranges, quality).Chunks
+                .Select(chunk => chunk.StartDistance).ToArray()).ToArray();
+            Assert.That(starts[0], Has.Length.EqualTo(chunks.Length));
+            Assert.That(starts, Is.All.EqualTo(starts[0]));
         }
 
         [Test]
@@ -221,6 +232,44 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(prefab.transform.childCount, Is.Zero);
             Assert.That(RoadTestScene.Roads(component), Has.Length.EqualTo(1));
+        }
+
+        [Test]
+        public void RevertingAPrefab_LeavesNoMeshes()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(Straight(50));
+            GameObject instance = component.gameObject;
+            PrefabUtility.SaveAsPrefabAssetAndConnect(instance, PrefabPath, InteractionMode.AutomatedAction);
+            instance.GetComponent<RoadNetworkComponent>().RebuildAll();
+            int before = RoadTestScene.MeshCount;
+            for (int i = 0; i < 3; i++)
+            {
+                instance.name = "Changed";
+                PrefabUtility.RevertPrefabInstance(instance, InteractionMode.AutomatedAction);
+            }
+
+            Assert.That(RoadTestScene.MeshCount, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void NullValues_AreRefusedBeforeAnythingChanges()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(Straight(50));
+
+            Assert.That(() => component.Network = null, Throws.ArgumentNullException);
+            Assert.That(() => component.Quality = null, Throws.ArgumentNullException);
+            Assert.That(component.Network.Roads, Has.Count.EqualTo(1));
+            Assert.That(component.Quality, Is.Not.Null);
+        }
+
+        [Test]
+        public void SharedNumberOfANodeAndARoad_IsExplained()
+        {
+            string roads = ProblemText.For(new NetworkProblem(NetworkProblemKind.DuplicateId, 3, 0));
+            string both = ProblemText.For(new NetworkProblem(NetworkProblemKind.DuplicateId, 3, 3));
+
+            Assert.That(roads, Does.Contain("先にある"));
+            Assert.That(both, Does.Not.Contain("先にある"));
         }
 
         [Test]

@@ -41,12 +41,12 @@ namespace RoadGenerator.UnityEditorTools
             presets.Add(new Button(() => SetQuality(component, MeshQuality.Realistic)) { text = "リアル寄り" });
             presets.Add(new Button(() => SetQuality(component, MeshQuality.Simple)) { text = "低品質寄り" });
             quality.Add(presets);
-            AddField(quality, "_quality.CurveError", "カーブのずれの上限（m）");
+            AddNumber(quality, "_quality.CurveError", "カーブのずれの上限（m）");
             AddField(quality, "_quality.Crown", "車道の中央を高くする");
             AddField(quality, "_quality.KerbShape", "縁石の段差");
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
-            AddField(quality, "_quality.ChunkLength", "区切る長さ（m）");
+            AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
             return root;
 
@@ -61,6 +61,15 @@ namespace RoadGenerator.UnityEditorTools
                 problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
                 problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
+        }
+
+        // 打っている途中の数で作り直さないように、入力が終わってから反映する。
+        private void AddNumber(VisualElement parent, string path, string label)
+        {
+            var field = new DoubleField(label) { isDelayed = true };
+            field.AddToClassList(DoubleField.alignedFieldUssClassName);
+            field.BindProperty(serializedObject.FindProperty(path));
+            parent.Add(field);
         }
 
         private void AddField(VisualElement parent, string path, string label) =>

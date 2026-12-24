@@ -17,6 +17,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
     public class RoadEditorToolsTests
     {
         private const string ScenePath = "Assets/RoadEditorToolsTests.unity";
+        private const string OtherScenePath = "Assets/RoadEditorToolsTests2.unity";
+        private const string PrefabPath = "Assets/RoadEditorToolsTests.prefab";
 
         [SetUp]
         public void SetUp() => EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -26,6 +28,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             AssetDatabase.DeleteAsset(ScenePath);
+            AssetDatabase.DeleteAsset(OtherScenePath);
+            AssetDatabase.DeleteAsset(PrefabPath);
         }
 
         [Test]
@@ -84,8 +88,12 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void NewerScene_IsNotOverwritten()
         {
-            SaveScene(RoadNetwork.CurrentVersion + 1);
-            string before = File.ReadAllText(ScenePath);
+            SaveScene();
+            string before = File.ReadAllText(ScenePath).Replace(
+                $"Version: {RoadNetwork.CurrentVersion}\n", $"Version: {RoadNetwork.CurrentVersion + 1}\n");
+            File.WriteAllText(ScenePath, before);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.ImportAsset(ScenePath, ImportAssetOptions.ForceUpdate);
             Scene scene = EditorSceneManager.OpenScene(ScenePath);
             new GameObject("Added");
             EditorSceneManager.MarkSceneDirty(scene);
@@ -93,12 +101,17 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(EditorSceneManager.SaveScene(scene), Is.False);
             Assert.That(File.ReadAllText(ScenePath), Is.EqualTo(before));
+
+            // 名前を付けて保存しても、知らないデータが欠けたファイルができてしまう。
+            LogAssert.Expect(LogType.Error, new Regex("新しい版"));
+            Assert.That(EditorSceneManager.SaveScene(scene, OtherScenePath), Is.False);
+            Assert.That(File.Exists(OtherScenePath), Is.False);
         }
 
         [Test]
         public void CurrentScene_IsSavedAsUsual()
         {
-            SaveScene(RoadNetwork.CurrentVersion);
+            SaveScene();
             Scene scene = SceneManager.GetActiveScene();
             new GameObject("Added");
 
@@ -106,11 +119,23 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(File.ReadAllText(ScenePath), Does.Contain("Added"));
         }
 
-        private static void SaveScene(int version)
+        [Test]
+        public void Menu_PutsTheNetworkInTheOpenPrefab()
         {
-            RoadNetwork network = RoadTestScene.TwoRoads();
-            network.Version = version;
-            RoadTestScene.Show(network);
+            GameObject source = new GameObject("Prefab");
+            PrefabUtility.SaveAsPrefabAsset(source, PrefabPath);
+            PrefabStage stage = PrefabStageUtility.OpenPrefab(PrefabPath);
+            GameObject created = RoadNetworkMenu.Create(null);
+            bool isInPrefab = created.scene == stage.scene;
+            stage.ClearDirtiness();
+            StageUtility.GoToMainStage();
+
+            Assert.That(isInPrefab, Is.True);
+        }
+
+        private static void SaveScene()
+        {
+            RoadTestScene.Show(RoadTestScene.TwoRoads());
             Assert.That(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath), Is.True);
         }
     }

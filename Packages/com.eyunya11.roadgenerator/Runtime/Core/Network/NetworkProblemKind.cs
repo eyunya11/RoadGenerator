@@ -15,7 +15,7 @@ namespace RoadGenerator.Core
         /// <summary>数値でない値か、無限大がある。</summary>
         InvalidNumber,
 
-        /// <summary>同じ番号の点か道路が2つ以上ある。先にあるものだけを使う。</summary>
+        /// <summary>同じ番号が2つ以上ある。点どうし、道路どうしなら、先にあるものだけを使う。</summary>
         DuplicateId,
 
         /// <summary>点が付いている道路がない。</summary>
