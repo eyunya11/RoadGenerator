@@ -77,6 +77,61 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void AddRoad_KeepsTheGivenCorners()
+        {
+            var corner = new RoadCorner { Position = new Vec3(50, 0, 0), Mode = CornerMode.Fixed, Radius = 10 };
+            EditResult result = _editor.AddRoad(City, new Vec3(0, 0, 0), new[] { corner }, new Vec3(50, 0, 50));
+            corner.Radius = 99;
+
+            RoadCorner added = _network.FindRoad(result.RoadId).Corners.Single();
+            Assert.That(added.Mode, Is.EqualTo(CornerMode.Fixed));
+            Assert.That(added.Radius, Is.EqualTo(10));
+            Assert.That(Shape(result.RoadId).Plan.Corners.Single().Radius, Is.EqualTo(10).Within(1e-9));
+        }
+
+        [TestCase(0)]
+        [TestCase(50)]
+        public void AddRoad_DropsACornerOnTheEnd(double x)
+        {
+            var corner = new RoadCorner { Position = new Vec3(x, 0, 0) };
+            EditResult result = _editor.AddRoad(City, new Vec3(0, 0, 0), new[] { corner }, new Vec3(50, 0, 0));
+
+            Assert.That(_network.FindRoad(result.RoadId).Corners, Is.Empty);
+        }
+
+        [Test]
+        public void AddRoad_KeepsACornerThatPassesTheEndEarlier()
+        {
+            EditResult result = _editor.AddRoad(
+                City, Points((0, 0), (50, 0), (100, 0), (100, 50), (50, 50), (50, 0)));
+
+            Assert.That(_network.FindRoad(result.RoadId).Corners, Has.Count.EqualTo(4));
+        }
+
+        [Test]
+        public void AddRoad_RefusesABrokenCorner()
+        {
+            string before = ToJson(_network);
+            var corner = new RoadCorner { Position = new Vec3(50, 0, 0), Radius = double.NaN };
+            EditResult result = _editor.AddRoad(City, new Vec3(0, 0, 0), new[] { corner }, new Vec3(50, 0, 50));
+
+            Assert.That(result.Error, Is.EqualTo(EditError.NotFinite));
+            Assert.That(ToJson(_network), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void RoadWithoutACollider_IsNotMerged()
+        {
+            int first = Add(City, (0, 0), (50, 0));
+            _network.FindRoad(first).HasCollider = false;
+            int second = Add(City, (50, 0), (100, 0));
+
+            Assert.That(_network.Roads, Has.Count.EqualTo(2));
+            Assert.That(Start(second).Id, Is.EqualTo(End(first).Id));
+            Assert.That(_network.FindRoad(first).HasCollider, Is.False);
+        }
+
+        [Test]
         public void ConnectingTwoRoads_MergesAllThree()
         {
             int first = Add(City, (0, 0), (50, 0));
