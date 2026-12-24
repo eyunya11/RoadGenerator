@@ -1,0 +1,30 @@
+using System;
+using System.Collections.Generic;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>マウスが指している所と、引く途中の状態。</summary>
+    public sealed class SnapQuery
+    {
+        /// <summary>マウスから奥へ伸びる光線。</summary>
+        public Ray3 Ray { get; set; }
+
+        /// <summary>光線が地面に当たった位置。</summary>
+        public Vec3 Ground { get; set; }
+
+        /// <summary>地面からの上げ下げ。道路に吸い付いたときは使わない。</summary>
+        public double HeightOffset { get; set; }
+
+        /// <summary>吸い付く距離の目安（m）。画面での距離が、いつも同じになるように決める。</summary>
+        public double Reach { get; set; }
+
+        /// <summary>吸い付きを止めるか。</summary>
+        public bool IsFree { get; set; }
+
+        /// <summary>もう置いた点。</summary>
+        public IReadOnlyList<Vec3> Points { get; set; } = Array.Empty<Vec3>();
+
+        /// <summary>道路から引き始めたときの、その道路の向き。</summary>
+        public Vec2? StartDirection { get; set; }
+    }
+}
