@@ -17,7 +17,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-side-objects`。全体のレビューのあとにPRを作る。
+- ブランチ: `feature/road-side-objects`。PR #8（https://github.com/eyunya11/RoadGenerator/pull/8）。全体のレビューと直しは済み、ユーザーの確認とマージ待ち。
 
 ## 次にやること
 
