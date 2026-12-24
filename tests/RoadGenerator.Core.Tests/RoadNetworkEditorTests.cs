@@ -304,6 +304,112 @@ namespace RoadGenerator.Core.Tests
             Assert.That(node.Position.Y, Is.EqualTo(6).Within(0.01));
         }
 
+        [TestCase(0, 100)]
+        [TestCase(-100, 0)]
+        [TestCase(-60, -80)]
+        public void TurningARoad_KeepsRangesAndBranches(double x, double z)
+        {
+            int road = Add(Rural, (0, 0), (100, 0));
+            int branch = Add(City, (50, 0), (50, 40));
+            _network.FindRoad(road).Ranges.Add(new RoadRange { Kind = RangeKind.CenterLine, Start = 40, End = 60 });
+
+            _editor.MoveNode(End(road).Id, new Vec3(x, 0, z));
+
+            AssertRange(_network.FindRoad(road).Ranges.Single(), 40, 60);
+            AssertAttached(Start(branch));
+            Assert.That(Start(branch).OnRoadDistance, Is.EqualTo(50).Within(1e-6));
+
+            _editor.MoveNode(End(road).Id, new Vec3(100, 0, 0));
+
+            AssertRange(_network.FindRoad(road).Ranges.Single(), 40, 60);
+            Assert.That((Start(branch).Position - new Vec3(50, 0, 0)).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
+        public void ExtendingARoad_LeavesRangesAndBranchesInPlace([Values] bool atStart)
+        {
+            int road = Add(Rural, (0, 0), (100, 0));
+            int branch = Add(City, (70, 0), (70, 40));
+            _network.FindRoad(road).Ranges.Add(new RoadRange { Kind = RangeKind.CenterLine, Start = 20, End = 30 });
+
+            RoadNode end = atStart ? Start(road) : End(road);
+            _editor.MoveNode(end.Id, new Vec3(atStart ? -80 : 180, 0, 0));
+
+            double added = atStart ? 80 : 0;
+            AssertRange(_network.FindRoad(road).Ranges.Single(), 20 + added, 30 + added);
+            Assert.That((Start(branch).Position - new Vec3(70, 0, 0)).Length, Is.LessThan(1e-6));
+        }
+
+        [Test]
+        public void ShorteningARoad_SqueezesOnlyTheFarHalf()
+        {
+            int road = Add(Rural, (0, 0), (100, 0));
+            foreach ((double start, double end) in new[] { (5.0, 15.0), (50.0, 60.0), (85.0, 95.0) })
+            {
+                _network.FindRoad(road).Ranges.Add(
+                    new RoadRange { Kind = RangeKind.CenterLine, Start = start, End = end });
+            }
+
+            _editor.MoveNode(End(road).Id, new Vec3(40, 0, 0));
+
+            List<RoadRange> ranges = _network.FindRoad(road).Ranges;
+            AssertRange(ranges[0], 5, 15);
+            AssertRange(ranges[1], 27.5, 30);
+            AssertRange(ranges[2], 36.25, 38.75);
+        }
+
+        [Test]
+        public void MovingACorner_NeverErasesRanges()
+        {
+            int road = Add(City, (0, 0), (100, 0), (100, 100), (200, 100));
+            double length = Shape(road).Length;
+            for (double start = 0; start < length - 5; start += 5)
+            {
+                _network.FindRoad(road).Ranges.Add(
+                    new RoadRange { Kind = RangeKind.NoKerb, Start = start, End = start + 5 });
+            }
+
+            foreach ((double x, double z) in new[] { (100.0, 60.0), (20.0, 10.0), (90.0, 90.0), (-50.0, 40.0) })
+            {
+                RoadNetwork copy = _network.Clone();
+                new RoadNetworkEditor(copy, _types).MoveCorner(road, 0, new Vec3(x, 0, z));
+
+                List<RoadRange> ranges = copy.FindRoad(road).Ranges;
+                Assert.That(ranges.Select(r => r.End - r.Start), Has.All.GreaterThan(0.1), $"({x}, {z})");
+                Assert.That(ranges.Select(r => r.Start), Is.Ordered, $"({x}, {z})");
+            }
+        }
+
+        [Test]
+        public void AddingAndRemovingACorner_KeepsRanges()
+        {
+            int road = Add(Rural, (0, 0), (100, 0));
+            _network.FindRoad(road).Ranges.Add(new RoadRange { Kind = RangeKind.CenterLine, Start = 40, End = 60 });
+
+            _editor.AddCorner(road, 0, new Vec3(80, 0, 0));
+            AssertRange(_network.FindRoad(road).Ranges.Single(), 40, 60);
+
+            _editor.MoveCorner(road, 0, new Vec3(50, 0, 80));
+            _editor.RemoveCorner(road, 0);
+            RoadRange range = _network.FindRoad(road).Ranges.Single();
+            Assert.That(range.End - range.Start, Is.GreaterThan(5));
+        }
+
+        [Test]
+        public void RoadBetweenTwoPlacesOfOneRoad_DoesNotShrinkToNothing()
+        {
+            int road = Add(Rural, (0, 0), (100, 0));
+            int detour = Add(City, (30, 0), (30, 30), (70, 30), (70, 0));
+            for (int i = 0; i < 2; i++)
+            {
+                _editor.RemoveCorner(detour, 0);
+            }
+
+            _editor.MoveNode(End(road).Id, new Vec3(0, 0, 100));
+
+            Assert.That(Shape(detour).Length, Is.EqualTo(40).Within(1e-6));
+        }
+
         [Test]
         public void Range_DoesNotJumpToACrossingPart()
         {
@@ -551,6 +657,12 @@ namespace RoadGenerator.Core.Tests
         private RoadNode End(int road) => _network.FindNode(_network.FindRoad(road).EndNodeId);
 
         private RoadShape Shape(int road) => RoadShapeBuilder.Build(_network, _network.FindRoad(road), _types);
+
+        private static void AssertRange(RoadRange range, double start, double end)
+        {
+            Assert.That(range.Start, Is.EqualTo(start).Within(1e-6));
+            Assert.That(range.End, Is.EqualTo(end).Within(1e-6));
+        }
 
         private void AssertAttached(RoadNode node)
         {

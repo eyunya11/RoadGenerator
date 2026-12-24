@@ -5,14 +5,18 @@ namespace RoadGenerator.Core
     /// <summary>実際に作った角。距離は、道路の始点から中心線に沿って測る。</summary>
     public sealed class SolvedCorner
     {
-        internal SolvedCorner(int index, double turn)
+        internal SolvedCorner(int index, Vec2 position, double turn)
         {
             Index = index;
+            Position = position;
             Turn = turn;
         }
 
         /// <summary>元の角の並びでの番号。</summary>
         public int Index { get; }
+
+        /// <summary>角の点の位置。</summary>
+        public Vec2 Position { get; }
 
         /// <summary>曲がる角度。左へ曲がるとき正。</summary>
         public double Turn { get; }

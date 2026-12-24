@@ -10,16 +10,12 @@ namespace RoadGenerator.Core
         private const double DistanceWeight = 0.1;
         private const double AtEnd = 1e-9;
 
-        /// <param name="expected">元の場所にあたる距離の候補。空なら、近さだけで選ぶ。</param>
-        /// <returns>始点から測った距離。</returns>
-        public static double Find(RoadShape shape, Vec3 position, IReadOnlyList<double> expected) =>
-            Find(shape, position, expected, 0, shape.Plan.Segments.Count - 1);
-
         /// <summary>点を、付いている道路の上に置く。</summary>
         /// <param name="node">位置と、道路に沿った距離を書き換える。</param>
+        /// <param name="expected">元の場所にあたる距離。null なら、近さだけで選ぶ。</param>
         /// <returns>置く所がなければ false。点は変えない。</returns>
         public static bool TryPlace(
-            RoadNode node, Road host, RoadShape shape, Vec3 position, IReadOnlyList<double> expected)
+            RoadNode node, Road host, RoadShape shape, Vec3 position, double? expected)
         {
             // 自分自身に付いている端は、その端がある部品を除いて探す。除かないと、端そのものが見つかる。
             int first = host.StartNodeId == node.Id ? 1 : 0;
@@ -35,7 +31,7 @@ namespace RoadGenerator.Core
         }
 
         private static double Find(
-            RoadShape shape, Vec3 position, IReadOnlyList<double> expected, int first, int last)
+            RoadShape shape, Vec3 position, double? expected, int first, int last)
         {
             IReadOnlyList<PlanSegment> segments = shape.Plan.Segments;
             var distances = new double[segments.Count];
@@ -46,7 +42,7 @@ namespace RoadGenerator.Core
             {
                 distances[i] = segments[i].StartDistance + segments[i].NearestAlong(position.Plan);
                 gaps[i] = (shape.PointAt(distances[i]).Position - position).Length;
-                double score = gaps[i] + DistanceWeight * Shift(distances[i], expected);
+                double score = gaps[i] + DistanceWeight * Math.Abs(distances[i] - (expected ?? distances[i]));
                 if (score < bestScore)
                 {
                     best = i;
@@ -66,22 +62,6 @@ namespace RoadGenerator.Core
             }
 
             return distances[best];
-        }
-
-        private static double Shift(double distance, IReadOnlyList<double> expected)
-        {
-            if (expected.Count == 0)
-            {
-                return 0;
-            }
-
-            double shift = double.PositiveInfinity;
-            foreach (double candidate in expected)
-            {
-                shift = Math.Min(shift, Math.Abs(distance - candidate));
-            }
-
-            return shift;
         }
     }
 }

@@ -120,7 +120,7 @@ namespace RoadGenerator.Core
             RoadShape hostShape = host == null ? null : RoadShapeBuilder.Build(_network, host, _types);
             if (hostShape != null)
             {
-                RoadLocator.TryPlace(moved, host, hostShape, position, Array.Empty<double>());
+                RoadLocator.TryPlace(moved, host, hostShape, position, null);
             }
 
             Road[] roads = _network.Roads.Where(road => road.Uses(nodeId)).ToArray();
@@ -305,7 +305,7 @@ namespace RoadGenerator.Core
                 if (shape != null)
                 {
                     RoadNode placed = added.Clone();
-                    if (RoadLocator.TryPlace(placed, road, shape, position, Array.Empty<double>())
+                    if (RoadLocator.TryPlace(placed, road, shape, position, null)
                         && (placed.Position - position).Length <= SamePoint)
                     {
                         added.Position = placed.Position;
@@ -339,7 +339,7 @@ namespace RoadGenerator.Core
 
             RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
             RoadNode placed = node.Clone();
-            if (shape == null || !RoadLocator.TryPlace(placed, road, shape, node.Position, Array.Empty<double>()))
+            if (shape == null || !RoadLocator.TryPlace(placed, road, shape, node.Position, null))
             {
                 return;
             }
@@ -435,7 +435,7 @@ namespace RoadGenerator.Core
             foreach (RoadNode attached in _network.Nodes.Where(n => n.OnRoadId == kept.Id || n.OnRoadId == other.Id))
             {
                 DistanceMapper mapper = attached.OnRoadId == kept.Id ? keptMapper : otherMapper;
-                attached.OnRoadDistance = mapper.Expect(attached.OnRoadDistance)[0];
+                attached.OnRoadDistance = mapper.Map(attached.OnRoadDistance);
                 attached.OnRoadId = kept.Id;
             }
 

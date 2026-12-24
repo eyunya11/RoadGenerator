@@ -127,7 +127,7 @@ namespace RoadGenerator.Core
         {
             RoadNode placed = node.Clone();
             if (shape == null
-                || !RoadLocator.TryPlace(placed, road, shape, node.Position, new[] { node.OnRoadDistance })
+                || !RoadLocator.TryPlace(placed, road, shape, node.Position, node.OnRoadDistance)
                 || (placed.Position - node.Position).Length > SamePoint)
             {
                 node.OnRoadId = 0;
@@ -141,8 +141,17 @@ namespace RoadGenerator.Core
         private static bool Place(RoadNode node, Road host, RoadShape shape, DistanceMapper mapper)
         {
             Vec3 old = node.Position;
-            IReadOnlyList<double> expected = mapper?.Expect(node.OnRoadDistance) ?? new[] { node.OnRoadDistance };
-            if (RoadLocator.TryPlace(node, host, shape, old, expected) && (node.Position - old).Length > SamePlace)
+            if (mapper != null)
+            {
+                node.OnRoadDistance = mapper.Map(node.OnRoadDistance);
+                node.Position = shape.PointAt(node.OnRoadDistance).Position;
+            }
+            else
+            {
+                RoadLocator.TryPlace(node, host, shape, old, node.OnRoadDistance);
+            }
+
+            if ((node.Position - old).Length > SamePlace)
             {
                 return true;
             }

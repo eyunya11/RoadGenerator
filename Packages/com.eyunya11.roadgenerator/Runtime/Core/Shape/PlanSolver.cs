@@ -59,7 +59,7 @@ namespace RoadGenerator.Core
             {
                 double turn = Math.Atan2(
                     Vec2.Cross(directions[i], directions[i + 1]), Vec2.Dot(directions[i], directions[i + 1]));
-                solved[i] = new SolvedCorner(indexes[i], turn);
+                solved[i] = new SolvedCorner(indexes[i], points[i + 1], turn);
                 demands[i] = CreateDemand(corners[indexes[i]], turn, SmallestRadius(turn, leftWidth, rightWidth));
             }
 
