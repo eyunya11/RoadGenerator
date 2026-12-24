@@ -14,8 +14,22 @@ namespace RoadGenerator.Core
                 problems.Add(new NetworkProblem(NetworkProblemKind.NewerVersion, 0, 0));
             }
 
+            IEnumerable<int> ids = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id));
+            foreach (int id in ids.GroupBy(id => id).Where(same => same.Count() > 1).Select(same => same.Key))
+            {
+                problems.Add(new NetworkProblem(
+                    NetworkProblemKind.DuplicateId,
+                    network.FindRoad(id) == null ? 0 : id,
+                    network.FindNode(id) == null ? 0 : id));
+            }
+
             foreach (RoadNode node in network.Nodes)
             {
+                if (node.OnRoadId != 0 && network.FindRoad(node.OnRoadId) == null)
+                {
+                    problems.Add(new NetworkProblem(NetworkProblemKind.MissingHostRoad, 0, node.Id));
+                }
+
                 if (!node.Position.IsFinite || !Vec3.IsNumber(node.OnRoadDistance))
                 {
                     problems.Add(new NetworkProblem(NetworkProblemKind.InvalidNumber, 0, node.Id));

@@ -38,6 +38,30 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void NextIdThatWentBack_DoesNotReuseIds()
+        {
+            Add(City, (0, 0), (50, 0));
+            _network.NextId = 1;
+            Use(_network);
+            Add(City, (0, 100), (50, 100));
+
+            int[] ids = _network.Nodes.Select(n => n.Id).Concat(_network.Roads.Select(r => r.Id)).ToArray();
+            Assert.That(ids, Has.Length.EqualTo(6));
+            Assert.That(ids, Is.Unique);
+        }
+
+        [Test]
+        public void NewerNetwork_IsNotTouchedByTheEditor()
+        {
+            Add(City, (0, 0), (50, 0));
+            _network.NextId = 1;
+            _network.Version = RoadNetwork.CurrentVersion + 1;
+            Use(_network);
+
+            Assert.That(_network.NextId, Is.EqualTo(1));
+        }
+
+        [Test]
         public void ConnectingTwoRoads_MergesAllThree()
         {
             int first = Add(City, (0, 0), (50, 0));

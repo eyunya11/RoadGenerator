@@ -63,6 +63,41 @@ namespace RoadGenerator.Core.Tests
             Assert.That(RoadShapeBuilder.Build(network, network.Roads[0], Types), Is.Null);
         }
 
+        [Test]
+        public void TwoRoadsWithOneId_AreReportedOnce()
+        {
+            RoadNetwork network = Create();
+            network.Roads.Add(network.Roads[0].Clone());
+            NetworkProblem problem = RoadNetworkValidator.Validate(network, Types).Single();
+
+            Assert.That(problem.Kind, Is.EqualTo(NetworkProblemKind.DuplicateId));
+            Assert.That(problem.RoadId, Is.EqualTo(network.Roads[0].Id));
+            Assert.That(problem.NodeId, Is.Zero);
+        }
+
+        [Test]
+        public void NodeAndRoadWithOneId_AreReportedOnce()
+        {
+            RoadNetwork network = Create();
+            network.Roads[0].Id = network.Nodes[0].Id;
+            NetworkProblem problem = RoadNetworkValidator.Validate(network, Types).Single();
+
+            Assert.That(problem.Kind, Is.EqualTo(NetworkProblemKind.DuplicateId));
+            Assert.That(problem.RoadId, Is.EqualTo(network.Roads[0].Id));
+            Assert.That(problem.NodeId, Is.EqualTo(network.Nodes[0].Id));
+        }
+
+        [Test]
+        public void NodeOnAMissingRoad_IsReported()
+        {
+            RoadNetwork network = Create();
+            network.Nodes[1].OnRoadId = 99;
+            NetworkProblem problem = RoadNetworkValidator.Validate(network, Types).Single();
+
+            Assert.That(problem.Kind, Is.EqualTo(NetworkProblemKind.MissingHostRoad));
+            Assert.That(problem.NodeId, Is.EqualTo(network.Nodes[1].Id));
+        }
+
         private static NetworkProblemKind[] Kinds(RoadNetwork network) =>
             RoadNetworkValidator.Validate(network, Types).Select(p => p.Kind).ToArray();
 

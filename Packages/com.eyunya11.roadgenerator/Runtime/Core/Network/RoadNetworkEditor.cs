@@ -23,6 +23,13 @@ namespace RoadGenerator.Core
         {
             _network = network;
             _types = types;
+            if (network.Version <= RoadNetwork.CurrentVersion)
+            {
+                // 保存したファイルどうしを合わせると、使用中の番号より戻っていることがある。
+                int last = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id))
+                    .DefaultIfEmpty().Max();
+                network.NextId = Math.Max(network.NextId, last + 1);
+            }
         }
 
         /// <summary>道路を引く。端が、ほかの道路の端か途中に重なっていれば、そこにつなぐ。</summary>
