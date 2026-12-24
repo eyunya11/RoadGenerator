@@ -16,10 +16,10 @@ namespace RoadGenerator.Core
         /// <summary>道路の始点から測った距離。</summary>
         public double Distance { get; }
 
-        /// <summary>実際の半径（m）か勾配。勾配は、下り坂でも正の値にする。</summary>
+        /// <summary>実際の半径（m）、勾配、曲がる角度のどれか。勾配は、下り坂でも正の値にする。</summary>
         public double Value { get; }
 
-        /// <summary>比べた相手。目安の値、頼まれた半径、内側がとがらない最小の半径のどれか。</summary>
+        /// <summary>比べた相手。目安の値、頼まれた半径、内側がとがらない最小の半径、曲げられる最大の角度のどれか。</summary>
         public double Limit { get; }
     }
 }

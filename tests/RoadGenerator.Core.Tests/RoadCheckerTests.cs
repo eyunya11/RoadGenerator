@@ -68,6 +68,18 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void FoldedRoad_IsReported()
+        {
+            RoadType type = TestRoads.Type("residential");
+            RoadShape shape = TestRoads.Shape(
+                type, new Vec3(0, 0, 0), new Vec3(3000, 0, 0), new Vec3(0, 0, 0));
+            RoadWarning warning = RoadChecker.Check(shape, type).Single();
+
+            Assert.That(warning.Kind, Is.EqualTo(RoadWarningKind.Folded));
+            Assert.That(warning.Value, Is.EqualTo(System.Math.PI).Within(1e-9));
+        }
+
+        [Test]
         public void Warnings_AreInOrder()
         {
             RoadType type = TestRoads.Type("city-avenue");

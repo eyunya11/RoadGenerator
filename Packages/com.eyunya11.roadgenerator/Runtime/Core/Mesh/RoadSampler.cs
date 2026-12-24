@@ -12,6 +12,9 @@ namespace RoadGenerator.Core
         private const double SmallestError = 0.001;
         private const int DeepestSplit = 10;
 
+        /// <summary>となり合う断面の向きの差の上限（60度のcos）。</summary>
+        private const double WidestTurn = 0.5;
+
         /// <param name="curveError">道路の端と、分けたあとの直線との離れの上限。</param>
         /// <param name="required">必ず分ける距離。道路の外にあるものは使わない。</param>
         public static double[] Sample(
@@ -51,7 +54,9 @@ namespace RoadGenerator.Core
             double inset = Math.Min(SameDistance, (to - from) / 1000);
             RoadPoint start = shape.PointAt(from + inset);
             RoadPoint end = shape.PointAt(to - inset);
-            bool isRough = false;
+
+            // 向きが大きく変わると、断面どうしの交わる所を正しく求められないので、必ず分ける。
+            bool isRough = Vec2.Dot(start.Direction, end.Direction) < WidestTurn;
             for (int i = 1; i <= 3 && !isRough; i++)
             {
                 RoadPoint point = shape.PointAt(from + (to - from) * i / 4);

@@ -237,6 +237,97 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void SelfAttachedEnd_FollowsTheRoad([Values] bool inOneStroke)
+        {
+            int road = inOneStroke
+                ? Add(City, (0, 0), (100, 0), (100, 50), (30, 50), (30, 0))
+                : Add(City, (0, 0), (100, 0));
+            if (!inOneStroke)
+            {
+                Add(City, (100, 0), (100, 50), (30, 50), (30, 0));
+            }
+
+            Assert.That(End(road).OnRoadId, Is.EqualTo(road));
+            Assert.That(End(road).OnRoadDistance, Is.EqualTo(30).Within(1e-6));
+
+            _editor.MoveNode(Start(road).Id, new Vec3(0, 0, -30));
+            AssertAttached(End(road));
+            Assert.That(End(road).OnRoadDistance, Is.InRange(20, 50));
+
+            _editor.MoveNode(End(road).Id, new Vec3(45, 0, -15));
+            AssertAttached(End(road));
+            Assert.That(End(road).Position.X, Is.EqualTo(45).Within(3));
+        }
+
+        [Test]
+        public void SelfAttachedEnd_TakesTheOtherRoadAlong()
+        {
+            int road = Add(City, (0, 0), (100, 0), (100, 50), (30, 50), (30, 0));
+            int other = Add(Rural, (30, 0), (30, -80));
+            Assert.That(Start(other).Id, Is.EqualTo(End(road).Id));
+
+            EditResult result = _editor.MoveNode(Start(road).Id, new Vec3(0, 0, -30));
+
+            Assert.That(result.ChangedRoadIds, Does.Contain(other));
+            AssertAttached(End(road));
+        }
+
+        [Test]
+        public void SelfAttachedEnd_IsReleased_WhenNothingIsLeftToHoldIt()
+        {
+            int road = Add(City, (0, 0), (100, 0), (100, 50), (30, 50), (30, 0));
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.That(_editor.RemoveCorner(road, 0).Success, Is.True);
+            }
+
+            Assert.That(End(road).OnRoadId, Is.Zero);
+            Assert.That(End(road).OnRoadDistance, Is.Zero);
+        }
+
+        [Test]
+        public void BranchOnTheUpperDeck_StaysThere()
+        {
+            _editor.AddRoad(City, new[]
+            {
+                new Vec3(0, 0, 0), new Vec3(200, 0, 0), new Vec3(200, 6, 100), new Vec3(100, 6, 100),
+                new Vec3(100, 6, -100),
+            });
+            Road main = _network.Roads.Single();
+            _editor.AddRoad(Rural, new[] { new Vec3(100, 6, -3), new Vec3(60, 6, -3) });
+            RoadNode node = _network.Nodes.Single(n => n.OnRoadId == main.Id);
+            Assert.That(node.OnRoadDistance, Is.GreaterThan(300));
+
+            _editor.MoveNode(main.EndNodeId, new Vec3(108, 6, -100));
+
+            AssertAttached(node);
+            Assert.That(node.Position.Y, Is.EqualTo(6).Within(0.01));
+        }
+
+        [Test]
+        public void Range_DoesNotJumpToACrossingPart()
+        {
+            int road = Add("residential", (0, 0), (200, 0), (200, 100), (100, 100), (100, -100));
+            _network.FindRoad(road).Ranges.Add(new RoadRange { Kind = RangeKind.CenterLine, Start = 60, End = 99 });
+            _editor.MoveNode(Start(road).Id, new Vec3(0, 0, 3));
+
+            RoadRange range = _network.FindRoad(road).Ranges.Single();
+            Assert.That(range.Start, Is.EqualTo(60).Within(0.5));
+            Assert.That(range.End, Is.EqualTo(99).Within(0.5));
+        }
+
+        [Test]
+        public void DrawingTheSameRoadTwice_KeepsTheFirst()
+        {
+            int first = Add(City, (0, 0), (100, 0));
+            int second = Add(City, (0, 0), (100, 0));
+
+            Assert.That(second, Is.Not.EqualTo(first));
+            Assert.That(Shape(first).Length, Is.EqualTo(100).Within(1e-9));
+            Assert.That(Start(second).Id, Is.EqualTo(Start(first).Id));
+        }
+
+        [Test]
         public void Merge_ConvertsRangesOfAReversedRoad()
         {
             int first = Add(City, (0, 0), (50, 0));

@@ -114,6 +114,30 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void CornerAtTheEndPoint_IsKept_WhenTheRoadComesBack()
+        {
+            PlanCurve plan = Solve(2, (0, 0), (50, 0), (80, 40), (20, 40), (50, 0));
+
+            Assert.That(plan.Corners.Select(c => c.Index), Is.EqualTo(new[] { 0, 1, 2 }));
+            Assert.That(plan.Nearest(new Vec2(20, 0)).Gap, Is.LessThan(1e-9));
+        }
+
+        [Test]
+        public void FoldedCorner_BendsAtMostFourDegrees()
+        {
+            foreach (double end in new[] { 0.0, 20, 60 })
+            {
+                PlanCurve plan = Solve(2, (0, 0), (100, 0), (end, 0), (end, 40));
+                foreach (PlanSegment segment in plan.Segments.Skip(1))
+                {
+                    Vec2 before = plan.PointAt(segment.StartDistance - 1e-9).Direction;
+                    Vec2 after = plan.PointAt(segment.StartDistance + 1e-9).Direction;
+                    Assert.That(Vec2.Dot(before, after), Is.GreaterThan(Math.Cos(4.1 * Math.PI / 180)));
+                }
+            }
+        }
+
+        [Test]
         public void ThreeCloseFixedCorners_StillFit()
         {
             PlanCurve plan = PlanSolver.Solve(

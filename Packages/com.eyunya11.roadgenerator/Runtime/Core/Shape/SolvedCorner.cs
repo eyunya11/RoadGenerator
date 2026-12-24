@@ -1,3 +1,5 @@
+using System;
+
 namespace RoadGenerator.Core
 {
     /// <summary>実際に作った角。距離は、道路の始点から中心線に沿って測る。</summary>
@@ -14,6 +16,9 @@ namespace RoadGenerator.Core
 
         /// <summary>曲がる角度。左へ曲がるとき正。</summary>
         public double Turn { get; }
+
+        /// <summary>ほぼ真後ろへの折り返しか。曲がる角度を抑えて作る。</summary>
+        public bool IsFolded => Math.Abs(Turn) > PlanSolver.SharpestTurn;
 
         /// <summary>半径。細かく直した角では、いちばん急な所の半径。曲線がなければ無限大。</summary>
         public double Radius { get; internal set; } = double.PositiveInfinity;

@@ -41,6 +41,38 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [TestCase(40, 40, 20, 20, 90)]
+        [TestCase(5, 5, 20, 20, 170)]
+        [TestCase(30, 30, 0, 30, 120)]
+        [TestCase(2, 14, 35, 28, 180)]
+        public void HandlesAtTheFarEnd_StillJoinSmoothly(
+            double startLength, double startHandle, double endHandle, double endLength, double degrees)
+        {
+            double turn = degrees * Math.PI / 180;
+            RoadCorner corner = Free(startLength, startHandle, endHandle, endLength);
+            corner.Position = new Vec3(100, 0, 0);
+            var end = new Vec3(100 + 100 * Math.Cos(turn), 0, 100 * Math.Sin(turn));
+            foreach (RoadType type in StandardRoadTypes.All)
+            {
+                RoadShape shape = TestRoads.Shape(type, new Vec3(0, 0, 0), new[] { corner }, end);
+                foreach (PlanSegment segment in shape.Plan.Segments.Skip(1))
+                {
+                    Vec2 before = shape.Plan.PointAt(segment.StartDistance - 1e-3).Direction;
+                    Vec2 after = shape.Plan.PointAt(segment.StartDistance + 1e-3).Direction;
+                    Assert.That(Vec2.Dot(before, after), Is.GreaterThan(0.99), type.Id);
+                }
+
+                foreach (MeshQuality quality in new[] { MeshQuality.Realistic, MeshQuality.Simple, MeshQuality.Collision })
+                {
+                    for (int level = 0; level < 3; level++)
+                    {
+                        MeshAssert.IsValid(RoadMeshBuilder.Build(
+                            shape, type, Array.Empty<RoadRange>(), quality.AtLevel(level)));
+                    }
+                }
+            }
+        }
+
         [Test]
         public void BothSides_CanHaveDifferentLengths()
         {

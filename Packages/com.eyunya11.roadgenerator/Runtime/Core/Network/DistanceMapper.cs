@@ -1,7 +1,9 @@
+using System.Collections.Generic;
+
 namespace RoadGenerator.Core
 {
-    /// <summary>場所ごとの変更を、道路の形が変わったあとの同じ場所へ移す。</summary>
-    internal sealed class RangeMapper
+    /// <summary>道路に沿った距離を、道路の形が変わったあとの同じ場所の距離に直す。</summary>
+    internal sealed class DistanceMapper
     {
         private const double AtEnd = 1e-6;
 
@@ -14,7 +16,7 @@ namespace RoadGenerator.Core
         /// <param name="isReversed">道路の向きが逆になったか。</param>
         /// <param name="keepsStart">元の始点が、いまも道路の端か。</param>
         /// <param name="keepsEnd">元の終点が、いまも道路の端か。</param>
-        public RangeMapper(
+        public DistanceMapper(
             RoadShape before, RoadShape after, bool isReversed = false, bool keepsStart = true, bool keepsEnd = true)
         {
             _before = before;
@@ -41,6 +43,24 @@ namespace RoadGenerator.Core
             return mapped;
         }
 
+        /// <summary>道路の端からの長さが変わらないとしたときの、新しい距離。残った端ごとに1つ返す。</summary>
+        public IReadOnlyList<double> Expect(double distance)
+        {
+            var expected = new List<double>();
+            if (_keepsStart)
+            {
+                expected.Add(_isReversed ? _after.Length - distance : distance);
+            }
+
+            if (_keepsEnd)
+            {
+                double fromEnd = _before.Length - distance;
+                expected.Add(_isReversed ? fromEnd : _after.Length - fromEnd);
+            }
+
+            return expected;
+        }
+
         private double Map(double distance)
         {
             // 道路の端まで届いていた範囲は、端が動いても端まで届かせる。
@@ -55,7 +75,7 @@ namespace RoadGenerator.Core
                 return _isReversed ? -beyond : _after.Length + beyond;
             }
 
-            return _after.Plan.Nearest(_before.Plan.PointAt(distance).Position).Distance;
+            return RoadLocator.Find(_after, _before.PointAt(distance).Position, Expect(distance));
         }
     }
 }

@@ -33,7 +33,7 @@ namespace RoadGenerator.Core
 
             required.AddRange(RoadFrames.TaperDistances(shape.Plan, left, right));
             double[] distances = RoadSampler.Sample(shape, quality.CurveError, left, right, required);
-            RoadFrame[] frames = RoadFrames.Create(shape, distances);
+            RoadFrame[] frames = RoadFrames.Create(shape, distances, left, right);
 
             var chunks = new List<RoadMeshChunk>();
             var chunk = new RoadMeshChunkBuilder();

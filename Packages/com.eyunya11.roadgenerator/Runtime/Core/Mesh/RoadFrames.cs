@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -7,28 +8,14 @@ namespace RoadGenerator.Core
     internal static class RoadFrames
     {
         private const double Parallel = 1e-12;
-        private const double JustInside = 1e-7;
 
-        /// <summary>とがる角の手前と先で、幅を狭め始める距離。</summary>
-        public static IEnumerable<double> TaperDistances(PlanCurve plan, double leftWidth, double rightWidth)
-        {
-            foreach (SolvedCorner corner in plan.Corners)
-            {
-                double width = corner.Turn > 0 ? leftWidth : rightWidth;
-                (double start, double end) = JointRadii(plan, corner);
-                if (start < width)
-                {
-                    yield return corner.StartDistance - (width - start) * Slope(corner);
-                }
+        /// <summary>とがる角の手前と先で、幅の変わり方が変わる距離。</summary>
+        public static IEnumerable<double> TaperDistances(PlanCurve plan, double leftWidth, double rightWidth) =>
+            WidthTaper.Find(plan, leftWidth, rightWidth)
+                .SelectMany(taper => taper.Breaks(taper.IsLeft ? leftWidth : rightWidth));
 
-                if (end < width)
-                {
-                    yield return corner.EndDistance + (width - end) * Slope(corner);
-                }
-            }
-        }
-
-        public static RoadFrame[] Create(RoadShape shape, double[] distances)
+        public static RoadFrame[] Create(
+            RoadShape shape, double[] distances, double leftWidth, double rightWidth)
         {
             Vec3 origin = shape.PointAt(0).Position;
             var points = new RoadPoint[distances.Length];
@@ -41,7 +28,7 @@ namespace RoadGenerator.Core
                 right[i] = double.PositiveInfinity;
             }
 
-            LimitByCorners(shape.Plan, distances, left, right);
+            LimitByCorners(WidthTaper.Find(shape.Plan, leftWidth, rightWidth), distances, left, right);
             LimitByNeighbours(points, left, right);
 
             var frames = new RoadFrame[distances.Length];
@@ -55,23 +42,15 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>角の前後の直線を、角の二等分線で止める。</summary>
-        private static void LimitByCorners(PlanCurve plan, double[] distances, double[] left, double[] right)
+        private static void LimitByCorners(
+            IEnumerable<WidthTaper> tapers, double[] distances, double[] left, double[] right)
         {
-            foreach (SolvedCorner corner in plan.Corners)
+            foreach (WidthTaper taper in tapers)
             {
-                double[] limits = corner.Turn > 0 ? left : right;
-                (double start, double end) = JointRadii(plan, corner);
-                double slope = Slope(corner);
+                double[] limits = taper.IsLeft ? left : right;
                 for (int i = 0; i < distances.Length; i++)
                 {
-                    if (distances[i] <= corner.StartDistance)
-                    {
-                        limits[i] = Math.Min(limits[i], start + (corner.StartDistance - distances[i]) / slope);
-                    }
-                    else if (distances[i] >= corner.EndDistance)
-                    {
-                        limits[i] = Math.Min(limits[i], end + (distances[i] - corner.EndDistance) / slope);
-                    }
+                    limits[i] = Math.Min(limits[i], taper.LimitAt(distances[i]));
                 }
             }
         }
@@ -104,27 +83,5 @@ namespace RoadGenerator.Core
                 }
             }
         }
-
-        /// <summary>カーブの始まりと終わりの半径。カーブがなければ無限大。</summary>
-        private static (double Start, double End) JointRadii(PlanCurve plan, SolvedCorner corner)
-        {
-            if (corner.EndDistance - corner.StartDistance <= JustInside * 2)
-            {
-                return (double.PositiveInfinity, double.PositiveInfinity);
-            }
-
-            return (Radius(plan, corner, corner.StartDistance + JustInside),
-                Radius(plan, corner, corner.EndDistance - JustInside));
-        }
-
-        private static double Radius(PlanCurve plan, SolvedCorner corner, double distance)
-        {
-            double curvature = plan.PointAt(distance).Curvature * Math.Sign(corner.Turn);
-            return curvature > 0 ? 1 / curvature : double.PositiveInfinity;
-        }
-
-        /// <summary>内側の点が1 m外へ出るまでに、直線に沿って離れる長さ。</summary>
-        private static double Slope(SolvedCorner corner) =>
-            Math.Tan(Math.Min(Math.Abs(corner.Turn), PlanSolver.SharpestTurn) / 2);
     }
 }

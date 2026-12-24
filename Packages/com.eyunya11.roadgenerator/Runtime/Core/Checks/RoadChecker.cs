@@ -21,6 +21,12 @@ namespace RoadGenerator.Core
                     Add(RoadWarningKind.SmallRadius, standard.MinRadius);
                 }
 
+                if (corner.IsFolded)
+                {
+                    warnings.Add(new RoadWarning(
+                        RoadWarningKind.Folded, corner.MiddleDistance, Math.Abs(corner.Turn), PlanSolver.SharpestTurn));
+                }
+
                 switch (corner.Issue)
                 {
                     case CornerIssue.Widened:

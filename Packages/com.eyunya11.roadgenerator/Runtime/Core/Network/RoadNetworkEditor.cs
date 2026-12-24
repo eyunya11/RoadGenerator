@@ -13,6 +13,9 @@ namespace RoadGenerator.Core
         private const double SamePoint = 0.01;
         private const double ShortestRoad = 0.5;
 
+        /// <summary>これより真後ろに近い継ぎ目では、2本を1本にまとめない。</summary>
+        private const double SharpestJoint = 170 * Math.PI / 180;
+
         private readonly RoadNetwork _network;
         private readonly IRoadTypeSource _types;
 
@@ -51,6 +54,9 @@ namespace RoadGenerator.Core
             var removed = new List<int>();
             Road merged = MergeAt(start, road, removed);
             merged = MergeAt(end, merged, removed);
+
+            AttachToItself(start, merged);
+            AttachToItself(end, merged);
 
             // 引いた道路の番号は、まだ誰にも知らせていない。まとまって消えたら、知らせない。
             removed.Remove(road.Id);
@@ -114,7 +120,7 @@ namespace RoadGenerator.Core
             RoadShape hostShape = host == null ? null : RoadShapeBuilder.Build(_network, host, _types);
             if (hostShape != null)
             {
-                moved.Position = hostShape.PlaceOn(moved, position.Plan);
+                RoadLocator.TryPlace(moved, host, hostShape, position, Array.Empty<double>());
             }
 
             Road[] roads = _network.Roads.Where(road => road.Uses(nodeId)).ToArray();
@@ -299,8 +305,8 @@ namespace RoadGenerator.Core
                 if (shape != null)
                 {
                     RoadNode placed = added.Clone();
-                    placed.Position = shape.PlaceOn(placed, position.Plan);
-                    if ((placed.Position - position).Length <= SamePoint)
+                    if (RoadLocator.TryPlace(placed, road, shape, position, Array.Empty<double>())
+                        && (placed.Position - position).Length <= SamePoint)
                     {
                         added.Position = placed.Position;
                         added.OnRoadId = road.Id;
@@ -322,6 +328,59 @@ namespace RoadGenerator.Core
                 && points.Min(p => p.Z) - SamePoint <= position.Z && position.Z <= points.Max(p => p.Z) + SamePoint;
         }
 
+        /// <summary>引いた道路の端が、その道路自身の途中に重なっていれば、そこに付ける。</summary>
+        private void AttachToItself(RoadNode node, Road road)
+        {
+            bool isOwnEnd = road.Uses(node.Id) && road.StartNodeId != road.EndNodeId;
+            if (!isOwnEnd || node.OnRoadId != 0 || _network.Roads.Count(r => r.Uses(node.Id)) > 1)
+            {
+                return;
+            }
+
+            RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
+            RoadNode placed = node.Clone();
+            if (shape == null || !RoadLocator.TryPlace(placed, road, shape, node.Position, Array.Empty<double>()))
+            {
+                return;
+            }
+
+            double fromEnd = road.StartNodeId == node.Id ? placed.OnRoadDistance : shape.Length - placed.OnRoadDistance;
+            if (fromEnd >= ShortestRoad && (placed.Position - node.Position).Length <= SamePoint)
+            {
+                node.OnRoadId = road.Id;
+                node.OnRoadDistance = placed.OnRoadDistance;
+            }
+        }
+
+        /// <summary>2本をつなぐと、点の所でほぼ真後ろへ折り返すか。</summary>
+        private bool IsFoldedBack(RoadNode node, Road first, Road second)
+        {
+            Vec2 a = DirectionFrom(node, first);
+            Vec2 b = DirectionFrom(node, second);
+            return Vec2.Dot(a, b) > Math.Cos(Math.PI - SharpestJoint);
+        }
+
+        /// <summary>道路の端から、その道路がのびる向き。</summary>
+        private Vec2 DirectionFrom(RoadNode node, Road road)
+        {
+            List<Vec3> points = PointsOf(road, null, road.Corners);
+            if (road.EndNodeId == node.Id)
+            {
+                points.Reverse();
+            }
+
+            foreach (Vec3 point in points)
+            {
+                Vec2 line = point.Plan - node.Position.Plan;
+                if (line.Length > SamePoint)
+                {
+                    return line.Normalized();
+                }
+            }
+
+            return new Vec2(0, 0);
+        }
+
         /// <summary>点に集まる端が、同じ種類の2本だけなら、1本にまとめる。</summary>
         /// <param name="removed">まとまって消えた道路の番号を足す。</param>
         /// <returns><paramref name="road"/> か、まとめて残った道路。</returns>
@@ -329,7 +388,7 @@ namespace RoadGenerator.Core
         {
             Road[] roads = _network.Roads.Where(r => r.Uses(node.Id)).ToArray();
             if (node.OnRoadId != 0 || roads.Length != 2 || roads[0].TypeId != roads[1].TypeId
-                || roads.Any(r => r.StartNodeId == r.EndNodeId))
+                || roads.Any(r => r.StartNodeId == r.EndNodeId) || IsFoldedBack(node, roads[0], roads[1]))
             {
                 return road;
             }
@@ -366,16 +425,20 @@ namespace RoadGenerator.Core
             _network.Roads.Remove(other);
             _network.Nodes.Remove(node);
             removed.Add(other.Id);
-            foreach (RoadNode attached in _network.Nodes.Where(n => n.OnRoadId == other.Id))
+            RoadShape shape = RoadShapeBuilder.Build(_network, kept, _types);
+            bool otherKeepsStart = other.StartNodeId == farNodeId;
+            var keptMapper = new DistanceMapper(keptShape, shape, false, isAfter, !isAfter);
+            var otherMapper = new DistanceMapper(otherShape, shape, isReversed, otherKeepsStart, !otherKeepsStart);
+            kept.Ranges = kept.Ranges.Select(keptMapper.Map).Concat(other.Ranges.Select(otherMapper.Map)).ToList();
+
+            // 付いている点は、距離だけを直しておく。位置は、このあと道路をたどって直すときに決まる。
+            foreach (RoadNode attached in _network.Nodes.Where(n => n.OnRoadId == kept.Id || n.OnRoadId == other.Id))
             {
+                DistanceMapper mapper = attached.OnRoadId == kept.Id ? keptMapper : otherMapper;
+                attached.OnRoadDistance = mapper.Expect(attached.OnRoadDistance)[0];
                 attached.OnRoadId = kept.Id;
             }
 
-            RoadShape shape = RoadShapeBuilder.Build(_network, kept, _types);
-            bool otherKeepsStart = other.StartNodeId == farNodeId;
-            var keptMapper = new RangeMapper(keptShape, shape, false, isAfter, !isAfter);
-            var otherMapper = new RangeMapper(otherShape, shape, isReversed, otherKeepsStart, !otherKeepsStart);
-            kept.Ranges = kept.Ranges.Select(keptMapper.Map).Concat(other.Ranges.Select(otherMapper.Map)).ToList();
             return kept;
         }
     }

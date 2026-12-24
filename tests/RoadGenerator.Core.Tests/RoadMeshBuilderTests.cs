@@ -79,6 +79,58 @@ namespace RoadGenerator.Core.Tests
             Assert.That(AreaBetween(mesh, 44.5, 47), Is.EqualTo(2.5 * 5.5 + 2.5 * (5.5 + 3) / 2).Within(0.01));
         }
 
+        [TestCase(0, 0, 50, 0, 100, 0)]
+        [TestCase(0, 0, 50, 5, 100, 0)]
+        [TestCase(3, 7, 33, 47, 63, 87)]
+        public void CornerOnAStraightLine_IsClosedAndFacesUp(
+            double x0, double z0, double x1, double z1, double x2, double z2)
+        {
+            // 2つ目は、上から見て一直線で、坂だけが変わる形にする。
+            double height = z1 == 5 ? 5 : 0;
+            z1 = z1 == 5 ? 0 : z1;
+            RoadType type = TestRoads.Type("city-two-lane");
+            RoadShape shape = TestRoads.Shape(
+                type, new Vec3(x0, 0, z0), new Vec3(x1, height, z1), new Vec3(x2, 0, z2));
+            foreach (MeshQuality quality in new[] { MeshQuality.Realistic, MeshQuality.Simple, MeshQuality.Collision })
+            {
+                RoadMesh mesh = RoadMeshBuilder.Build(shape, type, NoRanges, quality);
+
+                MeshAssert.IsValid(mesh);
+                MeshAssert.IsClosed(mesh, shape);
+            }
+        }
+
+        [Test]
+        public void TinyLegAtTheEnd_DoesNotNarrowTheLongLeg()
+        {
+            RoadType type = TestRoads.Type("city-two-lane");
+            RoadMesh wobble = Mesh(new Vec3(0, 0, 0), new Vec3(300, 0, 0), new Vec3(299.5, 0, 0.05));
+            RoadMesh hook = Mesh(
+                new Vec3(0, 0, 0), new Vec3(300, 0, 0), new Vec3(300, 0, 20), new Vec3(299.5, 0, 0.5));
+
+            Assert.That(AreaBetween(wobble, 0, 290), Is.EqualTo(290 * 11).Within(0.1));
+            Assert.That(AreaBetween(hook, 0, 275), Is.EqualTo(275 * 11).Within(0.1));
+
+            RoadMesh Mesh(params Vec3[] points) =>
+                RoadMeshBuilder.Build(TestRoads.Shape(type, points), type, NoRanges, MeshQuality.Simple);
+        }
+
+        [TestCase("city-two-lane", 0)]
+        [TestCase("city-two-lane", 20)]
+        [TestCase("residential", 0)]
+        [TestCase("residential", 60)]
+        public void FoldedRoad_StillFacesUp(string id, double end)
+        {
+            RoadType type = TestRoads.Type(id);
+            foreach (double side in new[] { 0, 0.5, -0.5 })
+            {
+                RoadShape shape = TestRoads.Shape(
+                    type, new Vec3(0, 0, 0), new Vec3(100, 0, 0), new Vec3(end, 0, side));
+
+                MeshAssert.IsValid(RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Realistic));
+            }
+        }
+
         [Test]
         public void Chunks_AreAHundredMetresLong()
         {

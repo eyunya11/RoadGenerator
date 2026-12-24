@@ -17,5 +17,8 @@ namespace RoadGenerator.Core
 
         /// <summary>幅に対して急すぎて、内側がとがっている。</summary>
         Pinched,
+
+        /// <summary>ほぼ真後ろへ折り返している。値は曲がる角度（ラジアン）。</summary>
+        Folded,
     }
 }
