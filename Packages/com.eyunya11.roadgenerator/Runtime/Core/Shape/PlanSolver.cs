@@ -158,9 +158,14 @@ namespace RoadGenerator.Core
         /// <summary>制御点を、使える長さに合わせて縮める。カーブの端に重なるとつなぎ目が折れるので、手前で止める。</summary>
         private static double ScaleHandle(double handle, double wanted, double given, double turn)
         {
+            return Math.Max(0, Math.Min(wanted * FarthestHandleShare(turn), handle)) * given / wanted;
+        }
+
+        /// <summary>カーブの長さに対する、制御点を置ける上限。</summary>
+        internal static double FarthestHandleShare(double turn)
+        {
             double onArc = 1 - ArcHandle(ClampTurn(turn)) / TangentRatio(turn);
-            double farthest = Math.Max(FarthestHandle, onArc);
-            return Math.Max(0, Math.Min(wanted * farthest, handle)) * given / wanted;
+            return Math.Max(FarthestHandle, onArc);
         }
 
         /// <summary>半径1の円弧で、カーブの端から制御点までの長さ。</summary>
