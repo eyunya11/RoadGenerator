@@ -1,0 +1,18 @@
+namespace RoadGenerator.Core
+{
+    /// <summary>読み込んだ道路網の問題。</summary>
+    public enum NetworkProblemKind
+    {
+        /// <summary>このツールより新しい版で保存されている。読み込まず、上書きもしない。</summary>
+        NewerVersion,
+
+        /// <summary>道路の端の点がない。</summary>
+        MissingNode,
+
+        /// <summary>道路の種類がないか、種類の設定がおかしい。代わりの種類で表示する。</summary>
+        MissingType,
+
+        /// <summary>数値でない値か、無限大がある。</summary>
+        InvalidNumber,
+    }
+}

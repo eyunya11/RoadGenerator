@@ -1,0 +1,47 @@
+using System;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>道路の種類。</summary>
+    [Serializable]
+    public class RoadType
+    {
+        /// <summary>道路から種類を探すための名前。変えると、引いてある道路から見つからなくなる。</summary>
+        public string Id = "";
+
+        public string Name = "";
+
+        /// <summary>設計速度（km/h）。カーブと坂の目安に使う。</summary>
+        public int DesignSpeed = 40;
+
+        public RoadSection Ground = new RoadSection();
+
+        /// <summary>高架に専用の断面を使うか。使わなければ、地面と同じにする。</summary>
+        public bool HasBridge;
+
+        public RoadSection Bridge = new RoadSection();
+
+        /// <summary>トンネルに専用の断面を使うか。使わなければ、地面と同じにする。</summary>
+        public bool HasTunnel;
+
+        public RoadSection Tunnel = new RoadSection();
+
+        /// <summary>形を作れる設定になっているか。</summary>
+        public bool IsValid =>
+            DesignStandard.IsSupported(DesignSpeed)
+            && Ground.IsValid
+            && (!HasBridge || Bridge.IsValid)
+            && (!HasTunnel || Tunnel.IsValid);
+
+        /// <summary>使う断面。自動のときは、地形に合わせる機能ができるまで地面とする。</summary>
+        public RoadSection SectionFor(RoadForm form)
+        {
+            if (form == RoadForm.Bridge && HasBridge)
+            {
+                return Bridge;
+            }
+
+            return form == RoadForm.Tunnel && HasTunnel ? Tunnel : Ground;
+        }
+    }
+}

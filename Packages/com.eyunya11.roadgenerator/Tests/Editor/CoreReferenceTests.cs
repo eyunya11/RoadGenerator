@@ -8,7 +8,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void Core_IsCompiledAsItsOwnAssembly()
         {
-            Assert.That(CoreProbe.AssemblyName, Is.EqualTo("RoadGenerator.Core"));
+            Assert.That(typeof(Vec3).Assembly.GetName().Name, Is.EqualTo("RoadGenerator.Core"));
         }
     }
 }
