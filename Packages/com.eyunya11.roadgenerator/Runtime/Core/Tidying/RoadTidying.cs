@@ -13,12 +13,14 @@ namespace RoadGenerator.Core
         private const double SamePoint = 0.01;
         private const double AtEdge = 1e-6;
 
+        /// <summary>隣の道路が60度より大きく曲がっていれば、続きとみなさない。</summary>
+        private const double SmallestCosine = 0.5;
+
         /// <summary>区間をまっすぐにする。途中の角を消し、途中の端は、両端を結ぶ直線の上へ移す。高さも直線にする。</summary>
         public static EditResult Straighten(RoadNetworkEditor editor, RoadPath path)
         {
             RoadNetwork network = editor.Network;
-            Vec3 from = EndOf(network, path.Parts[0], true);
-            Vec3 to = EndOf(network, path.Parts[path.Parts.Count - 1], false);
+            (Vec3 from, Vec3 to) = EndsOf(network, path);
             var nodes = new Dictionary<int, Vec3>();
             var flattened = new Dictionary<int, RoadLine>();
             var straightened = new Dictionary<int, RoadLine>();
@@ -54,17 +56,141 @@ namespace RoadGenerator.Core
             return result.Success ? SetHeights(editor, Measure(editor, parts), null) : result;
         }
 
+        /// <summary>区間の坂を整える。区間の両端の高さと、上から見た形は変えない。</summary>
+        public static EditResult Slope(RoadNetworkEditor editor, RoadPath path, SlopePlan plan)
+        {
+            if (!Vec3.IsNumber(plan.EaseLength) || !Vec3.IsNumber(plan.Rise))
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            switch (plan.Kind)
+            {
+                case SlopeKind.EaseEnds:
+                    return Ease(editor, path, plan.EaseLength, 0, 0);
+                case SlopeKind.MatchNeighbours:
+                    return Ease(
+                        editor, path, plan.EaseLength, GradeOutside(editor, path, true), GradeOutside(editor, path, false));
+                case SlopeKind.Hill:
+                    (Vec3 start, Vec3 end) = EndsOf(editor.Network, path);
+                    return SetHeights(editor, path, new[] { (path.Length / 2, (start.Y + end.Y) / 2 + plan.Rise) });
+                default:
+                    return SetHeights(editor, path, null);
+            }
+        }
+
+        /// <summary>両端の勾配を決めた坂にする。</summary>
+        /// <param name="length">端から折れ点までの長さ。0以下なら自動。</param>
+        /// <param name="first">始まりの勾配。決めないなら null。</param>
+        /// <param name="last">終わりの勾配。決めないなら null。</param>
+        private static EditResult Ease(
+            RoadNetworkEditor editor, RoadPath path, double length, double? first, double? last)
+        {
+            (Vec3 start, Vec3 end) = EndsOf(editor.Network, path);
+            double longest = path.Length / 4;
+            double ease = Math.Min(longest, length > 0 ? length : ShortestEase());
+            var bends = new List<(double Distance, double Height)>();
+            if (first is double up)
+            {
+                bends.Add((ease, start.Y + up * ease));
+            }
+
+            if (last is double down)
+            {
+                bends.Add((path.Length - ease, end.Y - down * ease));
+            }
+
+            return SetHeights(editor, path, bends);
+
+            // 丸みが、設計速度の目安より短くならない長さ。
+            double ShortestEase()
+            {
+                DesignStandard standard = StandardOf(editor, path);
+                double tooShort = standard.MinVerticalLength / 2;
+                if (tooShort >= longest || IsEnough(tooShort))
+                {
+                    return tooShort;
+                }
+
+                double enough = tooShort;
+                double step = (longest - tooShort) / 100;
+                while (enough < longest && !IsEnough(enough))
+                {
+                    tooShort = enough;
+                    enough += step;
+                }
+
+                for (int i = 0; i < 40; i++)
+                {
+                    double middle = (tooShort + enough) / 2;
+                    (tooShort, enough) = IsEnough(middle) ? (tooShort, middle) : (middle, enough);
+                }
+
+                return enough;
+
+                bool IsEnough(double candidate)
+                {
+                    double bent = candidate * ((first == null ? 0 : 1) + (last == null ? 0 : 1));
+                    double grade = (end.Y - start.Y - ((first ?? 0) + (last ?? 0)) * candidate) / (path.Length - bent);
+                    return (first == null || 2 * candidate >= standard.VerticalLength(grade - first.Value))
+                        && (last == null || 2 * candidate >= standard.VerticalLength(last.Value - grade));
+                }
+            }
+        }
+
+        /// <summary>区間のすぐ外の勾配。丸みは除き、区間の進む向きに見る。</summary>
+        /// <returns>区間の外に続くものがなければ null。</returns>
+        private static double? GradeOutside(RoadNetworkEditor editor, RoadPath path, bool isFirst)
+        {
+            RoadNetwork network = editor.Network;
+            RoadPathPart part = path.Parts[isFirst ? 0 : path.Parts.Count - 1];
+            Road road = network.FindRoad(part.RoadId);
+            RoadShape shape = ShapeOf(editor, road);
+            bool isStart = isFirst != part.IsReversed;
+            int sign = part.IsReversed ? -1 : 1;
+            if ((isStart ? part.StartCorner : part.EndCorner) >= 0)
+            {
+                return shape.Heights.GradeBeside(isStart ? part.Start : part.End, !isStart) * sign;
+            }
+
+            int nodeId = isStart ? road.StartNodeId : road.EndNodeId;
+            Vec2 outward = Outward(shape, isStart) * -1;
+            double best = SmallestCosine;
+            double? grade = null;
+            var inside = new HashSet<int>(path.Parts.Select(item => item.RoadId));
+            foreach (Road other in network.Roads.Where(item => item.Uses(nodeId) && !inside.Contains(item.Id)))
+            {
+                RoadShape beside = ShapeOf(editor, other);
+                bool isOtherStart = other.StartNodeId == nodeId;
+                double straightness = beside == null ? -1 : Vec2.Dot(outward, Outward(beside, isOtherStart));
+                if (straightness > best)
+                {
+                    // 相手が点から離れていく向きを、区間の進む向きに直す。
+                    double leaving = beside.Heights.GradeBeside(isOtherStart ? 0 : beside.Length, isOtherStart)
+                        * (isOtherStart ? 1 : -1);
+                    best = straightness;
+                    grade = isFirst ? -leaving : leaving;
+                }
+            }
+
+            return grade;
+        }
+
+        /// <summary>道路が、端から離れていく向き。</summary>
+        private static Vec2 Outward(RoadShape shape, bool isStart) =>
+            shape.Plan.PointAt(isStart ? 0 : shape.Length).Direction * (isStart ? 1 : -1);
+
+        private static (Vec3 Start, Vec3 End) EndsOf(RoadNetwork network, RoadPath path) => (
+            EndOf(network, path.Parts[0], true), EndOf(network, path.Parts[path.Parts.Count - 1], false));
+
         /// <summary>区間の高さを、渡した折れ点を通る坂にする。両端の高さは変えない。</summary>
         /// <param name="bends">区間の始まりから測った距離と高さ。両端は入れない。まっすぐ結ぶだけなら null。</param>
         private static EditResult SetHeights(
             RoadNetworkEditor editor, RoadPath path, IReadOnlyList<(double Distance, double Height)> bends)
         {
             RoadNetwork network = editor.Network;
-            var points = new List<(double Distance, double Height)>
-            {
-                (0, EndOf(network, path.Parts[0], true).Y),
-                (path.Length, EndOf(network, path.Parts[path.Parts.Count - 1], false).Y),
-            };
+            (Vec3 start, Vec3 end) = EndsOf(network, path);
+            var points = new List<(double Distance, double Height)> { (0, start.Y), (path.Length, end.Y) };
             points.InsertRange(1, bends ?? Array.Empty<(double, double)>());
             HeightProfile profile = ProfileSolver.Solve(points, StandardOf(editor, path));
 

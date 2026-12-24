@@ -92,15 +92,7 @@ namespace RoadGenerator.Core
             return new HeightProfile(distances, heights, grades, halfLengths);
         }
 
-        private static double CurveLength(double change, DesignStandard standard)
-        {
-            if (Math.Abs(change) < SameGrade)
-            {
-                return 0;
-            }
-
-            double radius = change < 0 ? standard.CrestRadius : standard.SagRadius;
-            return Math.Max(standard.MinVerticalLength, radius * Math.Abs(change));
-        }
+        private static double CurveLength(double change, DesignStandard standard) =>
+            Math.Abs(change) < SameGrade ? 0 : standard.VerticalLength(change);
     }
 }

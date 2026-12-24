@@ -41,6 +41,11 @@ namespace RoadGenerator.Core
         /// <summary>くぼみの所の、最小の半径。</summary>
         public double SagRadius { get; }
 
+        /// <summary>勾配が変わる所を滑らかにする長さ。</summary>
+        /// <param name="change">後の勾配から前の勾配を引いたもの。</param>
+        internal double VerticalLength(double change) =>
+            Math.Max(MinVerticalLength, (change < 0 ? CrestRadius : SagRadius) * Math.Abs(change));
+
         public static bool IsSupported(int speed) => All.Any(standard => standard.Speed == speed);
 
         public static DesignStandard For(int speed) =>

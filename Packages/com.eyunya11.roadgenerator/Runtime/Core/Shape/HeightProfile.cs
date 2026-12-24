@@ -102,6 +102,17 @@ namespace RoadGenerator.Core
             return points;
         }
 
+        /// <summary>点のすぐ隣の、丸みを除いた勾配。</summary>
+        /// <param name="isAfter">点の先を見るか。false なら手前を見る。</param>
+        internal double GradeBeside(double distance, bool isAfter)
+        {
+            const double SamePoint = 0.01;
+            int leg = isAfter
+                ? Array.FindLastIndex(_distances, item => item <= distance + SamePoint)
+                : Array.FindIndex(_distances, item => item >= distance - SamePoint) - 1;
+            return _grades[Math.Max(0, Math.Min(_grades.Length - 1, leg))];
+        }
+
         public double GradeAt(double distance)
         {
             double along = Clamp(distance);
