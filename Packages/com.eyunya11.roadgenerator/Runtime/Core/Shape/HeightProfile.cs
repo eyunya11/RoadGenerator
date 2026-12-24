@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -19,6 +20,7 @@ namespace RoadGenerator.Core
             _heights = heights;
             _grades = grades;
             _halfLengths = halfLengths;
+            Points = distances.Select((distance, i) => (distance, heights[i], halfLengths[i])).ToArray();
 
             var keys = new List<double>();
             for (int i = 0; i < distances.Length; i++)
@@ -50,6 +52,9 @@ namespace RoadGenerator.Core
 
         /// <summary>放物線の始まりと終わり。</summary>
         public IReadOnlyList<double> KeyDistances { get; }
+
+        /// <summary>勾配が変わる点と両端。高さは、丸める前のもの。</summary>
+        internal IReadOnlyList<(double Distance, double Height, double HalfLength)> Points { get; }
 
         public double HeightAt(double distance)
         {

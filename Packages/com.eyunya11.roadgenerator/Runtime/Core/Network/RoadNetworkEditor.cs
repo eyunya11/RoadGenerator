@@ -12,6 +12,7 @@ namespace RoadGenerator.Core
     {
         private const double SamePoint = 0.01;
         private const double ShortestRoad = 0.5;
+        private const double FlatTurn = 0.5 * Math.PI / 180;
 
         /// <summary>これより真後ろに近い継ぎ目では、2本を1本にまとめない。</summary>
         private const double SharpestJoint = 170 * Math.PI / 180;
@@ -185,13 +186,7 @@ namespace RoadGenerator.Core
                     : Done(roads[0].Id, new RoadPropagation(_network, _types).Run(roads.Select(road => road.Id)));
             }
 
-            foreach (Road road in roads)
-            {
-                road.StartNodeId = road.StartNodeId == nodeId ? other.Id : road.StartNodeId;
-                road.EndNodeId = road.EndNodeId == nodeId ? other.Id : road.EndNodeId;
-            }
-
-            _network.Nodes.Remove(node);
+            ReplaceNode(node, other);
             var removed = new List<int>();
             Road joined = MergeAt(other, roads[0], removed);
             IEnumerable<int> left = roads.Select(road => road.Id).Append(joined.Id).Except(removed);
@@ -220,6 +215,91 @@ namespace RoadGenerator.Core
 
             RemoveUnusedNode(nodeId);
             return Done(roadId, new[] { roadId });
+        }
+
+        /// <summary>
+        /// 道路を、途中で2本に分ける。形は変えない。始点側が元の番号を残す。枝道の付け根で分けると、枝道もその端につながる。
+        /// </summary>
+        /// <returns>
+        /// <see cref="EditResult.RoadId"/> は終点側の道路。制御点で直したカーブの途中では <see cref="EditError.NotFound"/>。
+        /// </returns>
+        public EditResult Split(int roadId, double distance)
+        {
+            Road road = _network.FindRoad(roadId);
+            RoadShape shape = road == null ? null : RoadShapeBuilder.Build(_network, road, _types);
+            if (shape == null)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            if (!Vec3.IsNumber(distance))
+            {
+                return EditResult.Failed(EditError.NotFinite);
+            }
+
+            if (distance < ShortestRoad || shape.Length - distance < ShortestRoad)
+            {
+                return EditResult.Failed(EditError.TooShort);
+            }
+
+            if (!RoadSplitter.TrySplit(road, shape, distance, _types.Find(road.TypeId), out Road first, out Road second))
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            RoadNode joint = AddNode(shape.PointAt(distance).Position);
+            road.Corners = first.Corners;
+            road.Heights = first.Heights;
+            road.Ranges = first.Ranges;
+            road.EndNodeId = joint.Id;
+            second.Id = TakeId();
+            second.StartNodeId = joint.Id;
+            _network.Roads.Add(second);
+
+            var edited = new List<int> { road.Id, second.Id };
+            foreach (RoadNode node in _network.Nodes.Where(n => n.OnRoadId == roadId).ToArray())
+            {
+                if (Math.Abs(node.OnRoadDistance - distance) <= SamePoint)
+                {
+                    edited.AddRange(ReplaceNode(node, joint));
+                }
+                else if (node.OnRoadDistance > distance)
+                {
+                    node.OnRoadId = second.Id;
+                    node.OnRoadDistance -= distance;
+                }
+            }
+
+            return Done(second.Id, new RoadPropagation(_network, _types).Run(edited));
+        }
+
+        /// <summary>この端に集まる2本を、<see cref="Join"/> で1本にできるか。</summary>
+        public bool CanJoin(int nodeId)
+        {
+            RoadNode node = _network.FindNode(nodeId);
+            return node != null && CanMerge(node, _network.Roads.Where(road => road.Uses(nodeId)).ToArray());
+        }
+
+        /// <summary>端をなくし、そこに集まる2本を1本にする。折れていれば角になり、まっすぐなら点は残らない。</summary>
+        /// <returns>1本にできない端では <see cref="EditError.NotFound"/>。</returns>
+        public EditResult Join(int nodeId)
+        {
+            if (!CanJoin(nodeId))
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            RoadNode node = _network.FindNode(nodeId);
+            var removed = new List<int>();
+            Road joined = MergeAt(node, _network.Roads.First(road => road.Uses(nodeId)), removed);
+            var changed = new SortedSet<int>(Propagate(joined.Id).Concat(removed));
+            int joint = joined.Corners.FindIndex(corner => corner.Position.Equals(node.Position));
+            if (IsNeedless(joined, joint))
+            {
+                changed.UnionWith(Change(joined, () => joined.Corners.RemoveAt(joint)).ChangedRoadIds);
+            }
+
+            return Done(joined.Id, changed);
         }
 
         /// <param name="index">足したあとの、角の並びでの番号。</param>
@@ -495,6 +575,21 @@ namespace RoadGenerator.Core
             }
         }
 
+        /// <summary>点をなくし、使っていた道路の端を、別の点に移す。</summary>
+        /// <returns>端を移した道路。</returns>
+        private IReadOnlyList<int> ReplaceNode(RoadNode node, RoadNode other)
+        {
+            Road[] roads = _network.Roads.Where(road => road.Uses(node.Id)).ToArray();
+            foreach (Road road in roads)
+            {
+                road.StartNodeId = road.StartNodeId == node.Id ? other.Id : road.StartNodeId;
+                road.EndNodeId = road.EndNodeId == node.Id ? other.Id : road.EndNodeId;
+            }
+
+            _network.Nodes.Remove(node);
+            return roads.Select(road => road.Id).ToArray();
+        }
+
         private RoadNode FindOrAddNode(Vec3 position)
         {
             RoadNode near = FindNodeAt(position, 0);
@@ -597,15 +692,35 @@ namespace RoadGenerator.Core
             return new Vec2(0, 0);
         }
 
-        /// <summary>点に集まる端が、同じ種類で当たり判定の有無も同じ2本だけなら、1本にまとめる。</summary>
+        /// <summary>まっすぐで、坂も折れていない角か。なくしても、形は変わらない。</summary>
+        private bool IsNeedless(Road road, int index)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(_network, road, _types);
+            SolvedCorner solved = shape?.Plan.Corners.FirstOrDefault(corner => corner.Index == index);
+            if (solved == null || Math.Abs(solved.Turn) > FlatTurn)
+            {
+                return false;
+            }
+
+            var others = new HeightLine(shape.Heights.Points
+                .Where(point => Math.Abs(point.Distance - solved.MiddleDistance) > SamePoint)
+                .Select(point => (point.Distance, point.Height)));
+            return Math.Abs(others.At(solved.MiddleDistance) - road.Corners[index].Position.Y) <= SamePoint;
+        }
+
+        /// <summary>点に集まる端が、同じ種類で当たり判定の有無も同じ2本だけか。</summary>
+        private bool CanMerge(RoadNode node, Road[] roads) =>
+            node.OnRoadId == 0 && roads.Length == 2 && roads[0].TypeId == roads[1].TypeId
+            && roads[0].HasCollider == roads[1].HasCollider
+            && roads.All(road => road.StartNodeId != road.EndNodeId) && !IsFoldedBack(node, roads[0], roads[1]);
+
+        /// <summary>1本にできる2本が集まる点なら、1本にまとめる。</summary>
         /// <param name="removed">まとまって消えた道路の番号を足す。</param>
         /// <returns><paramref name="road"/> か、まとめて残った道路。</returns>
         private Road MergeAt(RoadNode node, Road road, List<int> removed)
         {
             Road[] roads = _network.Roads.Where(r => r.Uses(node.Id)).ToArray();
-            if (node.OnRoadId != 0 || roads.Length != 2 || roads[0].TypeId != roads[1].TypeId
-                || roads[0].HasCollider != roads[1].HasCollider
-                || roads.Any(r => r.StartNodeId == r.EndNodeId) || IsFoldedBack(node, roads[0], roads[1]))
+            if (!CanMerge(node, roads))
             {
                 return road;
             }

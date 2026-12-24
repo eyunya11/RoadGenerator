@@ -2,12 +2,22 @@ using System.Collections.Generic;
 
 namespace RoadGenerator.Core
 {
-    /// <summary>道路の端と角の高さだけを、まっすぐ結んだ線。高さの点を、端や角と一緒に上げ下げするために使う。</summary>
+    /// <summary>高さをまっすぐ結んだ折れ線。</summary>
     internal sealed class HeightLine
     {
         private readonly List<double> _distances = new List<double>();
         private readonly List<double> _heights = new List<double>();
 
+        /// <param name="points">距離の順。2つ以上。</param>
+        public HeightLine(IEnumerable<(double Distance, double Height)> points)
+        {
+            foreach ((double distance, double height) in points)
+            {
+                Add(distance, height);
+            }
+        }
+
+        /// <summary>道路の端と角だけを結ぶ。高さの点を、端や角と一緒に上げ下げするために使う。</summary>
         public HeightLine(RoadNetwork network, Road road, PlanCurve plan)
         {
             Add(0, network.FindNode(road.StartNodeId).Position.Y);
