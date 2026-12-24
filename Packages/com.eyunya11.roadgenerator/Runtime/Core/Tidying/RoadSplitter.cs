@@ -31,11 +31,14 @@ namespace RoadGenerator.Core
             _layout = SectionLayout.Build(StandardRoadTypes.OrMissing(type).SectionFor(RoadForm.Auto), false);
         }
 
+        /// <param name="start">始点の位置。</param>
+        /// <param name="end">終点の位置。</param>
         /// <param name="first">始点側。番号と種類は元の道路と同じ。端の番号は直していない。</param>
         /// <param name="second">終点側。</param>
         /// <returns>制御点で直したカーブの途中では、分けられないので false。</returns>
         public static bool TrySplit(
-            Road road, RoadShape shape, double distance, RoadType type, out Road first, out Road second)
+            Road road, RoadShape shape, Vec2 start, Vec2 end, double distance, RoadType type,
+            out Road first, out Road second)
         {
             first = road.Clone();
             second = road.Clone();
@@ -45,8 +48,6 @@ namespace RoadGenerator.Core
                 return false;
             }
 
-            Vec2 start = shape.Plan.PointAt(0).Position;
-            Vec2 end = shape.Plan.PointAt(shape.Length).Position;
             PlanCurve firstPlan = splitter.KeepCurves(start, splitter._first, splitter._point.Plan);
             PlanCurve secondPlan = splitter.KeepCurves(splitter._point.Plan, splitter._second, end);
 
@@ -55,8 +56,8 @@ namespace RoadGenerator.Core
                 .Select(point => (point.Distance - distance, point.Height)).ToList();
             (first.Corners, first.Heights) = PlaceHeights(splitter._first, firstPlan, before);
             (second.Corners, second.Heights) = PlaceHeights(splitter._second, secondPlan, after);
-            first.Ranges = splitter.CutRanges(true);
-            second.Ranges = splitter.CutRanges(false);
+            first.Ranges = splitter.CutRanges(true, firstPlan.Length);
+            second.Ranges = splitter.CutRanges(false, secondPlan.Length);
             return true;
         }
 
@@ -186,7 +187,8 @@ namespace RoadGenerator.Core
             return (corners.Select(item => item.Corner).ToList(), heights);
         }
 
-        private List<RoadRange> CutRanges(bool isFirst)
+        /// <param name="length">分けたあとの道路の長さ。端まで続く範囲は、ちょうどこの長さで終わらせる。</param>
+        private List<RoadRange> CutRanges(bool isFirst, double length)
         {
             var ranges = new List<RoadRange>();
             foreach (RoadRange range in _road.Ranges.Where(r => isFirst ? r.Start < _distance : r.End > _distance))
@@ -194,12 +196,12 @@ namespace RoadGenerator.Core
                 RoadRange cut = range.Clone();
                 if (isFirst)
                 {
-                    cut.End = Math.Min(range.End, _distance);
+                    cut.End = range.End >= _distance ? length : range.End;
                 }
                 else
                 {
                     cut.Start = Math.Max(0, range.Start - _distance);
-                    cut.End = range.End - _distance;
+                    cut.End = range.End >= _shape.Length - AtEdge ? length : range.End - _distance;
                 }
 
                 ranges.Add(cut);

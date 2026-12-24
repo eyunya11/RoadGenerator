@@ -141,6 +141,20 @@ namespace RoadGenerator.Core
             return Change(road, () => road.TypeId = typeId);
         }
 
+        /// <summary>
+        /// 種類の中身が変わったあとに、その種類の道路の枝道と、場所ごとの変更を、新しい形に合わせる。
+        /// 種類が一覧から消えたときも使える。
+        /// </summary>
+        /// <param name="before">直す前の種類の写し。</param>
+        /// <returns><see cref="EditResult.ChangedRoadIds"/> に、その種類の道路と、付いてきた道路が入る。</returns>
+        public EditResult TypeChanged(RoadType before)
+        {
+            int[] ids = _network.Roads.Where(road => road.TypeId == before.Id).Select(road => road.Id).ToArray();
+            var propagation = new RoadPropagation(_network, _types);
+            propagation.Remember(ids, oldTypes: new RoadTypeLibrary(new[] { before }));
+            return Done(0, propagation.Run(ids));
+        }
+
         /// <summary>点を動かす。道路の途中に付いている点は、その道路に沿って動く。</summary>
         public EditResult MoveNode(int nodeId, Vec3 position)
         {
@@ -258,7 +272,11 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.TooShort);
             }
 
-            if (!RoadSplitter.TrySplit(road, shape, distance, _types.Find(road.TypeId), out Road first, out Road second))
+            bool isSplit = RoadSplitter.TrySplit(
+                road, shape, _network.FindNode(road.StartNodeId).Position.Plan,
+                _network.FindNode(road.EndNodeId).Position.Plan, distance, _types.Find(road.TypeId),
+                out Road first, out Road second);
+            if (!isSplit)
             {
                 return EditResult.Failed(EditError.NotFound);
             }
