@@ -7,6 +7,8 @@ namespace RoadGenerator.Core.Tests
 {
     public class RoadMeshBuilderTests
     {
+        private static readonly RoadRange[] NoRanges = Array.Empty<RoadRange>();
+
         private static IEnumerable<string> TypeIds => StandardRoadTypes.All.Select(t => t.Id);
 
         [Test]
@@ -28,7 +30,7 @@ namespace RoadGenerator.Core.Tests
             foreach (MeshQuality quality in new[]
                 { MeshQuality.Realistic, MeshQuality.Simple, MeshQuality.Collision, MeshQuality.Realistic.AtLevel(2) })
             {
-                RoadMesh mesh = RoadMeshBuilder.Build(shape, type, quality);
+                RoadMesh mesh = RoadMeshBuilder.Build(shape, type, NoRanges, quality);
 
                 MeshAssert.IsValid(mesh);
                 MeshAssert.IsClosed(mesh, shape);
@@ -43,7 +45,7 @@ namespace RoadGenerator.Core.Tests
                 type, new Vec3(3 - firstLeg, 0, 0), new Vec3(3, 0, 0), new Vec3(3, 0, 3));
 
             Assert.That(shape.Plan.Corners[0].Issue, Is.EqualTo(CornerIssue.Pinched));
-            MeshAssert.IsValid(RoadMeshBuilder.Build(shape, type, MeshQuality.Realistic));
+            MeshAssert.IsValid(RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Realistic));
         }
 
         [Test]
@@ -62,7 +64,7 @@ namespace RoadGenerator.Core.Tests
             RoadShape shape = TestRoads.Shape(type, new Vec3(0, 0, 0), new[] { corner }, new Vec3(50, 0, 50));
 
             Assert.That(shape.Plan.Corners[0].Issue, Is.EqualTo(CornerIssue.Pinched));
-            MeshAssert.IsValid(RoadMeshBuilder.Build(shape, type, MeshQuality.Realistic));
+            MeshAssert.IsValid(RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Realistic));
         }
 
         [Test]
@@ -70,7 +72,7 @@ namespace RoadGenerator.Core.Tests
         {
             RoadType type = TestRoads.Type("city-two-lane");
             RoadShape shape = TestRoads.Shape(type, new Vec3(-47, 0, 0), new Vec3(3, 0, 0), new Vec3(3, 0, 3));
-            RoadMesh mesh = RoadMeshBuilder.Build(shape, type, MeshQuality.Simple);
+            RoadMesh mesh = RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Simple);
 
             // 円は (0,3) が中心。始点から44.5 mまでは全幅の11 m。そこから47 mまでで、左が5.5 mから3 mへ狭まる。
             Assert.That(AreaBetween(mesh, 0, 44.5), Is.EqualTo(44.5 * 11).Within(0.05));
@@ -81,7 +83,7 @@ namespace RoadGenerator.Core.Tests
         public void Chunks_AreAHundredMetresLong()
         {
             RoadType type = TestRoads.Type("city-two-lane");
-            RoadMesh mesh = RoadMeshBuilder.Build(TestRoads.Straight(type, 250), type, MeshQuality.Realistic);
+            RoadMesh mesh = RoadMeshBuilder.Build(TestRoads.Straight(type, 250), type, NoRanges, MeshQuality.Realistic);
 
             Assert.That(mesh.Chunks.Select(c => c.StartDistance), Is.EqualTo(new[] { 0.0, 100, 200 }).Within(1e-9));
             Assert.That(mesh.Chunks.Select(c => c.EndDistance), Is.EqualTo(new[] { 100.0, 200, 250 }).Within(1e-9));
@@ -95,10 +97,10 @@ namespace RoadGenerator.Core.Tests
             RoadType type = TestRoads.Type("city-two-lane");
             double far = 100000.1;
             Vec3[] points = { new Vec3(0, 0, 0), new Vec3(60, 2, 0), new Vec3(60, 0, 60) };
-            RoadMesh near = RoadMeshBuilder.Build(TestRoads.Shape(type, points), type, MeshQuality.Realistic);
+            RoadMesh near = RoadMeshBuilder.Build(TestRoads.Shape(type, points), type, NoRanges, MeshQuality.Realistic);
             RoadMesh moved = RoadMeshBuilder.Build(
                 TestRoads.Shape(type, points.Select(p => new Vec3(p.X + far, p.Y, p.Z + far)).ToArray()),
-                type, MeshQuality.Realistic);
+                type, NoRanges, MeshQuality.Realistic);
 
             Assert.That(moved.Origin.X, Is.EqualTo(far));
             Assert.That(MeshAssert.Values(moved), Is.EqualTo(MeshAssert.Values(near)).Within(1e-3));
@@ -119,7 +121,7 @@ namespace RoadGenerator.Core.Tests
             RoadType type = TestRoads.Type("city-two-lane");
             RoadShape shape = TestRoads.Winding(type);
             int[] counts = Enumerable.Range(0, 3)
-                .Select(level => RoadMeshBuilder.Build(shape, type, MeshQuality.Realistic.AtLevel(level)))
+                .Select(level => RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Realistic.AtLevel(level)))
                 .Select(MeshAssert.TriangleCount).ToArray();
 
             Assert.That(counts[0], Is.GreaterThan(counts[1]));
@@ -143,9 +145,9 @@ namespace RoadGenerator.Core.Tests
             RoadType type = TestRoads.Type("city-avenue");
 
             Assert.That(
-                MeshAssert.Values(RoadMeshBuilder.Build(TestRoads.Winding(type), type, MeshQuality.Realistic)),
+                MeshAssert.Values(RoadMeshBuilder.Build(TestRoads.Winding(type), type, NoRanges, MeshQuality.Realistic)),
                 Is.EqualTo(MeshAssert.Values(
-                    RoadMeshBuilder.Build(TestRoads.Winding(type), type, MeshQuality.Realistic))));
+                    RoadMeshBuilder.Build(TestRoads.Winding(type), type, NoRanges, MeshQuality.Realistic))));
         }
 
         [Test]
@@ -154,7 +156,7 @@ namespace RoadGenerator.Core.Tests
             RoadType type = TestRoads.Type("residential");
 
             Assert.That(
-                RoadMeshBuilder.Build(TestRoads.Straight(type, 0), type, MeshQuality.Realistic).Chunks, Is.Empty);
+                RoadMeshBuilder.Build(TestRoads.Straight(type, 0), type, NoRanges, MeshQuality.Realistic).Chunks, Is.Empty);
         }
 
         [Test]
@@ -165,7 +167,7 @@ namespace RoadGenerator.Core.Tests
             type.Ground.Bands[2].Width = 0;
 
             Assert.That(
-                MeshAssert.TopArea(RoadMeshBuilder.Build(shape, type, MeshQuality.Simple)),
+                MeshAssert.TopArea(RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Simple)),
                 Is.EqualTo(400).Within(0.01));
         }
 
@@ -177,7 +179,7 @@ namespace RoadGenerator.Core.Tests
         private static RoadMesh Build(string id, MeshQuality quality)
         {
             RoadType type = TestRoads.Type(id);
-            return RoadMeshBuilder.Build(TestRoads.Straight(type), type, quality);
+            return RoadMeshBuilder.Build(TestRoads.Straight(type), type, NoRanges, quality);
         }
 
         private static (float, float, float)[] PointsAt(RoadMeshChunk chunk, float x)

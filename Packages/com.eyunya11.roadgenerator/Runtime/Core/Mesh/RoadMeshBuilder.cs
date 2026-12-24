@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -9,7 +8,9 @@ namespace RoadGenerator.Core
     {
         private const double ShortestChunk = 1;
 
-        public static RoadMesh Build(RoadShape shape, RoadType type, MeshQuality quality)
+        /// <param name="ranges">場所ごとの変更。後ろのものほど優先する。</param>
+        public static RoadMesh Build(
+            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality)
         {
             Vec3 origin = shape.PointAt(0).Position;
             if (shape.Length <= RoadSampler.SameDistance)
@@ -18,14 +19,14 @@ namespace RoadGenerator.Core
             }
 
             RoadType usable = type.IsValid ? type : StandardRoadTypes.Missing;
-            var profile = new SectionProfile(SectionLayout.Build(usable.SectionFor(RoadForm.Auto), CreateOptions(quality)));
-            double left = profile.Layout.LeftWidth;
-            double right = profile.Layout.RightWidth;
+            var sections = new SectionPlan(usable, ranges, quality, shape.Length);
+            double left = sections.LeftWidth;
+            double right = sections.RightWidth;
 
             double chunkLength = quality.ChunkLength >= ShortestChunk ? quality.ChunkLength : ShortestChunk;
-            var required = new List<double>();
+            var required = new List<double>(sections.Breaks);
             AddMultiples(required, chunkLength, shape.Length);
-            if (profile.Strips.Any(strip => strip.IsDashed))
+            if (sections.HasDashes)
             {
                 AddMultiples(required, RoadMeshChunkBuilder.DashLength, shape.Length);
             }
@@ -37,7 +38,7 @@ namespace RoadGenerator.Core
             var chunks = new List<RoadMeshChunk>();
             var chunk = new RoadMeshChunkBuilder();
             int chunkStart = 0;
-            chunk.AddCap(frames[0], profile, false);
+            SectionProfile last = null;
             for (int i = 0; i + 1 < frames.Length; i++)
             {
                 if (ChunkOf(i) != ChunkOf(chunkStart))
@@ -47,23 +48,31 @@ namespace RoadGenerator.Core
                     chunkStart = i;
                 }
 
-                chunk.AddSpan(frames[i], profile, frames[i + 1], profile);
+                SectionPiece piece = sections.PieceAt((distances[i] + distances[i + 1]) / 2);
+                SectionProfile start = piece.At(distances[i]);
+                SectionProfile end = piece.At(distances[i + 1]);
+                if (last == null || !last.Matches(start))
+                {
+                    // 断面が変わる所は、手前と先の両方の切り口をふさぐ。
+                    if (last != null)
+                    {
+                        chunk.AddCap(frames[i], last, true);
+                    }
+
+                    chunk.AddCap(frames[i], start, false);
+                    chunk.Break();
+                }
+
+                chunk.AddSpan(frames[i], start, frames[i + 1], end);
+                last = end;
             }
 
-            chunk.AddCap(frames[frames.Length - 1], profile, true);
+            chunk.AddCap(frames[frames.Length - 1], last, true);
             chunks.Add(new RoadMeshChunk(distances[chunkStart], shape.Length, chunk.Build()));
             return new RoadMesh(origin, chunks);
 
             double ChunkOf(int index) => Math.Floor((distances[index] + distances[index + 1]) / 2 / chunkLength);
         }
-
-        private static SectionOptions CreateOptions(MeshQuality quality) => new SectionOptions
-        {
-            Crown = quality.Crown,
-            KerbShape = quality.KerbShape,
-            Lines = quality.Lines,
-            DashedLines = quality.DashedLines,
-        };
 
         private static void AddMultiples(List<double> distances, double step, double length)
         {
