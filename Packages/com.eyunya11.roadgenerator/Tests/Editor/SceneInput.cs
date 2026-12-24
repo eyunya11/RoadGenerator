@@ -4,7 +4,7 @@ using UnityEngine;
 namespace RoadGenerator.UnityEditorTools.Tests
 {
     /// <summary>編集画面（Scene）に、マウスとキーの入力を送る。</summary>
-    internal sealed class SceneInput
+    public sealed class SceneInput
     {
         private readonly Vector2 _offset;
 

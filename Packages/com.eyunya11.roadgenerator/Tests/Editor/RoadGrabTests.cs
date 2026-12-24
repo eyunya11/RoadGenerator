@@ -2,41 +2,14 @@ using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using RoadGenerator.Core;
-using RoadGenerator.UnityRuntime;
 using UnityEditor;
 using UnityEditor.EditorTools;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace RoadGenerator.UnityEditorTools.Tests
 {
-    public class RoadGrabTests
+    public class RoadGrabTests : RoadEditingFixture
     {
-        private static readonly Vector3 Corner = new Vector3(50, 0, 0);
-        private static readonly Vector3 End = new Vector3(50, 0, 40);
-
-        private SceneInput _input;
-        private RoadNetworkComponent _component;
-
-        [SetUp]
-        public void SetUp()
-        {
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            RoadDrawingSettings.instance.Reset();
-            Undo.ClearAll();
-            _input = new SceneInput();
-            Use(Bent());
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            ToolManager.RestorePreviousPersistentTool();
-            Selection.activeObject = null;
-            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            RoadDrawingSettings.instance.Reset();
-        }
-
         [Test]
         public void Corner_FollowsTheMouseAndCanBeUndone()
         {
@@ -57,13 +30,13 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void WhileDragging_OnlyThePreviewChanges()
         {
-            string before = JsonUtility.ToJson(_component.Network);
+            string before = JsonUtility.ToJson(Component.Network);
             Pull(Corner, new Vector3(63, 0, -7));
 
-            Assert.That(JsonUtility.ToJson(_component.Network), Is.EqualTo(before));
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(before));
             Assert.That(PreviewCount(), Is.EqualTo(1));
 
-            _input.Release(new Vector3(63, 0, -7), EventModifiers.None);
+            Input.Release(new Vector3(63, 0, -7), EventModifiers.None);
             AssertNoPreview();
         }
 
@@ -105,7 +78,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Drag(End, new Vector3(56, 0, 47), EventModifiers.Shift);
 
             Assert.That(
-                _component.Network.Roads.Count(road => road.StartNodeId == shared || road.EndNodeId == shared),
+                Component.Network.Roads.Count(road => road.StartNodeId == shared || road.EndNodeId == shared),
                 Is.EqualTo(3));
             AssertNear(NodeAt(shared), new Vector3(56, 0, 47));
         }
@@ -118,19 +91,19 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Use(network);
 
             Drag(End, new Vector3(80, 0, 60), EventModifiers.None);
-            Assert.That(_component.Network.Roads, Has.Count.EqualTo(1));
+            Assert.That(Component.Network.Roads, Has.Count.EqualTo(1));
             Assert.That(RoadDrawingTool.Active.Selection.IsEmpty);
 
             Undo.PerformUndo();
-            Assert.That(_component.Network.Roads, Has.Count.EqualTo(2));
+            Assert.That(Component.Network.Roads, Has.Count.EqualTo(2));
             AssertNear(NodeAt(Road.EndNodeId), End);
         }
 
         [Test]
         public void TinyMove_StartsARoadInstead()
         {
-            Vector2 from = _input.PositionOf(new Vector3(20, 0, 0));
-            _input.Drag(from, from + new Vector2(0, 4), 0);
+            Vector2 from = Input.PositionOf(new Vector3(20, 0, 0));
+            Input.Drag(from, from + new Vector2(0, 4), 0);
 
             Assert.That(RoadDrawingTool.Active.Points, Has.Count.EqualTo(1));
             Assert.That(Road.Corners, Has.Count.EqualTo(1));
@@ -139,37 +112,37 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void Control_MovesSlowlyWithoutJumping()
         {
-            Vector2 from = _input.PositionOf(Corner);
-            _input.Press(from);
-            _input.Pull(from + new Vector2(80, 0), EventModifiers.Control);
-            float perPixel = 1 / (_input.PositionOf(new Vector3(1, 0, 0)) - _input.PositionOf(Vector3.zero)).magnitude;
+            Vector2 from = Input.PositionOf(Corner);
+            Input.Press(from);
+            Input.Pull(from + new Vector2(80, 0), EventModifiers.Control);
+            float perPixel = 1 / (Input.PositionOf(new Vector3(1, 0, 0)) - Input.PositionOf(Vector3.zero)).magnitude;
             Assert.That(PreviewCorner().x - 50, Is.EqualTo(10 * perPixel).Within(0.05f));
 
             // Ctrlを離しただけでは動かない。Shiftで吸い付きを止めておく。
-            _input.Pull(from + new Vector2(80, 0), EventModifiers.Shift);
+            Input.Pull(from + new Vector2(80, 0), EventModifiers.Shift);
             Assert.That(PreviewCorner().x - 50, Is.EqualTo(10 * perPixel).Within(0.05f));
-            _input.Pull(from + new Vector2(90, 0), EventModifiers.Shift);
+            Input.Pull(from + new Vector2(90, 0), EventModifiers.Shift);
             Assert.That(PreviewCorner().x - 50, Is.EqualTo(20 * perPixel).Within(0.05f));
         }
 
         [Test]
         public void BackWhereItWas_RecordsNothing()
         {
-            string first = JsonUtility.ToJson(_component.Network);
+            string first = JsonUtility.ToJson(Component.Network);
             Drag(End, new Vector3(50, 0, 55), EventModifiers.Shift);
-            string before = JsonUtility.ToJson(_component.Network);
-            Vector2 from = _input.PositionOf(Corner);
-            _input.Press(from);
-            _input.Pull(from + new Vector2(40, 0));
-            _input.Pull(from);
-            _input.Release(from);
+            string before = JsonUtility.ToJson(Component.Network);
+            Vector2 from = Input.PositionOf(Corner);
+            Input.Press(from);
+            Input.Pull(from + new Vector2(40, 0));
+            Input.Pull(from);
+            Input.Release(from);
 
-            Assert.That(JsonUtility.ToJson(_component.Network), Is.EqualTo(before));
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(before));
             Assert.That(RoadDrawingTool.Active.Points, Is.Empty);
             AssertNoPreview();
 
             Undo.PerformUndo();
-            Assert.That(JsonUtility.ToJson(_component.Network), Is.EqualTo(first));
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(first));
         }
 
         [TestCase("escape")]
@@ -186,7 +159,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
             switch (way)
             {
                 case "escape":
-                    _input.Key(KeyCode.Escape);
+                    Input.Key(KeyCode.Escape);
+                    Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(RoadDrawingTool)));
                     break;
                 case "undo":
                     Undo.PerformUndo();
@@ -198,19 +172,19 @@ namespace RoadGenerator.UnityEditorTools.Tests
                     Selection.activeObject = null;
                     break;
                 case "version":
-                    _component.Network.Version = RoadNetwork.CurrentVersion + 1;
+                    Component.Network.Version = RoadNetwork.CurrentVersion + 1;
                     break;
                 case "destroy":
-                    Object.DestroyImmediate(_component.gameObject);
+                    Object.DestroyImmediate(Component.gameObject);
                     break;
             }
 
             ActiveEditorTracker.sharedTracker.ForceRebuild();
-            _input.Pull(_input.PositionOf(new Vector3(70, 0, -7)));
-            _input.Release(new Vector3(70, 0, -7), EventModifiers.None);
+            Input.Pull(Input.PositionOf(new Vector3(70, 0, -7)));
+            Input.Release(new Vector3(70, 0, -7), EventModifiers.None);
 
             Assert.That(GUIUtility.hotControl, Is.Zero);
-            if (_component == null)
+            if (Component == null)
             {
                 Assert.That(RoadTestScene.MeshCount, Is.Zero);
                 return;
@@ -235,7 +209,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Use(RoadTestScene.Network(
                 RoadTestScene.City, new Vec3(0, 6, 0), new Vec3(50, 6, 0), new Vec3(50, 6, 40)));
-            _input.Look(Quaternion.Euler(50, 0, 0));
+            Input.Look(Quaternion.Euler(50, 0, 0));
             Drag(new Vector3(50, 6, 0), new Vector3(60, 6, 8), EventModifiers.Shift);
 
             Assert.That(CornerAt(0).y, Is.EqualTo(6).Within(1e-6f));
@@ -246,27 +220,27 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public void TooShort_IsRefused()
         {
             Use(RoadTestScene.Network(RoadTestScene.City, new Vec3(0, 0, 0), new Vec3(50, 0, 0)));
-            string first = JsonUtility.ToJson(_component.Network);
+            string first = JsonUtility.ToJson(Component.Network);
             Drag(new Vector3(50, 0, 0), new Vector3(70, 0, 0), EventModifiers.Shift);
-            string before = JsonUtility.ToJson(_component.Network);
+            string before = JsonUtility.ToJson(Component.Network);
             Drag(NodeAt(Road.EndNodeId), new Vector3(0, 0, 0), EventModifiers.Shift);
 
-            Assert.That(JsonUtility.ToJson(_component.Network), Is.EqualTo(before));
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(before));
             AssertNoPreview();
 
             Undo.PerformUndo();
-            Assert.That(JsonUtility.ToJson(_component.Network), Is.EqualTo(first));
+            Assert.That(JsonUtility.ToJson(Component.Network), Is.EqualTo(first));
         }
 
         [Test]
         public void MovedNetwork_IsGrabbedUnderTheMouse()
         {
-            _component.transform.SetPositionAndRotation(new Vector3(20, 10, 5), Quaternion.Euler(0, 30, 0));
-            Vector3 from = _component.transform.TransformPoint(Corner);
+            Component.transform.SetPositionAndRotation(new Vector3(20, 10, 5), Quaternion.Euler(0, 30, 0));
+            Vector3 from = Component.transform.TransformPoint(Corner);
             Vector3 to = from + new Vector3(9, 0, -6);
             Drag(from, to, EventModifiers.Shift);
 
-            AssertNear(_component.transform.TransformPoint(CornerAt(0)), to);
+            AssertNear(Component.transform.TransformPoint(CornerAt(0)), to);
         }
 
         [Test]
@@ -286,84 +260,21 @@ namespace RoadGenerator.UnityEditorTools.Tests
             }
 
             Use(network);
-            Vector2 from = _input.PositionOf(new Vector3(90, 0, 40));
-            _input.Press(from);
-            _input.Pull(from + new Vector2(10, 0));
+            Vector2 from = Input.PositionOf(new Vector3(90, 0, 40));
+            Input.Press(from);
+            Input.Pull(from + new Vector2(10, 0));
             var times = new double[15];
             for (int i = 0; i < times.Length; i++)
             {
                 var watch = Stopwatch.StartNew();
-                _input.Pull(from + new Vector2(11 + i, i));
+                Input.Pull(from + new Vector2(11 + i, i));
                 times[i] = watch.Elapsed.TotalMilliseconds;
             }
 
-            _input.Key(KeyCode.Escape);
+            Input.Key(KeyCode.Escape);
             double median = times.OrderBy(time => time).ElementAt(times.Length / 2);
             TestContext.WriteLine($"1 km、角10個、枝道5本をつかんで動かす: {median:F1} ms");
             Assert.That(median, Is.LessThan(50));
         }
-
-        private Road Road => _component.Network.Roads[0];
-
-        private int RoadId => Road.Id;
-
-        private static RoadNetwork Bent() => RoadTestScene.Network(
-            RoadTestScene.City, new Vec3(0, 0, 0), new Vec3(50, 0, 0), new Vec3(50, 0, 40));
-
-        private void Use(RoadNetwork network)
-        {
-            if (_component != null)
-            {
-                ToolManager.RestorePreviousPersistentTool();
-                Object.DestroyImmediate(_component.gameObject);
-            }
-
-            _component = RoadTestScene.Show(network);
-            Selection.activeGameObject = _component.gameObject;
-            ActiveEditorTracker.sharedTracker.ForceRebuild();
-            ToolManager.SetActiveTool<RoadDrawingTool>();
-            Assert.That(ToolManager.activeToolType, Is.EqualTo(typeof(RoadDrawingTool)));
-        }
-
-        private void Pull(Vector3 from, Vector3 to, EventModifiers modifiers = EventModifiers.None)
-        {
-            Vector2 start = _input.PositionOf(from);
-            Vector2 end = _input.PositionOf(to);
-            _input.Press(start);
-            _input.Pull((start + end) / 2, modifiers);
-            _input.Pull(end, modifiers);
-        }
-
-        private void Drag(Vector3 from, Vector3 to, EventModifiers modifiers)
-        {
-            Pull(from, to, modifiers);
-            _input.Release(to, modifiers);
-        }
-
-        private int PreviewCount() =>
-            RoadTestScene.Roads(_component).Count(road => road.name.StartsWith("仮の道路"));
-
-        private Vector3 PreviewCorner() =>
-            RoadDrawingTool.Active.DragPreview.Network.Roads[0].Corners[0].Position.ToVector3();
-
-        private void AssertNoPreview()
-        {
-            Assert.That(PreviewCount(), Is.Zero);
-            Assert.That(RoadTestScene.Roads(_component).All(road => road.gameObject.activeSelf));
-        }
-
-        private Vector3 Middle()
-        {
-            PlanCurve plan = _component.Index.Shape(RoadId).Plan;
-            return new Vec3(plan.PointAt(plan.Corners[0].MiddleDistance).Position, 0).ToVector3();
-        }
-
-        private Vector3 CornerAt(int index) => Road.Corners[index].Position.ToVector3();
-
-        private Vector3 NodeAt(int id) => _component.Network.FindNode(id).Position.ToVector3();
-
-        /// <summary>画面の1画素より細かくは狙えないので、その分だけずれてもよい。</summary>
-        private static void AssertNear(Vector3 actual, Vector3 expected) =>
-            Assert.That((actual - expected).magnitude, Is.LessThan(0.2f), $"{actual} と {expected}");
     }
 }

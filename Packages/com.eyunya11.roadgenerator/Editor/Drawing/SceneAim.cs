@@ -10,6 +10,9 @@ namespace RoadGenerator.UnityEditorTools
     {
         private const float ReachPixels = 9;
 
+        /// <summary>点を指しているとみなす距離。Coreの、点に吸い付く距離と合わせる。</summary>
+        private const float PointPixels = ReachPixels * 1.3f;
+
         /// <summary>地平線の近くを指したときに、果てしなく遠くへ点を置かないための上限（m）。</summary>
         private const double FarthestGround = 5000;
 
@@ -44,6 +47,13 @@ namespace RoadGenerator.UnityEditorTools
         {
             Ray3 ray = RayFrom(component, mouse, out _);
             return TryHitPlane(ray, height, out Vec3 ground) ? Create(component, ray, ground) : null;
+        }
+
+        /// <summary>マウスが、点の印を指しているか。</summary>
+        public static bool IsOn(RoadNetworkComponent component, Vec3 position, Vector2 mouse)
+        {
+            Vector3 world = component.transform.TransformPoint(position.ToVector3());
+            return (HandleUtility.WorldToGUIPoint(world) - mouse).magnitude <= PointPixels;
         }
 
         private static Ray3 RayFrom(RoadNetworkComponent component, Vector2 mouse, out UnityEngine.Ray world)
