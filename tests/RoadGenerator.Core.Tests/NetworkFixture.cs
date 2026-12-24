@@ -14,7 +14,7 @@ namespace RoadGenerator.Core.Tests
 
         private static readonly JsonSerializerOptions Options = new JsonSerializerOptions { IncludeFields = true };
 
-        protected RoadTypeLibrary Types { get; } = new RoadTypeLibrary(StandardRoadTypes.All);
+        protected IRoadTypeSource Types { get; set; } = new RoadTypeLibrary(StandardRoadTypes.All);
 
         protected RoadNetwork Network { get; private set; }
 
