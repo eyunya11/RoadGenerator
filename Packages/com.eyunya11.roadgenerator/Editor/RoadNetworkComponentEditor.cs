@@ -2,6 +2,7 @@ using System.Linq;
 using RoadGenerator.Core;
 using RoadGenerator.UnityRuntime;
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 
@@ -21,12 +22,28 @@ namespace RoadGenerator.UnityEditorTools
             EditorUtility.SetDirty(component);
         }
 
+        /// <summary>道路を引く道具に切り替える。</summary>
+        public static void StartDrawing(RoadNetworkComponent component)
+        {
+            if (Selection.activeGameObject == component.gameObject)
+            {
+                ToolManager.SetActiveTool<RoadDrawingTool>();
+                return;
+            }
+
+            // 設定画面を固定していると、ほかのものを選んでいることがある。道具は、選んだあとでないと使えない。
+            Selection.activeGameObject = component.gameObject;
+            EditorApplication.delayCall += ToolManager.SetActiveTool<RoadDrawingTool>;
+        }
+
         public override VisualElement CreateInspectorGUI()
         {
             var component = (RoadNetworkComponent)target;
             var root = new VisualElement();
             var count = new Label();
             var problems = new HelpBox("", HelpBoxMessageType.Warning);
+            var draw = new Button(() => StartDrawing(component)) { text = "道路を引く" };
+            root.Add(draw);
             root.Add(count);
             root.Add(problems);
             Refresh();
@@ -57,6 +74,7 @@ namespace RoadGenerator.UnityEditorTools
                     return;
                 }
 
+                draw.SetEnabled(component.CanEdit);
                 count.text = $"道路: {component.Network.Roads.Count} 本";
                 problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
                 problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
