@@ -22,7 +22,10 @@ namespace RoadGenerator.Core
         {
             double length = Math.Min(NewLength, shape.Length);
             double start = Math.Max(0, Math.Min(shape.Length - length, distance - length / 2));
-            var range = new RoadRange { Start = start, End = start + length, Kind = kind, Side = side };
+            var range = new RoadRange
+            {
+                Start = start, End = start + length, Kind = kind, Side = HasSide(kind) ? side : RoadSide.Both,
+            };
             switch (kind)
             {
                 case RangeKind.CenterLine:
@@ -40,6 +43,10 @@ namespace RoadGenerator.Core
 
             return range;
         }
+
+        /// <summary>左右を選べる変更か。線と形は、道路に1つしかない。</summary>
+        public static bool HasSide(RangeKind kind) =>
+            kind != RangeKind.CenterLine && kind != RangeKind.LaneLine && kind != RangeKind.Form;
 
         /// <summary>道路の左右どちらにあるか。</summary>
         public static RoadSide SideAt(RoadShape shape, Vec3 position)
@@ -81,6 +88,23 @@ namespace RoadGenerator.Core
             static bool IsSidewalk(SectionBand band) => band.Kind == BandKind.Sidewalk;
         }
 
+        /// <summary>その場所で使う断面。</summary>
+        public static RoadSection SectionAt(
+            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, double distance) =>
+            type.SectionFor(PlanFor(shape, type, ranges).FormAt(distance));
+
+        /// <summary>種類と場所ごとの変更で、そこに物を置くことになっているか。両側なら、左右ともか。</summary>
+        public static bool HasObjects(
+            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, RoadObjectKind kind, double distance,
+            RoadSide side)
+        {
+            SectionPlan plan = PlanFor(shape, type, ranges);
+            RoadObjectRow row = type.RowFor(kind);
+            return (side == RoadSide.Right || Has(RoadSide.Left)) && (side == RoadSide.Left || Has(RoadSide.Right));
+
+            bool Has(RoadSide one) => plan.ObjectsAt(kind, distance, one) ?? row.IsOnAt(one);
+        }
+
         /// <summary>選んだ範囲の両端。始まり、終わりの順。範囲を選んでいなければ空。</summary>
         public static IReadOnlyList<RangeHandle> HandlesOf(RoadIndex index, RoadSelection selection)
         {
@@ -91,12 +115,13 @@ namespace RoadGenerator.Core
 
             int roadId = selection.RoadIds.First();
             RoadShape shape = index.Shape(roadId);
-            if (shape == null)
+            List<RoadRange> ranges = index.Network.FindRoad(roadId)?.Ranges;
+            if (shape == null || selection.RangeIndex >= ranges.Count)
             {
                 return Array.Empty<RangeHandle>();
             }
 
-            RoadRange range = index.Network.FindRoad(roadId).Ranges[selection.RangeIndex];
+            RoadRange range = ranges[selection.RangeIndex];
             double offset = OffsetOf(range, index.HalfWidth(roadId));
             return new[] { Create(true, range.Start), Create(false, range.End) };
 
@@ -107,7 +132,7 @@ namespace RoadGenerator.Core
 
         /// <summary>範囲を描く位置。中心線から左へ測る。</summary>
         public static double OffsetOf(RoadRange range, double halfWidth) =>
-            range.Side == RoadSide.Left ? halfWidth : range.Side == RoadSide.Right ? -halfWidth : 0;
+            !HasSide(range.Kind) || range.Side == RoadSide.Both ? 0 : range.Side == RoadSide.Left ? halfWidth : -halfWidth;
 
         /// <summary>道路に沿った線の上の点。</summary>
         /// <param name="offset">線の位置。中心線から左へ測る。</param>
@@ -173,5 +198,8 @@ namespace RoadGenerator.Core
                 ? Math.Max(0, Math.Min(Math.Min(length, road.Ranges[index].End) - shortest, target))
                 : Math.Min(length, Math.Max(Math.Max(0, road.Ranges[index].Start) + shortest, target));
         }
+
+        private static SectionPlan PlanFor(RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges) =>
+            new SectionPlan(type, ranges, MeshQuality.Realistic, shape.Length);
     }
 }

@@ -42,12 +42,13 @@ namespace RoadGenerator.Core.Tests
             RoadShape shape = TestRoads.Straight(TestRoads.Type(City));
 
             RoadRange center = RangeEditing.CreateAt(shape, 50, RangeKind.CenterLine, RoadSide.Both);
-            RoadRange lane = RangeEditing.CreateAt(shape, 50, RangeKind.LaneLine, RoadSide.Both);
+            RoadRange lane = RangeEditing.CreateAt(shape, 50, RangeKind.LaneLine, RoadSide.Left);
             RoadRange outer = RangeEditing.CreateAt(shape, 50, RangeKind.OuterLine, RoadSide.Right);
             RoadRange form = RangeEditing.CreateAt(shape, 50, RangeKind.Form, RoadSide.Both);
 
             Assert.That((center.Style, center.Color), Is.EqualTo((LineStyle.Solid, LineColor.Orange)));
             Assert.That((lane.Style, lane.Color), Is.EqualTo((LineStyle.Solid, LineColor.Orange)));
+            Assert.That(lane.Side, Is.EqualTo(RoadSide.Both), "左右がない変更は、クリックした側に関係なく真ん中に描く");
             Assert.That(outer.Style, Is.EqualTo(LineStyle.None));
             Assert.That(form.Form, Is.EqualTo(RoadForm.Bridge));
         }
@@ -98,6 +99,45 @@ namespace RoadGenerator.Core.Tests
                 Assert.That(RangeEditing.CanChange(section, kind, RoadSide.Both), $"{kind}");
                 Assert.That(RangeEditing.CanChange(section, kind, RoadSide.Right), Is.False, $"{kind}");
             }
+        }
+
+        [Test]
+        public void SectionAt_FollowsTheForm()
+        {
+            RoadType type = TestRoads.Type(City);
+            type.HasBridge = true;
+            type.Bridge = type.Ground.Clone();
+            RoadShape shape = TestRoads.Straight(type);
+            var ranges = new[] { new RoadRange { Start = 20, End = 40, Kind = RangeKind.Form, Form = RoadForm.Bridge } };
+
+            Assert.That(RangeEditing.SectionAt(shape, type, ranges, 30), Is.SameAs(type.Bridge));
+            Assert.That(RangeEditing.SectionAt(shape, type, ranges, 50), Is.SameAs(type.Ground));
+        }
+
+        [Test]
+        public void HasObjects_LooksAtTheTypeAndThenTheRanges()
+        {
+            RoadType type = TestRoads.Type(City);
+            type.StreetTree.IsOn = true;
+            type.StreetTree.Side = RoadSide.Left;
+            RoadShape shape = TestRoads.Straight(type);
+            var ranges = new[]
+            {
+                new RoadRange { Start = 20, End = 40, Kind = RangeKind.Objects, Side = RoadSide.Left },
+                new RoadRange { Start = 60, End = 80, Kind = RangeKind.Objects, Side = RoadSide.Right, IsOn = true },
+            };
+
+            Assert.That(Has(10, RoadSide.Left));
+            Assert.That(Has(10, RoadSide.Right), Is.False);
+            Assert.That(Has(30, RoadSide.Left), Is.False);
+            Assert.That(Has(70, RoadSide.Right));
+            Assert.That(Has(70, RoadSide.Both), "両側にそろっている");
+            Assert.That(Has(10, RoadSide.Both), Is.False, "片側にしかない");
+            Assert.That(
+                RangeEditing.HasObjects(shape, type, ranges, RoadObjectKind.StreetLight, 10, RoadSide.Left), Is.False);
+
+            bool Has(double distance, RoadSide side) =>
+                RangeEditing.HasObjects(shape, type, ranges, RoadObjectKind.StreetTree, distance, side);
         }
 
         [Test]

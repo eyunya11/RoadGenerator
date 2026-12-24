@@ -22,6 +22,7 @@ namespace RoadGenerator.UnityEditorTools
         private static readonly Color HoverColor = new Color(0.2f, 0.75f, 1, 0.55f);
         private static readonly Color SelectedColor = new Color(1, 0.6f, 0.1f);
         private static readonly Color HandleColor = new Color(0.75f, 1, 0.35f);
+        private static readonly Color RangeColor = new Color(1, 0.45f, 0.75f);
         private static readonly Color BoxColor = new Color(0.2f, 0.75f, 1, 0.15f);
 
         /// <summary>Sceneの画面を描いている途中（Repaint）に、引いていないときだけ呼ぶ。</summary>
@@ -32,6 +33,10 @@ namespace RoadGenerator.UnityEditorTools
                 if (tool.Tidier.Preview != null)
                 {
                     DrawingGuides.DrawWarnings(tool.Tidier.Preview.Warnings, new List<Rect>());
+                }
+                else if (tool.RangeGrabber.Handle != null)
+                {
+                    DrawRangeDrag(tool, component);
                 }
                 else if (tool.Grabber.Grip != null)
                 {
@@ -82,20 +87,89 @@ namespace RoadGenerator.UnityEditorTools
                     DrawGrip(grip.Kind, grip.Position, isSelected ? SelectedColor : HoverColor);
                 }
             }
+
+            // 欄に一覧を出すのと同じとき。
+            if (selection.RoadIds.Count == 1 && selection.Points.Count == 0
+                && component.Network.FindRoad(selection.RoadIds.First()) is Road road)
+            {
+                DrawRanges(component.Index, road, selection.RangeIndex);
+                IReadOnlyList<RangeHandle> handles = RangeEditing.HandlesOf(component.Index, selection);
+                DrawRangeEnds(handles.Select(handle => handle.Position));
+                if (handles.Count > 0)
+                {
+                    string hint = tool.HoverHandle == null ? "" : "\nドラッグ: 伸び縮みさせる";
+                    DrawingGuides.DrawText(
+                        (tool.HoverHandle ?? handles[1]).Position.ToVector3(),
+                        RangeText.Label(road.Ranges[selection.RangeIndex]) + hint, Color.white, new List<Rect>());
+                }
+            }
         }
 
         private static void DrawRoad(RoadIndex index, int roadId, Color color, float width)
         {
             RoadShape shape = index.Shape(roadId);
-            if (shape == null)
+            if (shape != null)
+            {
+                DrawAlong(shape, 0, shape.Length, 0, color, width);
+            }
+        }
+
+        /// <param name="offset">線の位置。中心線から左へ測る。</param>
+        private static void DrawAlong(RoadShape shape, double start, double end, double offset, Color color, float width)
+        {
+            int count = Math.Max(1, Math.Min(MostSteps, (int)Math.Ceiling((end - start) / LineStep)));
+            Handles.color = color;
+            Handles.DrawAAPolyLine(width, Enumerable.Range(0, count + 1)
+                .Select(i => RangeEditing.PointAt(shape, start + (end - start) * i / count, offset).ToVector3())
+                .ToArray());
+        }
+
+        /// <summary>場所ごとの変更の線。選んだものは太くする。</summary>
+        /// <param name="road">動かしている途中なら、できあがりの道路。</param>
+        private static void DrawRanges(RoadIndex index, Road road, int selected)
+        {
+            RoadShape shape = index.Shape(road.Id);
+            for (int i = 0; shape != null && i < road.Ranges.Count; i++)
+            {
+                RoadRange range = road.Ranges[i];
+                double start = Math.Max(0, range.Start);
+                double end = Math.Min(shape.Length, range.End);
+                if (start < end)
+                {
+                    double offset = RangeEditing.OffsetOf(range, index.HalfWidth(road.Id));
+                    DrawAlong(shape, start, end, offset, RangeColor, i == selected ? RoadWidth : HoverWidth);
+                }
+            }
+        }
+
+        private static void DrawRangeEnds(IEnumerable<Vec3> ends)
+        {
+            Handles.color = RangeColor;
+            foreach (Vector3 end in ends.Select(end => end.ToVector3()))
+            {
+                Handles.DotHandleCap(
+                    0, end, Quaternion.identity, HandleUtility.GetHandleSize(end) * EndSize, EventType.Repaint);
+            }
+        }
+
+        private static void DrawRangeDrag(RoadDrawingTool tool, RoadNetworkComponent component)
+        {
+            RangeHandle handle = tool.RangeGrabber.Handle;
+            EditPreview preview = tool.RangeGrabber.Preview;
+            Road road = (preview?.Network ?? component.Network).FindRoad(handle.RoadId);
+            RoadShape shape = component.Index.Shape(handle.RoadId);
+            if (road == null || shape == null || handle.Index >= road.Ranges.Count)
             {
                 return;
             }
 
-            int count = Math.Max(1, Math.Min(MostSteps, (int)Math.Ceiling(shape.Length / LineStep)));
-            Handles.color = color;
-            Handles.DrawAAPolyLine(width, Enumerable.Range(0, count + 1)
-                .Select(i => shape.PointAt(shape.Length * i / count).Position.ToVector3()).ToArray());
+            DrawRanges(component.Index, road, handle.Index);
+            RoadRange range = road.Ranges[handle.Index];
+            Vec3 start = RangeEditing.PointAt(shape, range.Start, handle.Offset);
+            Vec3 end = RangeEditing.PointAt(shape, range.End, handle.Offset);
+            DrawRangeEnds(new[] { start, end });
+            DrawingGuides.DrawText(
+                (handle.IsStart ? start : end).ToVector3(), RangeText.Label(range), Color.white, new List<Rect>());
         }
 
         /// <summary>坂の折れ点の印。つかめないので、角とは違うひし形にする。</summary>

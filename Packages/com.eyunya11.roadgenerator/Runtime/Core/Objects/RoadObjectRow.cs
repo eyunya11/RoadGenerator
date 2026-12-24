@@ -24,6 +24,9 @@ namespace RoadGenerator.Core
         internal bool IsValid =>
             EdgeDistance >= 0 && Vec3.IsNumber(EdgeDistance) && Spacing >= ShortestSpacing && Vec3.IsNumber(Spacing);
 
+        /// <summary>場所ごとの変更がないとき、その側に置くか。</summary>
+        internal bool IsOnAt(RoadSide side) => IsOn && (Side == RoadSide.Both || Side == side);
+
         public RoadObjectRow Clone() => (RoadObjectRow)MemberwiseClone();
     }
 }

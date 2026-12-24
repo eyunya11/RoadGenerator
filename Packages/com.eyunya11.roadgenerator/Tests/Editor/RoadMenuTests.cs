@@ -37,7 +37,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [Test]
         public void Road_OffersItsTypeAndDeleting()
         {
-            string[] paths = Open(OnSecond).Select(item => item.Path).ToArray();
+            string[] paths = Open(OnSecond).Select(item => item.Path)
+                .Where(path => !path.StartsWith("場所ごとの変更/")).ToArray();
 
             Assert.That(Selected.RoadIds, Is.EquivalentTo(new[] { Second.Id }));
             Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(
@@ -110,7 +111,10 @@ namespace RoadGenerator.UnityEditorTools.Tests
         {
             string[] corner = Open(Corner).Select(item => item.Path).ToArray();
             string[] curve = Open(Middle()).Select(item => item.Path).ToArray();
-            Assert.That(curve.Except(corner), Is.EqualTo(new[] { "ここで分ける" }));
+            Assert.That(
+                curve.Except(corner).Where(path => !path.StartsWith("場所ごとの変更/")),
+                Is.EqualTo(new[] { "ここで分ける" }));
+            Assert.That(corner.Any(path => path.StartsWith("場所ごとの変更/")), Is.False);
             Assert.That(corner.Except(curve), Is.Empty);
         }
 
@@ -137,7 +141,30 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public void FreeCurve_CannotBeSplit()
         {
             Component.Edit(editor => RoadEditing.BeginFree(editor, RoadPointId.Corner(RoadId, 0)));
-            Assert.That(Open(Middle()).Any(item => item.Path == "ここで分ける"), Is.False);
+            Assert.That(
+                Open(Middle()).Any(item => item.Path == "ここで分ける" || item.Path.StartsWith("場所ごとの変更/")),
+                Is.False);
+        }
+
+        [Test]
+        public void Ranges_AreOfferedForTheClickedSide()
+        {
+            Assert.That(RangeItems(new Vector3(6, 0, 4.5f)), Is.EqualTo(new[]
+            {
+                ("縁石なし（左）", true), ("歩道なし（左）", true), ("中央線を変える", true), ("車線の境界線を変える", false),
+                ("外側線を変える（左）", true), ("地面・高架・トンネルを変える", true), ("街路樹を置く（左）", true),
+                ("街灯を置く（左）", true),
+            }));
+
+            // 田舎の細い道には、歩道も線もない。
+            (string Name, bool IsEnabled)[] rural = RangeItems(OnSecond + Vector3.back);
+            Assert.That(
+                rural.Where(item => item.IsEnabled).Select(item => item.Name),
+                Is.EqualTo(new[] { "地面・高架・トンネルを変える", "街路樹を置く（右）", "街灯を置く（右）" }));
+
+            (string, bool)[] RangeItems(Vector3 place) => Open(place)
+                .Where(item => item.Path.StartsWith("場所ごとの変更/"))
+                .Select(item => (item.Path.Substring("場所ごとの変更/".Length), item.IsEnabled)).ToArray();
         }
 
         [Test]

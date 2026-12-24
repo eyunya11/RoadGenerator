@@ -6,9 +6,11 @@ using UnityEngine;
 namespace RoadGenerator.UnityEditorTools
 {
     /// <summary>道路をつかんで動かす操作。離すまでは、仮の表示だけを変える。</summary>
-    internal sealed class RoadGrabber
+    internal sealed class RoadGrabber : IGrabber
     {
-        private const float SlowShare = 1f / 8;
+        /// <summary>Ctrlを押しているときの、マウスに対する動きの割合。</summary>
+        internal const float SlowShare = 1f / 8;
+
         private const double SamePoint = 1e-6;
 
         private readonly RoadDrawingTool _tool;
@@ -24,7 +26,8 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>つかんでいる所。つかんでいなければ null。</summary>
         public RoadGrip Grip { get; private set; }
 
-        /// <summary>離したときのできあがり。まだ動いていなければ null。</summary>
+        public bool IsGrabbing => Grip != null;
+
         public EditPreview Preview { get; private set; }
 
         /// <summary>吸い付いた所。吸い付かないものをつかんでいれば null。</summary>
@@ -68,9 +71,6 @@ namespace RoadGenerator.UnityEditorTools
                 Component.transform.TransformPoint(grip.Position.ToVector3()));
         }
 
-        /// <summary>動かす先を決める。このあと <see cref="Refresh"/> を呼ぶまで、できあがりは変わらない。</summary>
-        /// <param name="isFree">吸い付きと、数字の丸めを止めるか。</param>
-        /// <param name="isSlow">ゆっくり動かすか。吸い付きと丸めも止める。</param>
         public void Move(Vector2 mouse, bool isFree, bool isSlow)
         {
             _position += (mouse - _mouse) * (isSlow ? SlowShare : 1);
@@ -78,10 +78,8 @@ namespace RoadGenerator.UnityEditorTools
             _isFree = isFree || isSlow;
         }
 
-        /// <summary>マウスを動かさずに、Shiftか Ctrlだけが変わったとき。</summary>
         public void Move(bool isFree, bool isSlow) => Move(_mouse, isFree, isSlow);
 
-        /// <summary>できあがりを作り直して見せる。</summary>
         public void Refresh()
         {
             // 空を指したときは、最後の位置のままにする。
@@ -108,7 +106,7 @@ namespace RoadGenerator.UnityEditorTools
             Component.ShowPreview(Preview.Network, Preview.ChangedRoadIds);
         }
 
-        /// <summary>離す。見えているとおりに道路網を変え、動かしたものを選ぶ。</summary>
+        /// <summary>離したあと、動かしたものを選ぶ。</summary>
         public void Drop()
         {
             Component.EndPreview();
@@ -135,7 +133,6 @@ namespace RoadGenerator.UnityEditorTools
             Clear();
         }
 
-        /// <summary>つかむ前に戻す。</summary>
         public void Cancel()
         {
             if (Component != null)

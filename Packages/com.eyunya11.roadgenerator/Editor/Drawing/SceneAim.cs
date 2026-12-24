@@ -49,11 +49,29 @@ namespace RoadGenerator.UnityEditorTools
             return TryHitPlane(ray, height, out Vec3 ground) ? Create(component, ray, ground) : null;
         }
 
-        /// <summary>マウスが、点の印を指しているか。</summary>
-        public static bool IsOn(RoadNetworkComponent component, Vec3 position, Vector2 mouse)
+        /// <summary>画面での位置から奥へ伸びる光線。描いている途中にだけ呼べる。</summary>
+        public static Ray3 RayAt(RoadNetworkComponent component, Vector2 mouse) => RayFrom(component, mouse, out _);
+
+        /// <summary>そこにあるものに吸い付く距離（m）。画面での距離がいつも同じになる。</summary>
+        public static double ReachAt(RoadNetworkComponent component, Vec3 position)
         {
-            Vector3 world = component.transform.TransformPoint(position.ToVector3());
-            return (HandleUtility.WorldToGUIPoint(world) - mouse).magnitude <= PointPixels;
+            Transform network = component.transform;
+            Vector3 at = network.TransformPoint(position.ToVector3());
+            Vector3 side = Camera.current.transform.right;
+            float pixels = (HandleUtility.WorldToGUIPoint(at + side) - HandleUtility.WorldToGUIPoint(at)).magnitude;
+            return network.InverseTransformVector(side * (ReachPixels / pixels)).magnitude;
+        }
+
+        /// <summary>マウスが、点の印を指しているか。</summary>
+        public static bool IsOn(RoadNetworkComponent component, Vec3 position, Vector2 mouse) =>
+            PixelsTo(component, position, mouse) <= PointPixels;
+
+        /// <summary>マウスから点までの、画面での距離。カメラより後ろの点は、果てしなく遠いものとする。</summary>
+        public static float PixelsTo(RoadNetworkComponent component, Vec3 position, Vector2 mouse)
+        {
+            Vector3 point = HandleUtility.WorldToGUIPointWithDepth(
+                component.transform.TransformPoint(position.ToVector3()));
+            return point.z < 0 ? float.PositiveInfinity : ((Vector2)point - mouse).magnitude;
         }
 
         private static Ray3 RayFrom(RoadNetworkComponent component, Vector2 mouse, out UnityEngine.Ray world)
@@ -64,20 +82,13 @@ namespace RoadGenerator.UnityEditorTools
                 component.transform.InverseTransformVector(world.direction).ToVec3());
         }
 
-        private static SnapQuery Create(RoadNetworkComponent component, Ray3 ray, Vec3 ground)
+        private static SnapQuery Create(RoadNetworkComponent component, Ray3 ray, Vec3 ground) => new SnapQuery
         {
-            Transform network = component.transform;
-            Vector3 at = network.TransformPoint(ground.ToVector3());
-            Vector3 side = Camera.current.transform.right;
-            float pixels = (HandleUtility.WorldToGUIPoint(at + side) - HandleUtility.WorldToGUIPoint(at)).magnitude;
-            return new SnapQuery
-            {
-                Ray = ray,
-                Ground = ground,
-                Reach = network.InverseTransformVector(side * (ReachPixels / pixels)).magnitude,
-                IsOrthographic = Camera.current.orthographic,
-            };
-        }
+            Ray = ray,
+            Ground = ground,
+            Reach = ReachAt(component, ground),
+            IsOrthographic = Camera.current.orthographic,
+        };
 
         /// <summary>シーンの当たり判定のうち、道路でないものを探す。なければ、道路網の高さ0の面を使う。</summary>
         private static bool TryFindGround(

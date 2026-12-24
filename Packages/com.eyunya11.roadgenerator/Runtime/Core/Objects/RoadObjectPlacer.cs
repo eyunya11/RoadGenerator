@@ -44,11 +44,10 @@ namespace RoadGenerator.Core
             List<PlacedObject> placed, RoadShape shape, SectionPlan plan,
             RoadObjectKind kind, RoadObjectRow row, RoadSide side)
         {
-            bool isOnByDefault = row.IsOn && (row.Side == RoadSide.Both || row.Side == side);
             for (int i = 0; (i + 0.5) * row.Spacing < shape.Length - RoadSampler.SameDistance; i++)
             {
                 double distance = (i + 0.5) * row.Spacing;
-                if (!(plan.ObjectsAt(kind, distance, side) ?? isOnByDefault) || !Fits(kind, plan.FormAt(distance)))
+                if (!(plan.ObjectsAt(kind, distance, side) ?? row.IsOnAt(side)) || !Fits(kind, plan.FormAt(distance)))
                 {
                     continue;
                 }
