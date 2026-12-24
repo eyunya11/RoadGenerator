@@ -1,0 +1,27 @@
+using System;
+using RoadGenerator.Core;
+
+namespace RoadGenerator.UnityRuntime
+{
+    /// <summary>道路網の問題を、人が読む文にする。</summary>
+    public static class ProblemText
+    {
+        public static string For(NetworkProblem problem)
+        {
+            string where = problem.RoadId != 0 ? $"道路 {problem.RoadId}: "
+                : problem.NodeId != 0 ? $"点 {problem.NodeId}: " : "";
+            return where + problem.Kind switch
+            {
+                NetworkProblemKind.NewerVersion =>
+                    "新しい版のRoad Generatorで保存されています。このツールを更新するまで、表示も編集もできません",
+                NetworkProblemKind.MissingNode => $"端の点 {problem.NodeId} がありません。表示できません",
+                NetworkProblemKind.MissingType =>
+                    "種類が見つからないか、種類の設定がおかしいため、代わりの種類で表示しています",
+                NetworkProblemKind.InvalidNumber => "数値でない値があります",
+                NetworkProblemKind.DuplicateId => "同じ番号が2つ以上あります。先にあるものだけを使います",
+                NetworkProblemKind.MissingHostRoad => "付いている道路がありません",
+                _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, null),
+            };
+        }
+    }
+}
