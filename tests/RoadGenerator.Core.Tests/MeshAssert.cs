@@ -56,7 +56,8 @@ namespace RoadGenerator.Core.Tests
         }
 
         /// <summary>1つの三角形だけが使う辺が、側面の下の端にしかないことを確かめる。</summary>
-        public static void IsClosed(RoadMesh mesh, RoadShape shape)
+        /// <param name="sideDepth">側面の下の端が、中心より必ず低くなる深さ。歩道や分離帯が高い断面では浅くなる。</param>
+        public static void IsClosed(RoadMesh mesh, RoadShape shape, double sideDepth = 0.2)
         {
             var points = new List<Vec3>();
             var cells = new Dictionary<(long, long, long), List<int>>();
@@ -79,7 +80,7 @@ namespace RoadGenerator.Core.Tests
                 {
                     double s = shape.Plan.Nearest(new Vec2(p.X + mesh.Origin.X, p.Z + mesh.Origin.Z)).Distance;
                     double depth = p.Y + mesh.Origin.Y - shape.PointAt(s).Position.Y;
-                    Assert.That(depth, Is.LessThan(-0.2), $"{s:F2} m の付近にすき間がある");
+                    Assert.That(depth, Is.LessThan(-sideDepth), $"{s:F2} m の付近にすき間がある");
                 }
             }
         }

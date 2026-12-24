@@ -236,9 +236,10 @@ namespace RoadGenerator.Core
             bool hasRightKerb = _options.KerbShape && HasKerbToward(bands, index + 1);
             double kerbWidth = KerbWidth(bands[index], hasLeftKerb && hasRightKerb);
             SideOptions side = isLeft ? _options.Left : _options.Right;
-            double roadSide = road + _section.KerbHeight * (1 - side.KerbDrop);
-            double walkSide = road + _section.KerbHeight
-                + (_section.SidewalkHeight - _section.KerbHeight) * side.KerbDrop;
+            double roadSide = SnapTo(road, road + _section.KerbHeight * (1 - side.KerbDrop));
+            double walkSide = SnapTo(
+                sidewalk,
+                road + _section.KerbHeight + (_section.SidewalkHeight - _section.KerbHeight) * side.KerbDrop);
             SurfaceKind kerb = side.IsKerbGone ? SurfaceKind.Sidewalk : SurfaceKind.Kerb;
 
             if (hasLeftKerb)
@@ -269,6 +270,10 @@ namespace RoadGenerator.Core
                 StepTo(road, SurfaceKind.Kerb);
             }
         }
+
+        /// <summary>計算の誤差だけの段差をなくす。残すと、誤差の符号しだいで、下げた縁石の面の向きが裏返る。</summary>
+        private static double SnapTo(double target, double height) =>
+            Math.Abs(height - target) < Tolerance ? target : height;
 
         private void AddMedian(List<SectionBand> bands, int index, double end)
         {
