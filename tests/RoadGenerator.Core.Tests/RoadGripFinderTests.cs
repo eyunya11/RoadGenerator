@@ -82,6 +82,22 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void DetachedEnd_IsFoundWhileSelected()
+        {
+            int other = _editor.AddRoad("rural-two-lane", new[] { new Vec3(50, 0, 50), new Vec3(100, 0, 50) }).RoadId;
+            int shared = _network.FindRoad(other).StartNodeId;
+            _editor.Detach(shared, other);
+            int detached = _network.FindRoad(other).StartNodeId;
+            Assert.That(detached, Is.Not.EqualTo(shared));
+
+            foreach (int node in new[] { shared, detached })
+            {
+                _selection.Select(_network, RoadPointId.Node(node));
+                Assert.That(Find(50, 50).Point, Is.EqualTo(RoadPointId.Node(node)));
+            }
+        }
+
+        [Test]
         public void PointUnderABridge_IsHidden()
         {
             int bridge = Add(new Vec3(0, 6, -40), new Vec3(0, 6, 40));

@@ -26,7 +26,9 @@ namespace RoadGenerator.Core
                 return grip;
             }
 
-            grip = Nearest(aim, level, index.Network.Roads.SelectMany(road => PointGrips(index.Network, road)));
+            // 切り離した端は、相手の端と重なっている。選んでいるほうを先に見る。
+            grip = Nearest(aim, level, index.Network.Roads.SelectMany(road => PointGrips(index.Network, road))
+                .OrderByDescending(point => selection.Points.Contains(point.Point)));
             if (grip != null)
             {
                 return grip.Kind == GripKind.End ? OnNearestRoad(index, aim, grip, isOnRoad ? hit : (RoadHit?)null) : grip;

@@ -65,24 +65,60 @@ namespace RoadGenerator.Core
         /// <returns>消すものがなければ <see cref="EditError.NotFound"/>。</returns>
         public static EditResult Delete(RoadNetworkEditor editor, RoadSelection selection)
         {
-            // 先に消した角の分だけ番号がずれないように、後ろから消す。
             RoadPointId[] corners = selection.Points
-                .Where(point => !point.IsNode && !selection.RoadIds.Contains(point.RoadId))
-                .OrderByDescending(point => point.CornerIndex).ToArray();
-            EditResult result = EditResult.Failed(EditError.NotFound);
-            foreach (Func<EditResult> delete in corners
-                .Select(point => (Func<EditResult>)(() => editor.RemoveCorner(point.RoadId, point.CornerIndex)))
-                .Concat(selection.RoadIds.Select(id => (Func<EditResult>)(() => editor.RemoveRoad(id)))))
-            {
-                result = delete();
-                if (!result.Success)
-                {
-                    break;
-                }
-            }
-
-            return result;
+                .Where(point => !point.IsNode && !selection.RoadIds.Contains(point.RoadId)).ToArray();
+            EditResult result = corners.Length > 0 ? RemoveCorners(editor, corners) : null;
+            return result != null && (!result.Success || selection.RoadIds.Count == 0)
+                ? result
+                : RemoveRoads(editor, selection.RoadIds);
         }
+
+        // ここから下のまとめて直す操作は、直すものがなければ EditError.NotFound を返す。
+        public static EditResult RemoveRoads(RoadNetworkEditor editor, IEnumerable<int> roadIds) =>
+            Each(roadIds, editor.RemoveRoad);
+
+        /// <param name="corners">端が入っていれば <see cref="EditError.NotFound"/>。</param>
+        public static EditResult RemoveCorners(RoadNetworkEditor editor, IEnumerable<RoadPointId> corners) =>
+            // 先に消した角の分だけ番号がずれないように、後ろから消す。
+            Each(
+                corners.OrderByDescending(corner => corner.CornerIndex),
+                corner => editor.RemoveCorner(corner.RoadId, corner.CornerIndex));
+
+        public static EditResult SetType(RoadNetworkEditor editor, IEnumerable<int> roadIds, string typeId) =>
+            Each(roadIds, id => editor.SetType(id, typeId));
+
+        /// <param name="radius">null なら「いつも最大」。</param>
+        public static EditResult SetRadius(
+            RoadNetworkEditor editor, IEnumerable<RoadPointId> corners, double? radius) =>
+            radius is double value && !(value > 0 && Vec3.IsNumber(value))
+                ? EditResult.Failed(EditError.NotFinite)
+                : Each(corners, point => ChangeCorner(editor, point, corner =>
+                {
+                    corner.Mode = radius == null ? CornerMode.Largest : CornerMode.Fixed;
+                    corner.Radius = radius ?? corner.Radius;
+                    return true;
+                }));
+
+        /// <summary>カーブを、制御点で細かく直せるようにする。形は変わらない。</summary>
+        /// <returns>直せるカーブがない角では <see cref="EditError.NotFound"/>。</returns>
+        public static EditResult BeginFree(RoadNetworkEditor editor, RoadPointId corner)
+        {
+            Road road = editor.Network.FindRoad(corner.RoadId);
+            RoadShape shape = road == null ? null : RoadShapeBuilder.Build(editor.Network, road, editor.Types);
+            SolvedCorner solved = shape?.Plan.Corners.FirstOrDefault(item => item.Index == corner.CornerIndex);
+            return solved == null || corner.IsNode
+                ? EditResult.Failed(EditError.NotFound)
+                : ChangeCorner(editor, corner, changed => FreeCorner.Begin(changed, solved));
+        }
+
+        /// <summary>制御点をやめ、細かく直す前の決め方に戻す。</summary>
+        public static EditResult EndFree(RoadNetworkEditor editor, RoadPointId corner) =>
+            ChangeCorner(editor, corner, changed =>
+            {
+                bool isFree = changed.Mode == CornerMode.Free;
+                FreeCorner.End(changed);
+                return isFree;
+            });
 
         /// <summary>写しに操作したできあがりを調べる。元の道路網は変えない。</summary>
         public static EditPreview Preview(
@@ -109,6 +145,35 @@ namespace RoadGenerator.Core
             let shape = road == null ? null : RoadShapeBuilder.Build(network, road, types)
             where shape != null
             select (road, shape);
+
+        /// <summary>順に直し、断られたらそこでやめる。</summary>
+        private static EditResult Each<T>(IEnumerable<T> items, Func<T, EditResult> edit)
+        {
+            EditResult result = EditResult.Failed(EditError.NotFound);
+            foreach (T item in items.ToArray())
+            {
+                result = edit(item);
+                if (!result.Success)
+                {
+                    break;
+                }
+            }
+
+            return result;
+        }
+
+        /// <param name="change">渡した写しを直す。直せなければ false。</param>
+        private static EditResult ChangeCorner(
+            RoadNetworkEditor editor, RoadPointId point, Func<RoadCorner, bool> change)
+        {
+            Road road = point.IsNode ? null : editor.Network.FindRoad(point.RoadId);
+            RoadCorner corner = road != null && point.CornerIndex < road.Corners.Count
+                ? road.Corners[point.CornerIndex].Clone()
+                : null;
+            return corner != null && change(corner)
+                ? editor.SetCorner(point.RoadId, point.CornerIndex, corner)
+                : EditResult.Failed(EditError.NotFound);
+        }
 
         private static EditResult MoveEnd(RoadNetworkEditor editor, RoadGrip grip, Vec3 offset)
         {

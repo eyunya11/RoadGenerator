@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RoadGenerator.Core;
+using RoadGenerator.UnityRuntime;
+using UnityEditor;
+using UnityEngine;
+
+namespace RoadGenerator.UnityEditorTools
+{
+    /// <summary>道路を右クリックしたときのメニュー。</summary>
+    public static class RoadMenu
+    {
+        private static readonly double[] Radii = { 10, 15, 20, 30, 50, 100 };
+
+        /// <summary>メニューを画面に出す処理。テストで差し替える。</summary>
+        public static Action<IReadOnlyList<RoadMenuItem>> Present { get; set; } = ShowMenu;
+
+        /// <summary>右クリックしたものが選ばれていなければ、それだけを選んでから、メニューを出す。</summary>
+        public static void Show(RoadDrawingTool tool, RoadGrip grip)
+        {
+            RoadNetwork network = tool.Component.Network;
+            if (!tool.Selection.Contains(network, grip))
+            {
+                if (grip.Kind == GripKind.Line)
+                {
+                    tool.Selection.SelectRoad(network, grip.RoadId);
+                }
+                else
+                {
+                    tool.Selection.Select(network, grip.Point);
+                }
+            }
+
+            Present(Items(tool, grip));
+        }
+
+        public static IReadOnlyList<RoadMenuItem> Items(RoadDrawingTool tool, RoadGrip grip)
+        {
+            RoadNetworkComponent component = tool.Component;
+            RoadNetwork network = component.Network;
+            Road road = network.FindRoad(grip.RoadId);
+            int[] roads = RoadsFor(tool.Selection, grip);
+            var items = new List<RoadMenuItem>();
+            items.AddRange(RoadDrawingSettings.TypesOf(component).Select(type => new RoadMenuItem(
+                $"種類/{type.Name?.Replace('/', '／')}",
+                () => Run(tool, "種類を替える", editor => RoadEditing.SetType(editor, roads, type.Id)),
+                type.Id == road.TypeId)));
+
+            if (grip.Kind == GripKind.End)
+            {
+                bool isJoined = network.FindNode(grip.Point.NodeId).OnRoadId != 0
+                    || network.Roads.Count(other => IsEnd(other, grip.Point.NodeId)) > 1;
+                items.Add(new RoadMenuItem("切り離す", () => Detach(tool, grip), isEnabled: isJoined));
+            }
+            else if (grip.Kind != GripKind.Line)
+            {
+                AddCornerItems(tool, grip, road.Corners[grip.CornerIndex], items);
+            }
+
+            items.Add(new RoadMenuItem(
+                roads.Length > 1 ? $"道路を消す（{roads.Length}本）" : "道路を消す",
+                () => Run(tool, "道路を消す", editor => RoadEditing.RemoveRoads(editor, roads))));
+            return items;
+        }
+
+        private static void AddCornerItems(
+            RoadDrawingTool tool, RoadGrip grip, RoadCorner corner, List<RoadMenuItem> items)
+        {
+            RoadNetworkComponent component = tool.Component;
+            RoadPointId[] corners = tool.Selection.Points.Contains(grip.Point)
+                ? tool.Selection.Points.Where(point => !point.IsNode).ToArray()
+                : new[] { grip.Point };
+
+            items.Add(RadiusItem("いつも最大", null, corner.Mode == CornerMode.Largest));
+            items.AddRange(Radii.Select(radius => RadiusItem(
+                $"{radius:F0} m", radius,
+                corner.Mode == CornerMode.Fixed && Math.Abs(corner.Radius - radius) < 0.005)));
+
+            if (corner.Mode == CornerMode.Free)
+            {
+                items.Add(new RoadMenuItem("元のカーブに戻す", () => Run(
+                    tool, "元のカーブに戻す", editor => RoadEditing.EndFree(editor, grip.Point))));
+            }
+            else
+            {
+                bool canBegin = RoadEditing.Preview(
+                    component.Network, component.TypeSource,
+                    editor => RoadEditing.BeginFree(editor, grip.Point)).Error == EditError.None;
+                items.Add(new RoadMenuItem("カーブを細かく直す", () => BeginFree(tool, grip), isEnabled: canBegin));
+            }
+
+            items.Add(new RoadMenuItem(
+                corners.Length > 1 ? $"角を消す（{corners.Length}つ）" : "角を消す",
+                () => Run(tool, "角を消す", editor => RoadEditing.RemoveCorners(editor, corners))));
+
+            RoadMenuItem RadiusItem(string name, double? radius, bool isChecked) => new RoadMenuItem(
+                $"半径/{name}",
+                () => Run(tool, "半径を変える", editor => RoadEditing.SetRadius(editor, corners, radius)), isChecked);
+        }
+
+        /// <summary>右クリックした道路が選んだものに入っていれば、選んだ道路すべて。そうでなければ、角を選んだ道路も含める。</summary>
+        private static int[] RoadsFor(RoadSelection selection, RoadGrip grip) =>
+            selection.RoadIds.Contains(grip.RoadId)
+                ? selection.RoadIds.ToArray()
+                : selection.Points.Where(point => !point.IsNode).Select(point => point.RoadId)
+                    .Append(grip.RoadId).Distinct().ToArray();
+
+        private static bool IsEnd(Road road, int nodeId) => road.StartNodeId == nodeId || road.EndNodeId == nodeId;
+
+        private static void BeginFree(RoadDrawingTool tool, RoadGrip grip)
+        {
+            if (Run(tool, "カーブを細かく直す", editor => RoadEditing.BeginFree(editor, grip.Point)))
+            {
+                // 制御点は、その角だけを選んでいるときに出る。
+                tool.Selection.Select(tool.Component.Network, grip.Point);
+                tool.Refresh();
+            }
+        }
+
+        private static void Detach(RoadDrawingTool tool, RoadGrip grip)
+        {
+            Road road = tool.Component.Network.FindRoad(grip.RoadId);
+            bool isStart = road != null && road.StartNodeId == grip.Point.NodeId;
+            if (Run(tool, "切り離す", editor => editor.Detach(grip.Point.NodeId, grip.RoadId)))
+            {
+                // 相手の端と重なっているので、続けてつかめるように選んでおく。
+                road = tool.Component.Network.FindRoad(grip.RoadId);
+                tool.Selection.Select(
+                    tool.Component.Network, RoadPointId.Node(isStart ? road.StartNodeId : road.EndNodeId));
+                tool.Refresh();
+            }
+        }
+
+        private static bool Run(RoadDrawingTool tool, string undoName, Func<RoadNetworkEditor, EditResult> edit)
+        {
+            // メニューを開いている間に、道具が替わっていることがある。
+            if (RoadDrawingTool.Active != tool || tool.Component == null || !tool.Component.CanEdit)
+            {
+                return false;
+            }
+
+            bool isDone = tool.Commit(undoName, edit);
+            tool.Refresh();
+            return isDone;
+        }
+
+        private static void ShowMenu(IReadOnlyList<RoadMenuItem> items)
+        {
+            // 同じ名前の種類が2つあっても、両方出す。
+            var menu = new GenericMenu { allowDuplicateNames = true };
+            foreach (RoadMenuItem item in items)
+            {
+                var content = new GUIContent(item.Path);
+                if (item.IsEnabled)
+                {
+                    menu.AddItem(content, item.IsChecked, () => item.Run());
+                }
+                else
+                {
+                    menu.AddDisabledItem(content, item.IsChecked);
+                }
+            }
+
+            menu.ShowAsContext();
+        }
+    }
+}

@@ -36,8 +36,13 @@ namespace RoadGenerator.UnityEditorTools
 
         public bool visible => RoadDrawingTool.Active != null;
 
-        public override VisualElement CreatePanelContent() =>
-            CreatePanel(() => RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Component);
+        public override VisualElement CreatePanelContent()
+        {
+            var root = new VisualElement();
+            root.Add(SelectionPanel.Create(() => RoadDrawingTool.Active));
+            root.Add(CreatePanel(() => RoadDrawingTool.Active == null ? null : RoadDrawingTool.Active.Component));
+            return root;
+        }
 
         /// <param name="findComponent">今引いている道路網を返す。なければ null。</param>
         public static VisualElement CreatePanel(Func<RoadNetworkComponent> findComponent)

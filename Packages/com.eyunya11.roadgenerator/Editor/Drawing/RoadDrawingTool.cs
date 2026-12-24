@@ -312,10 +312,9 @@ namespace RoadGenerator.UnityEditorTools
                     // ここで使うと、ドラッグで視点を動かせなくなる。
                     _rightPressPosition = input.mousePosition;
                     break;
-                case EventType.MouseUp when input.button == 1 && Points.Count > 0
+                case EventType.MouseUp when input.button == 1 && !IsDragging
                     && (input.mousePosition - _rightPressPosition).magnitude <= ClickPixels:
-                    Finish();
-                    input.Use();
+                    RightClick(input);
                     break;
             }
 
@@ -393,6 +392,23 @@ namespace RoadGenerator.UnityEditorTools
             }
 
             return true;
+        }
+
+        private void RightClick(Event input)
+        {
+            if (Points.Count > 0)
+            {
+                Finish();
+                input.Use();
+                return;
+            }
+
+            RoadGrip grip = _aim == null ? null : RoadGripFinder.Find(_component.Index, _aim, Selection);
+            if (grip != null)
+            {
+                input.Use();
+                RoadMenu.Show(this, grip);
+            }
         }
 
         private void Release(Vector2 position)

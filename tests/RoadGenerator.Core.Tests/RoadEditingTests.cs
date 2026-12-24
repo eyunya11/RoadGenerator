@@ -266,6 +266,66 @@ namespace RoadGenerator.Core.Tests
             Assert.That(preview.Warnings.Select(item => item.Warning.Kind), Does.Contain(RoadWarningKind.SteepGrade));
         }
 
+        [Test]
+        public void SetType_ChangesEveryRoad()
+        {
+            int other = Add((0, 100), (50, 100));
+
+            Assert.That(RoadEditing.SetType(_editor, new[] { _road, other }, "rural-narrow").Success);
+            Assert.That(_network.Roads.Select(road => road.TypeId), Is.All.EqualTo("rural-narrow"));
+            Assert.That(
+                RoadEditing.SetType(_editor, new[] { _road }, "なし").Error, Is.EqualTo(EditError.UnknownType));
+            Assert.That(
+                RoadEditing.SetType(_editor, Array.Empty<int>(), City).Error, Is.EqualTo(EditError.NotFound));
+        }
+
+        [Test]
+        public void SetRadius_ChangesTheCorners()
+        {
+            RoadPointId[] corners = { RoadPointId.Corner(_road, 0) };
+
+            Assert.That(RoadEditing.SetRadius(_editor, corners, 20).Success);
+            Assert.That((Corners()[0].Mode, Corners()[0].Radius), Is.EqualTo((CornerMode.Fixed, 20.0)));
+
+            foreach (double wrong in new[] { 0, -5, double.NaN, double.PositiveInfinity })
+            {
+                Assert.That(RoadEditing.SetRadius(_editor, corners, wrong).Success, Is.False, $"{wrong}");
+            }
+
+            Assert.That(Corners()[0].Radius, Is.EqualTo(20));
+            Assert.That(RoadEditing.SetRadius(_editor, corners, null).Success);
+            Assert.That(Corners()[0].Mode, Is.EqualTo(CornerMode.Largest));
+            Assert.That(
+                RoadEditing.SetRadius(_editor, new[] { RoadPointId.Node(1) }, 20).Error,
+                Is.EqualTo(EditError.NotFound));
+        }
+
+        [Test]
+        public void BeginAndEndFree_KeepTheShapeAndTheOldSetting()
+        {
+            _editor.SetCorner(_road, 0, Fixed(20));
+            double length = Shape().Length;
+            RoadPointId corner = RoadPointId.Corner(_road, 0);
+
+            Assert.That(RoadEditing.BeginFree(_editor, corner).Success);
+            Assert.That(Corners()[0].Mode, Is.EqualTo(CornerMode.Free));
+            Assert.That(Shape().Length, Is.EqualTo(length).Within(0.01));
+            Assert.That(RoadEditing.BeginFree(_editor, corner).Success, Is.False);
+
+            Assert.That(RoadEditing.EndFree(_editor, corner).Success);
+            Assert.That((Corners()[0].Mode, Corners()[0].Radius), Is.EqualTo((CornerMode.Fixed, 20.0)));
+            Assert.That(RoadEditing.EndFree(_editor, corner).Success, Is.False);
+        }
+
+        [Test]
+        public void StraightCorner_CannotBeginFree()
+        {
+            _editor.MoveCorner(_road, 0, new Vec3(25, 0, 25));
+
+            Assert.That(
+                RoadEditing.BeginFree(_editor, RoadPointId.Corner(_road, 0)).Error, Is.EqualTo(EditError.NotFound));
+        }
+
         private static readonly JsonSerializerOptions Json = new JsonSerializerOptions { IncludeFields = true };
 
         private static string ToJson(RoadNetwork network) => JsonSerializer.Serialize(network, Json);
