@@ -126,7 +126,10 @@ namespace RoadGenerator.UnityEditorTools
                     field.SetEnabled(obstacle == "");
                     note.text = obstacle != "" ? obstacle
                         : mouths.Any(item => item.Wanted.Has(kind) && !item.Layout.Equipment.Has(kind))
-                            ? "道路が短く、入りません" : "";
+                            ? "道路が短く、入りません"
+                        : kind == EquipmentKind.StopSign && mouths.Any(
+                            item => item.Layout.Equipment.HasStopSign && item.Layout.TextStart == null)
+                            ? "場所が足りず、文字は入りません" : "";
                 }
 
                 reset.SetEnabled(tool.Component.Network.JunctionEdits.Any(

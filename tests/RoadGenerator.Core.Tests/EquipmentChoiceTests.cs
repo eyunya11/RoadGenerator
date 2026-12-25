@@ -72,6 +72,53 @@ namespace RoadGenerator.Core.Tests
             Assert.That(FindIndex().JunctionAt(Start(Network.Roads[0].Id).Id), Is.Null, "道路の端");
         }
 
+        [TestCase("3本")]
+        [TestCase("枝道と通り抜け")]
+        [TestCase("ずれた枝道")]
+        public void EveryMouth_OfACrowdedPlace_CanBeChanged(string shape)
+        {
+            AddCrowded(shape);
+            int count = FindOne().Mouths.Count;
+            for (int i = 0; i < count; i++)
+            {
+                Choose(new[] { FindOne().Mouths[i] }, EquipmentKind.Crosswalk, EquipmentChoice.Off);
+                Assert.That(
+                    FindOne().Mouths.Select(mouth => mouth.ChoiceOf(EquipmentKind.Crosswalk)),
+                    Is.EqualTo(Enumerable.Range(0, count)
+                        .Select(j => j <= i ? EquipmentChoice.Off : EquipmentChoice.Auto)));
+            }
+
+            Choose(FindOne().Mouths, EquipmentKind.Crosswalk, EquipmentChoice.Auto);
+            Assert.That(Network.JunctionEdits, Is.Empty);
+        }
+
+        [Test]
+        public void EditsOfTwoPlaces_ThatBecameOne_CanBeChangedAndCleared()
+        {
+            int road = Add(City, (-200, 0, 0), (200, 0, 0));
+            AddThrough(City, 0);
+            (double x, _, double z) = At(45, 100);
+            int moved = Add(City, (60 - x, 0, -z), (60 + x, 0, z));
+            foreach (Junction junction in FindAll())
+            {
+                Choose(junction.Mouths, EquipmentKind.Crosswalk, EquipmentChoice.Off);
+            }
+
+            Assert.That(Editor.MovePoints(
+                new[] { RoadPointId.Node(Start(moved).Id), RoadPointId.Node(End(moved).Id) },
+                new Vec3(-59.8, 0, 0)).Success);
+            Assert.That(FindOne().Mouths, Has.Count.EqualTo(6));
+            foreach (EquipmentChoice choice in new[] { EquipmentChoice.On, EquipmentChoice.Auto })
+            {
+                Choose(FindOne().Mouths, EquipmentKind.Crosswalk, choice);
+                Assert.That(
+                    FindOne().Mouths.Select(mouth => mouth.ChoiceOf(EquipmentKind.Crosswalk)), Is.All.EqualTo(choice));
+            }
+
+            Assert.That(Network.JunctionEdits, Is.Empty);
+            Assert.That(Network.Roads.Select(item => item.Id), Does.Contain(road));
+        }
+
         [Test]
         public void WhatDidNotFit_IsStillWanted()
         {
@@ -115,6 +162,28 @@ namespace RoadGenerator.Core.Tests
         {
             int road = Add(City, (0, 0, 0), (12, 0, 0));
             Assert.That(RoadEditing.NearestCrosswalk(FindIndex(), road, 6, 0), Is.Null);
+        }
+
+        private void AddCrowded(string shape)
+        {
+            switch (shape)
+            {
+                case "3本":
+                    AddThrough(City, 0);
+                    AddThrough(City, 60);
+                    AddThrough(City, 120);
+                    break;
+                case "枝道と通り抜け":
+                    AddThrough(City, 90);
+                    AddFrom(City, 0);
+                    AddThrough(City, 45);
+                    break;
+                default:
+                    AddThrough(City, 90);
+                    Add(City, (0, 0, 0), (0, 0, 100));
+                    Add(City, (0.3, 0, 0), (0.3, 0, -100));
+                    break;
+            }
         }
 
         private RoadIndex FindIndex() => new RoadIndex(Network, Types);

@@ -245,6 +245,31 @@ namespace RoadGenerator.Core.Tests
             Assert.That(FindAll(), Has.Count.EqualTo(count));
         }
 
+        [Test]
+        public void RoadThatTurnsBackOnItself_CanStillBeBuilt(
+            [Values(0, 1e-4, 1e-3, 2e-3, 5e-3, 0.01, 0.02, 0.05, 0.2)] double shift, [Values(0, 37)] double degrees)
+        {
+            foreach (double back in new[] { 20.0, 50, 80 })
+            {
+                Use(new RoadNetwork());
+                double angle = degrees * Math.PI / 180;
+                (double, double, double) Turn(double x, double z) => (
+                    x * Math.Cos(angle) + z * Math.Sin(angle), 0, z * Math.Cos(angle) - x * Math.Sin(angle));
+                Add(City, Turn(0, 0), Turn(0, 100), Turn(shift, back));
+                foreach (Junction junction in FindAll())
+                {
+                    foreach (JunctionMouth mouth in junction.Mouths)
+                    {
+                        Assert.That(double.IsFinite(mouth.Distance));
+                        Assert.That(double.IsFinite(mouth.Layout.StopLineStart));
+                    }
+
+                    Assert.That(
+                        () => JunctionMeshBuilder.Build(Index, junction, MeshQuality.Realistic), Throws.Nothing, $"{back} m");
+                }
+            }
+        }
+
         /// <summary>平行な2本を結ぶ道路の、両方の口。始点側から。</summary>
         private JunctionMouth[] Between(string type, string sideType, double gap)
         {

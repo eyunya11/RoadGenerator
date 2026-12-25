@@ -75,7 +75,7 @@ namespace RoadGenerator.Core
         private void Add(JunctionPlace place, int roadId, bool isEnd, double distance)
         {
             var pass = new JunctionPass(place, roadId, isEnd, distance);
-            place.Passes.Add(pass);
+            place.Add(pass);
             if (!_passes.TryGetValue(roadId, out List<JunctionPass> passes))
             {
                 _passes[roadId] = passes = new List<JunctionPass>();

@@ -133,12 +133,14 @@ namespace RoadGenerator.Core
         /// <summary>口の設備を1種類だけ変える。ほかの種類の変更は残す。</summary>
         public static EditResult SetEquipment(
             RoadNetworkEditor editor, IEnumerable<JunctionMouth> mouths, EquipmentKind kind, EquipmentChoice choice) =>
-            editor.SetMouths(mouths.Select(mouth =>
+            editor.SetMouths(mouths.SelectMany(mouth =>
             {
                 MouthEdit edit = mouth.Edit?.Clone()
                     ?? new MouthEdit { RoadId = mouth.RoadId, LeavesForward = mouth.LeavesForward };
                 edit.Choose(kind, choice);
-                return (mouth.PlaceId, edit);
+
+                // 同じ場所の番号に、前の変更が別々に残っていることがあるので、どれも同じにする。
+                return mouth.PlaceIds.Select(id => (id, edit));
             }).ToArray());
 
         /// <summary>道路の途中のそこに、横断歩道を足せるか。</summary>

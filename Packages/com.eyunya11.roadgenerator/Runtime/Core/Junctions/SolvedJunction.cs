@@ -71,7 +71,7 @@ namespace RoadGenerator.Core
         {
             (JunctionArm First, JunctionArm Second)? main = _outline.Main;
             JunctionMouth[] mouths = Mouths.Select(arm => new JunctionMouth(
-                arm.Road.Id, arm.Pass.Place.Ids[0], arm.Sign > 0, MouthDistance(arm),
+                arm.Road.Id, arm.Pass.Place.IdsOn(arm.Road.Id), arm.Sign > 0, MouthDistance(arm),
                 arm == main?.First || arm == main?.Second, _outline.Equipment.LayoutOf(arm),
                 _outline.Equipment.AutomaticOf(arm), _outline.Equipment.WantedOf(arm),
                 _outline.Equipment.EditOf(arm))).ToArray();

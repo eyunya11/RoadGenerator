@@ -13,6 +13,9 @@ namespace RoadGenerator.Core
         /// <summary>隣の口の横断歩道と、縁石の近くで重なってもよい長さ（m）。縞は1本ずつ離れているので、ぶつからない。</summary>
         private const double AllowedOverlap = 0.5;
 
+        /// <summary>縁が平行とみなす、角度の正弦。</summary>
+        private const double Parallel = 1e-6;
+
         private readonly JunctionOutline _outline;
         private readonly Dictionary<JunctionArm, MouthLayout> _layouts = new Dictionary<JunctionArm, MouthLayout>();
         private readonly MouthEdit[] _edits;
@@ -213,8 +216,15 @@ namespace RoadGenerator.Core
             JunctionEdgePiece other = hasFirst ? leaving.Pieces[1] : arriving.Pieces[arriving.Pieces.Count - 2];
             Vec2 along = mouth.Road.Shape.Plan.PointAt(hasFirst ? own.End : own.Start).Direction;
             Vec2 edge = other.DirectionAt(hasFirst ? other.Start : other.End);
-            double slant = Vec2.Dot(edge, along) * mouth.Sign / Vec2.Dot(edge, along.Left());
             double at = hasFirst ? first : last;
+            double across = Vec2.Dot(edge, along.Left());
+            if (Math.Abs(across) < Parallel)
+            {
+                // 自分の上へまっすぐ折り返す道路では、交わる縁がこの道路と平行になる。
+                return (at, 0);
+            }
+
+            double slant = Vec2.Dot(edge, along) * mouth.Sign / across;
             return (at - slant * own.Side * half, slant);
         }
     }

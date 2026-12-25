@@ -137,6 +137,24 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void TextThatDoesNotFit_IsExplained()
+        {
+            RoadNetwork network = RoadTestScene.Network(RoadTestScene.City, new Vec3(-50, 0, 0), new Vec3(50, 0, 0));
+            RoadTestScene.Add(network, RoadTestScene.City, new Vec3(0, 0, -17), new Vec3(0, 0, 50));
+            Use(network);
+            Open();
+            Control.value = JunctionControl.Stop;
+            JunctionMouth mouth = Junction().Mouths.Single(
+                item => item.RoadId == network.Roads[1].Id && !item.LeavesForward);
+            Assert.That(mouth.Layout.Equipment.HasStopSign);
+            Assert.That(mouth.Layout.TextStart, Is.Null);
+            Assert.That(Note("StopSign"), Is.EqualTo("場所が足りず、文字は入りません"));
+
+            Choice("StopSign").value = EquipmentChoice.Off;
+            Assert.That(Note("StopSign"), Is.Empty);
+        }
+
+        [Test]
         public void Reset_ClearsEverything()
         {
             Open();
