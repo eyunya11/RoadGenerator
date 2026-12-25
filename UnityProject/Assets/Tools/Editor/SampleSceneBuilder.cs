@@ -16,9 +16,14 @@ namespace RoadGenerator.DevTools
         private static readonly float[] Positions = { 0, 40, 75, 100, 125, 150 };
         private const float TreeLinedPosition = 190;
 
-        /// <summary>交差点の見本の、並ぶ線と間隔（m）。</summary>
-        public const float JunctionLine = -150;
-        public const float JunctionSpacing = 80;
+        private const float JunctionLine = -150;
+        private const float JunctionSpacing = 80;
+        private const int JunctionsInLine = 7;
+
+        /// <summary>交差点の見本の中心。</summary>
+        /// <param name="place">0から数えた番号。</param>
+        public static Vector3 JunctionCenter(int place) => new Vector3(
+            place % JunctionsInLine * JunctionSpacing, 0, JunctionLine - place / JunctionsInLine * JunctionSpacing);
 
         public static void Build()
         {
@@ -66,7 +71,8 @@ namespace RoadGenerator.DevTools
             }).RoadId;
         }
 
-        /// <summary>十字、丁字、斜め、5本の端、立体交差、近い2か所、歩道のない十字。</summary>
+        /// <summary>十字、丁字、斜め、5本の端、立体交差、近い2か所、歩道のない十字、歩道のない2車線どうし、
+        /// 途中の横断歩道、手で「止まれ」に変えた十字。</summary>
         private static void AddJunctions(RoadNetworkComponent component)
         {
             Cross(0, "city-avenue", "city-two-lane", 90);
@@ -85,17 +91,23 @@ namespace RoadGenerator.DevTools
             Add(5, "residential", new Vector3(-6, 0, 0), new Vector3(-6, 0, -35));
             Add(5, "residential", new Vector3(6, 0, 0), new Vector3(6, 0, -35));
             Cross(6, "rural-two-lane", "rural-narrow", 90);
+            Cross(7, "rural-two-lane", "rural-two-lane", 90);
+            int avenue = Add(8, "city-avenue", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
+            component.Edit(editor => editor.AddCrosswalk(avenue, 35));
+            int street = Cross(9, "city-two-lane", "city-two-lane", 90);
+            Junction stop = component.Index.JunctionsOf(street).Single();
+            component.Edit(editor => editor.SetJunctionControl(stop.Id, JunctionControl.Stop));
 
-            void Cross(int place, string first, string second, float degrees)
+            int Cross(int place, string first, string second, float degrees)
             {
                 Add(place, first, new Vector3(0, 0, -35), new Vector3(0, 0, 35));
-                Add(place, second, Direction(degrees) * -35, Direction(degrees) * 35);
+                return Add(place, second, Direction(degrees) * -35, Direction(degrees) * 35);
             }
 
-            void Add(int place, string type, Vector3 start, Vector3 end)
+            int Add(int place, string type, Vector3 start, Vector3 end)
             {
-                var center = new Vector3(place * JunctionSpacing, 0, JunctionLine);
-                component.AddRoad(type, new[] { center + start, center + end });
+                Vector3 center = JunctionCenter(place);
+                return component.AddRoad(type, new[] { center + start, center + end }).RoadId;
             }
 
             Vector3 Direction(float degrees) => Quaternion.Euler(0, degrees, 0) * Vector3.forward;
