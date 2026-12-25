@@ -28,6 +28,7 @@ namespace RoadGenerator.Core.Tests
             editor.AddRoad(City, Points((0, 200), (50, 200)));
             _before.FindRoad(_first).Ranges.Add(new RoadRange { Start = 10, End = 20 });
             _before.FindRoad(_first).Heights.Add(new RoadHeight { Distance = 10, Height = 1 });
+            _before.Crossings.Add(new RoadCrossing { Id = 90, FirstRoadId = _first, SecondRoadId = _second });
             _after = _before.Clone();
             _editor = new RoadNetworkEditor(_after, new RoadTypeLibrary(StandardRoadTypes.All));
         }
@@ -46,7 +47,7 @@ namespace RoadGenerator.Core.Tests
         public void RemovedRoad_IsFound()
         {
             _editor.RemoveRoad(_first);
-            AssertChanged(_first);
+            AssertChanged(_first, _second); // 交わる相手も変わる
         }
 
         [Test]
@@ -81,6 +82,28 @@ namespace RoadGenerator.Core.Tests
 
             Assert.That(RoadNetworkDiff.ChangedRoadIds(_before, _after), Does.Contain(_first));
         }
+
+        [TestCaseSource(nameof(CrossingFields))]
+        public void EveryCrossingField_ChangesBothRoads(FieldInfo field)
+        {
+            RoadCrossing crossing = _after.Crossings[0];
+            field.SetValue(crossing, Changed(field.GetValue(crossing)));
+
+            Assert.That(RoadNetworkDiff.ChangedRoadIds(_before, _after), Is.SupersetOf(new[] { _first, _second }));
+        }
+
+        [Test]
+        public void AddedAndRemovedCrossings_ChangeBothRoads()
+        {
+            _after.Crossings.Clear();
+            AssertChanged(_first, _second);
+            Assert.That(RoadNetworkDiff.ChangedRoadIds(_after, _before), Is.EqualTo(new[] { _first, _second }));
+        }
+
+        private static IEnumerable<TestCaseData> CrossingFields() =>
+            from field in typeof(RoadCrossing).GetFields(BindingFlags.Public | BindingFlags.Instance)
+            where field.Name != nameof(RoadCrossing.Id)
+            select new TestCaseData(field).SetName($"EveryCrossingField_ChangesBothRoads({field.Name})");
 
         private static IEnumerable<TestCaseData> Fields() =>
             from owner in new[] { typeof(Road), typeof(RoadCorner), typeof(RoadRange), typeof(RoadHeight) }

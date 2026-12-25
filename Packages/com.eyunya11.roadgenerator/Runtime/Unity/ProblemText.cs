@@ -9,7 +9,8 @@ namespace RoadGenerator.UnityRuntime
         public static string For(NetworkProblem problem)
         {
             string where = problem.RoadId != 0 ? $"道路 {problem.RoadId}: "
-                : problem.NodeId != 0 ? $"点 {problem.NodeId}: " : "";
+                : problem.NodeId != 0 ? $"点 {problem.NodeId}: "
+                : problem.CrossingId != 0 ? $"交わり {problem.CrossingId}: " : "";
             return where + problem.Kind switch
             {
                 NetworkProblemKind.NewerVersion =>
@@ -22,6 +23,8 @@ namespace RoadGenerator.UnityRuntime
                     "点と道路が同じ番号を使っています",
                 NetworkProblemKind.DuplicateId => "同じ番号が2つ以上あります。先にあるものだけを使います",
                 NetworkProblemKind.MissingHostRoad => "付いている道路がありません",
+                NetworkProblemKind.MissingCrossingRoad => "交わる道路がないため、使っていません",
+                NetworkProblemKind.CrossingOffRoad => "場所が道路の外にあるため、使っていません",
                 _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, null),
             };
         }

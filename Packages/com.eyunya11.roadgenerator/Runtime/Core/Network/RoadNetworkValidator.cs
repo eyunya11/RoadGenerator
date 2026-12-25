@@ -14,13 +14,15 @@ namespace RoadGenerator.Core
                 problems.Add(new NetworkProblem(NetworkProblemKind.NewerVersion, 0, 0));
             }
 
-            IEnumerable<int> ids = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id));
+            IEnumerable<int> ids = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id))
+                .Concat(network.Crossings.Select(crossing => crossing.Id));
             foreach (int id in ids.GroupBy(id => id).Where(same => same.Count() > 1).Select(same => same.Key))
             {
                 problems.Add(new NetworkProblem(
                     NetworkProblemKind.DuplicateId,
                     network.FindRoad(id) == null ? 0 : id,
-                    network.FindNode(id) == null ? 0 : id));
+                    network.FindNode(id) == null ? 0 : id,
+                    network.FindCrossing(id) == null ? 0 : id));
             }
 
             foreach (RoadNode node in network.Nodes)
@@ -61,7 +63,43 @@ namespace RoadGenerator.Core
                 }
             }
 
+            foreach (RoadCrossing crossing in network.Crossings)
+            {
+                NetworkProblemKind? kind = CheckCrossing(network, crossing, types);
+                if (kind != null)
+                {
+                    problems.Add(new NetworkProblem(kind.Value, 0, 0, crossing.Id));
+                }
+            }
+
             return problems;
+        }
+
+        private static NetworkProblemKind? CheckCrossing(
+            RoadNetwork network, RoadCrossing crossing, IRoadTypeSource types)
+        {
+            Road first = network.FindRoad(crossing.FirstRoadId);
+            Road second = network.FindRoad(crossing.SecondRoadId);
+            if (!crossing.IsFinite)
+            {
+                return NetworkProblemKind.InvalidNumber;
+            }
+
+            if (first == null || second == null)
+            {
+                return NetworkProblemKind.MissingCrossingRoad;
+            }
+
+            return IsOn(first, crossing.FirstDistance) && IsOn(second, crossing.SecondDistance)
+                ? (NetworkProblemKind?)null
+                : NetworkProblemKind.CrossingOffRoad;
+
+            // 形を作れない道路の問題は、道路のほうで知らせる。
+            bool IsOn(Road road, double distance)
+            {
+                RoadShape shape = RoadShapeBuilder.Build(network, road, types);
+                return shape == null || (distance >= 0 && distance <= shape.Length);
+            }
         }
     }
 }

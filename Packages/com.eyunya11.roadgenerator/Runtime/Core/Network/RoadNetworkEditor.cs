@@ -29,7 +29,7 @@ namespace RoadGenerator.Core
             {
                 // 保存したファイルどうしを合わせると、使用中の番号より戻っていることがある。
                 int last = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id))
-                    .DefaultIfEmpty().Max();
+                    .Concat(network.Crossings.Select(crossing => crossing.Id)).DefaultIfEmpty().Max();
                 network.NextId = Math.Max(network.NextId, last + 1);
             }
         }
@@ -117,6 +117,7 @@ namespace RoadGenerator.Core
             }
 
             _network.Roads.Remove(road);
+            _network.Crossings.RemoveAll(crossing => crossing.Uses(roadId));
             RemoveUnusedNode(road.StartNodeId);
             RemoveUnusedNode(road.EndNodeId);
             foreach (RoadNode node in _network.Nodes.Where(n => n.OnRoadId == roadId))
@@ -668,6 +669,11 @@ namespace RoadGenerator.Core
             RaiseVersion(RoadNetwork.HeightsVersion, road => road.Heights.Count > 0);
             RaiseVersion(
                 RoadNetwork.ObjectsVersion, road => road.Ranges.Any(range => range.Kind == RangeKind.Objects));
+            if (_network.Crossings.Count > 0)
+            {
+                _network.Version = Math.Max(_network.Version, RoadNetwork.CrossingsVersion);
+            }
+
             EditResult result = EditResult.Done(roadId, changedRoadIds);
             _changedRoadIds.UnionWith(result.ChangedRoadIds);
             return result;
