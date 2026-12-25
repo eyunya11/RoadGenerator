@@ -15,14 +15,16 @@ namespace RoadGenerator.Core
             }
 
             IEnumerable<int> ids = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id))
-                .Concat(network.Crossings.Select(crossing => crossing.Id));
+                .Concat(network.Crossings.Select(crossing => crossing.Id))
+                .Concat(network.Crosswalks.Select(crosswalk => crosswalk.Id));
             foreach (int id in ids.GroupBy(id => id).Where(same => same.Count() > 1).Select(same => same.Key))
             {
                 problems.Add(new NetworkProblem(
                     NetworkProblemKind.DuplicateId,
                     network.FindRoad(id) == null ? 0 : id,
                     network.FindNode(id) == null ? 0 : id,
-                    network.FindCrossing(id) == null ? 0 : id));
+                    network.FindCrossing(id) == null ? 0 : id,
+                    network.FindCrosswalk(id) == null ? 0 : id));
             }
 
             foreach (RoadNode node in network.Nodes)
@@ -72,7 +74,32 @@ namespace RoadGenerator.Core
                 }
             }
 
+            foreach (RoadCrosswalk crosswalk in network.Crosswalks)
+            {
+                NetworkProblemKind? kind = CheckCrosswalk(network, crosswalk, types);
+                if (kind != null)
+                {
+                    problems.Add(new NetworkProblem(kind.Value, 0, 0, 0, crosswalk.Id));
+                }
+            }
+
+            foreach (int placeId in network.JunctionEdits.SelectMany(edit => edit.PlaceIds)
+                .Where(id => network.FindNode(id) == null && network.FindCrossing(id) == null))
+            {
+                problems.Add(new NetworkProblem(NetworkProblemKind.MissingJunctionPlace, 0, 0, placeId));
+            }
+
             return problems;
+        }
+
+        private static NetworkProblemKind? CheckCrosswalk(
+            RoadNetwork network, RoadCrosswalk crosswalk, IRoadTypeSource types)
+        {
+            Road road = network.FindRoad(crosswalk.RoadId);
+            return !Vec3.IsNumber(crosswalk.Distance) ? NetworkProblemKind.InvalidNumber
+                : road == null ? NetworkProblemKind.MissingCrosswalkRoad
+                : IsOn(network, road, crosswalk.Distance, types) ? (NetworkProblemKind?)null
+                : NetworkProblemKind.CrosswalkOffRoad;
         }
 
         private static NetworkProblemKind? CheckCrossing(
@@ -90,16 +117,17 @@ namespace RoadGenerator.Core
                 return NetworkProblemKind.MissingCrossingRoad;
             }
 
-            return IsOn(first, crossing.FirstDistance) && IsOn(second, crossing.SecondDistance)
+            return IsOn(network, first, crossing.FirstDistance, types)
+                && IsOn(network, second, crossing.SecondDistance, types)
                 ? (NetworkProblemKind?)null
                 : NetworkProblemKind.CrossingOffRoad;
+        }
 
-            // 形を作れない道路の問題は、道路のほうで知らせる。
-            bool IsOn(Road road, double distance)
-            {
-                RoadShape shape = RoadShapeBuilder.Build(network, road, types);
-                return shape == null || (distance >= 0 && distance <= shape.Length);
-            }
+        /// <summary>形を作れない道路の問題は、道路のほうで知らせる。</summary>
+        private static bool IsOn(RoadNetwork network, Road road, double distance, IRoadTypeSource types)
+        {
+            RoadShape shape = RoadShapeBuilder.Build(network, road, types);
+            return shape == null || (distance >= 0 && distance <= shape.Length);
         }
     }
 }

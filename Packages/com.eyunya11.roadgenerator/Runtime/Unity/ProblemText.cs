@@ -10,7 +10,8 @@ namespace RoadGenerator.UnityRuntime
         {
             string where = problem.RoadId != 0 ? $"道路 {problem.RoadId}: "
                 : problem.NodeId != 0 ? $"点 {problem.NodeId}: "
-                : problem.CrossingId != 0 ? $"交わり {problem.CrossingId}: " : "";
+                : problem.CrossingId != 0 ? $"交わり {problem.CrossingId}: "
+                : problem.CrosswalkId != 0 ? $"横断歩道 {problem.CrosswalkId}: " : "";
             return where + problem.Kind switch
             {
                 NetworkProblemKind.NewerVersion =>
@@ -25,6 +26,10 @@ namespace RoadGenerator.UnityRuntime
                 NetworkProblemKind.MissingHostRoad => "付いている道路がありません",
                 NetworkProblemKind.MissingCrossingRoad => "交わる道路がないため、使っていません",
                 NetworkProblemKind.CrossingOffRoad => "場所が道路の外にあるため、使っていません",
+                NetworkProblemKind.MissingCrosswalkRoad => "道路がないため、使っていません",
+                NetworkProblemKind.CrosswalkOffRoad => "場所が道路の外にあるため、使っていません",
+                NetworkProblemKind.MissingJunctionPlace =>
+                    "設備を手で変えた交差点が見つからないため、その変更を使っていません",
                 _ => throw new ArgumentOutOfRangeException(nameof(problem), problem.Kind, null),
             };
         }
