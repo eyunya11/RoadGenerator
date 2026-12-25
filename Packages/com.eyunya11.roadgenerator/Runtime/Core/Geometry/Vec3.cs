@@ -32,6 +32,8 @@ namespace RoadGenerator.Core
 
         public static Vec3 operator -(Vec3 a, Vec3 b) => new Vec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
+        public static Vec3 operator *(Vec3 a, double scale) => new Vec3(a.X * scale, a.Y * scale, a.Z * scale);
+
         public static double Dot(Vec3 a, Vec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
         public static Vec3 Cross(Vec3 a, Vec3 b) =>

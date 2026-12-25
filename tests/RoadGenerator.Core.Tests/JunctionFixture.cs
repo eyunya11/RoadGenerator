@@ -37,6 +37,18 @@ namespace RoadGenerator.Core.Tests
         protected int AddFrom(string type, double degrees, double length = 100) =>
             Add(type, (0, 0, 0), At(degrees, length));
 
+        /// <summary>原点に端が集まる道路。同じ種類の2本でも、1本につなげない。</summary>
+        protected int[] AddEnds(params (string Type, double Degrees)[] ends)
+        {
+            int[] ids = ends.Select((end, i) => AddFrom(i % 2 == 0 ? City : Rural, end.Degrees)).ToArray();
+            for (int i = 0; i < ids.Length; i++)
+            {
+                Road(ids[i]).TypeId = ends[i].Type;
+            }
+
+            return ids;
+        }
+
         protected static (double X, double Y, double Z) At(double degrees, double length)
         {
             double angle = degrees * Math.PI / 180;

@@ -26,7 +26,10 @@ namespace RoadGenerator.Core
         private JunctionOutline(IEnumerable<JunctionArm> arms)
         {
             _arms = arms.ToList();
+            Places = _arms.Select(arm => arm.Pass.Place).Distinct().ToArray();
         }
+
+        public IReadOnlyList<JunctionPlace> Places { get; }
 
         /// <summary>口ごとの外周。同じ番号の口から始まる。</summary>
         public IReadOnlyList<JunctionSide> Sides { get; private set; }
@@ -196,7 +199,7 @@ namespace RoadGenerator.Core
                 .Select(other => (other, gap: GapTo(arm, other)))
                 .OrderBy(item => item.gap).ThenBy(item => item.other.Road.Id).FirstOrDefault();
 
-        private static double GapTo(JunctionArm from, JunctionArm to)
+        internal static double GapTo(JunctionArm from, JunctionArm to)
         {
             double gap = (to.Angle - from.Angle) % FullTurn;
             return gap > 0 ? gap : gap + FullTurn;
@@ -295,6 +298,10 @@ namespace RoadGenerator.Core
                 arm.IsRoadEnd && Math.Max(0, arm.Outward(meeting)) + ShortestMouth > arm.Room;
         }
 
+        /// <summary>まっすぐに近い2本をなめらかにつなぐとき、場所から離す長さ。</summary>
+        internal static double JoinLength(JunctionRoad first, JunctionRoad second) =>
+            Math.Max(ShortestJoin, JoinPerWidth * Math.Abs(first.Half - second.Half));
+
         private static void SizeBends(JunctionSide side)
         {
             for (int i = 0; i < side.Bends.Count; i++)
@@ -304,9 +311,7 @@ namespace RoadGenerator.Core
                 JunctionBend bend = side.Bends[i];
                 if (!bend.IsCorner)
                 {
-                    double length = bend.Gap > OpenGap
-                        ? 0
-                        : Math.Max(ShortestJoin, JoinPerWidth * Math.Abs(before.Road.Half - after.Road.Half));
+                    double length = bend.Gap > OpenGap ? 0 : JoinLength(before.Road, after.Road);
                     bend.Before = bend.After = length;
                     continue;
                 }
@@ -373,6 +378,10 @@ namespace RoadGenerator.Core
                 piece.End = i == side.Pieces.Count - 1
                     ? MouthDistance(side.End)
                     : piece.End - piece.Side * side.Bends[i].Before;
+                if (piece.Length < 0)
+                {
+                    piece.Start = piece.End = (piece.Start + piece.End) / 2;
+                }
             }
         }
 

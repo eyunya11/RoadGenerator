@@ -15,9 +15,13 @@ namespace RoadGenerator.Core
                 .SelectMany(taper => taper.Breaks(taper.IsLeft ? leftWidth : rightWidth));
 
         public static RoadFrame[] Create(
-            RoadShape shape, double[] distances, double leftWidth, double rightWidth)
+            RoadShape shape, double[] distances, double leftWidth, double rightWidth) =>
+            Create(shape, distances, leftWidth, rightWidth, shape.PointAt(0).Position);
+
+        /// <param name="origin">メッシュの原点。</param>
+        public static RoadFrame[] Create(
+            RoadShape shape, double[] distances, double leftWidth, double rightWidth, Vec3 origin)
         {
-            Vec3 origin = shape.PointAt(0).Position;
             var points = new RoadPoint[distances.Length];
             var left = new double[distances.Length];
             var right = new double[distances.Length];

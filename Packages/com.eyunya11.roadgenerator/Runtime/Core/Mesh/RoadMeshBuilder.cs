@@ -49,7 +49,7 @@ namespace RoadGenerator.Core
             RoadMeshChunkBuilder chunk = null;
             int chunkStart = 0;
             int chunkEnd = 0;
-            SectionProfile last = null;
+            StripProfile last = null;
             bool isAfterGap = false;
             for (int i = 0; i + 1 < frames.Length; i++)
             {

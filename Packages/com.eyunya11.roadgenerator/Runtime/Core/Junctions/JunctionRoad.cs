@@ -16,6 +16,7 @@ namespace RoadGenerator.Core
         {
             Road road = index.Network.FindRoad(roadId);
             Id = roadId;
+            Ranges = road.Ranges;
             Shape = index.Shape(roadId);
             Type = StandardRoadTypes.OrMissing(index.Types.Find(road.TypeId));
             Half = MainRoad.WidthOf(Type) / 2;
@@ -25,6 +26,8 @@ namespace RoadGenerator.Core
         }
 
         public int Id { get; }
+
+        public IReadOnlyList<RoadRange> Ranges { get; }
 
         public RoadShape Shape { get; }
 

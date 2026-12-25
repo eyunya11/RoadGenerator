@@ -59,30 +59,43 @@ namespace RoadGenerator.Core.Tests
         /// <param name="sideDepth">側面の下の端が、中心より必ず低くなる深さ。歩道や分離帯が高い断面では浅くなる。</param>
         public static void IsClosed(RoadMesh mesh, RoadShape shape, double sideDepth = 0.2)
         {
-            var points = new List<Vec3>();
-            var cells = new Dictionary<(long, long, long), List<int>>();
-            var edges = new Dictionary<(int, int), int>();
-            foreach (Triangle t in Triangles(mesh))
+            foreach ((Vec3 from, Vec3 to) in OpenEdges(Triangles(mesh)))
             {
-                int[] ids = t.Points.Select(p => Find(p, points, cells)).ToArray();
-                for (int i = 0; i < 3; i++)
-                {
-                    int a = ids[i];
-                    int b = ids[(i + 1) % 3];
-                    var edge = (Math.Min(a, b), Math.Max(a, b));
-                    edges[edge] = edges.TryGetValue(edge, out int used) ? used + 1 : 1;
-                }
-            }
-
-            foreach ((int, int) edge in edges.Where(e => e.Value == 1 && e.Key.Item1 != e.Key.Item2).Select(e => e.Key))
-            {
-                foreach (Vec3 p in new[] { points[edge.Item1], points[edge.Item2] })
+                foreach (Vec3 p in new[] { from, to })
                 {
                     double s = shape.Plan.Nearest(new Vec2(p.X + mesh.Origin.X, p.Z + mesh.Origin.Z)).Distance;
                     double depth = p.Y + mesh.Origin.Y - shape.PointAt(s).Position.Y;
                     Assert.That(depth, Is.LessThan(-sideDepth), $"{s:F2} m の付近にすき間がある");
                 }
             }
+        }
+
+        /// <summary>1つの三角形だけが使う辺。向きは、三角形の回る向き。</summary>
+        public static IReadOnlyList<(Vec3 From, Vec3 To)> OpenEdges(IEnumerable<Triangle> triangles)
+        {
+            var points = new List<Vec3>();
+            var cells = new Dictionary<(long, long, long), List<int>>();
+            var edges = new Dictionary<(int, int), (int Used, int From, int To)>();
+            foreach (Triangle t in triangles)
+            {
+                int[] ids = t.Points.Select(p => Find(p, points, cells)).ToArray();
+                if (ids.Distinct().Count() < 3)
+                {
+                    // 点をまとめると、つぶれる。
+                    continue;
+                }
+
+                for (int i = 0; i < 3; i++)
+                {
+                    int a = ids[i];
+                    int b = ids[(i + 1) % 3];
+                    var edge = (Math.Min(a, b), Math.Max(a, b));
+                    edges[edge] = (edges.TryGetValue(edge, out var known) ? known.Used + 1 : 1, a, b);
+                }
+            }
+
+            return edges.Values.Where(edge => edge.Used == 1 && edge.From != edge.To)
+                .Select(edge => (points[edge.From], points[edge.To])).ToArray();
         }
 
         public static IEnumerable<Triangle> Triangles(RoadMesh mesh)
