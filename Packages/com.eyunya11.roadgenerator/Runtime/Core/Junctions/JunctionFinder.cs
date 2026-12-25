@@ -37,7 +37,7 @@ namespace RoadGenerator.Core
 
                 if (known.Count == count)
                 {
-                    FitTexts(found, clusters);
+                    FitTexts(found, clusters, index.Network);
                     return found.Select(cluster => cluster.Solved.Junction)
                         .Where(junction => junction != null && junction.RoadIds.Any(wanted.Contains))
                         .OrderBy(junction => junction.Id).ToArray();
@@ -45,11 +45,27 @@ namespace RoadGenerator.Core
             }
         }
 
-        /// <summary>「止まれ」の文字が、隣の交差点の口までに入らなければ、書くのをやめる。</summary>
-        private static void FitTexts(IEnumerable<Cluster> found, IReadOnlyCollection<Cluster> clusters)
+        /// <summary>「止まれ」の文字が、途中の横断歩道か隣の交差点の口までに入らなければ、書くのをやめる。</summary>
+        private static void FitTexts(
+            IEnumerable<Cluster> found, IReadOnlyCollection<Cluster> clusters, RoadNetwork network)
         {
             foreach (Cluster cluster in found)
             {
+                foreach (JunctionArm mouth in cluster.Solved.Mouths)
+                {
+                    // ほかの交差点に隠れる横断歩道は、その口より遠いので、結果を変えない。
+                    double start = cluster.Solved.MouthDistance(mouth);
+                    foreach (PlacedCrosswalk crosswalk in PlacedCrosswalk.FindOn(
+                        network, mouth.Road, Array.Empty<RoadGap>()).Where(crosswalk => crosswalk.IsVisible))
+                    {
+                        double end = mouth.Sign > 0 ? crosswalk.ClearStart : crosswalk.ClearEnd;
+                        if ((end - start) * mouth.Sign >= 0)
+                        {
+                            cluster.Solved.LayoutOf(mouth).FitText(end);
+                        }
+                    }
+                }
+
                 foreach (JunctionArm mouth in cluster.Solved.Mouths.Where(mouth => mouth.Next != null))
                 {
                     Cluster other = clusters.FirstOrDefault(item => item.Places.Contains(mouth.Next.Place));

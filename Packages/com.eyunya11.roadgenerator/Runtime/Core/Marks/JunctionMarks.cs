@@ -42,6 +42,14 @@ namespace RoadGenerator.Core
                         mouth.Road.Shape, layout.StopLineStart, layout.StopLineEnd, layout.EntryLanes)
                         .Select(mark => mark.MoveBy(toLocal)));
                 }
+
+                // 口をまたぐ文字は、道路のほうでも同じものを引く。
+                if (parts.Quality.RoadText && layout.TextStart != null
+                    && (outline.MouthDistance(mouth) - layout.TextStart.Value) * mouth.Sign > Tolerance)
+                {
+                    marks.AddRange(RoadExtrasFinder.TextsAt(mouth.Road.Shape, layout)
+                        .Select(mark => mark.MoveBy(toLocal)));
+                }
             }
 
             bool runsThrough = JunctionLines.RunThrough(outline) && AddThroughLines(marks, parts);

@@ -9,11 +9,22 @@ namespace RoadGenerator.Core
     {
         private readonly MeshQuality _quality;
         private readonly RoadRange[] _ranges;
+        private readonly PlacedCrosswalk[] _crosswalks;
+        private readonly IReadOnlyList<(double Start, double End)> _shortDashes;
         private readonly List<SectionPiece> _pieces = new List<SectionPiece>();
 
         public SectionPlan(RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality, double length)
+            : this(type, ranges, quality, length, RoadExtras.None)
+        {
+        }
+
+        /// <param name="extras">横断歩道の所で、縁石を下げ、線と中央分離帯を切る。</param>
+        public SectionPlan(
+            RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality, double length, RoadExtras extras)
         {
             _quality = quality;
+            _crosswalks = extras.Crosswalks.Where(crosswalk => crosswalk.IsVisible).ToArray();
+            _shortDashes = extras.ShortDashes;
             _ranges = ranges.Select(range => Clip(range, length)).Where(range => range.Start < range.End).ToArray();
             KerbDrops left = FindDrops(RoadSide.Left, length);
             KerbDrops right = FindDrops(RoadSide.Right, length);
@@ -22,6 +33,13 @@ namespace RoadGenerator.Core
             breaks.AddRange(_ranges.SelectMany(range => new[] { range.Start, range.End }));
             breaks.AddRange(left.Breaks());
             breaks.AddRange(right.Breaks());
+            breaks.AddRange(_crosswalks.SelectMany(crosswalk => new[]
+            {
+                crosswalk.ClearStart, crosswalk.Start - KerbRamp.Length, crosswalk.Start,
+                crosswalk.End, crosswalk.End + KerbRamp.Length, crosswalk.ClearEnd,
+            }));
+            breaks.AddRange(_shortDashes.SelectMany(dash => new[] { dash.Start, dash.End })
+                .Where(distance => distance > 0 && distance < length));
             breaks.Sort();
 
             double start = 0;
@@ -48,6 +66,19 @@ namespace RoadGenerator.Core
 
         public SectionPiece PieceAt(double distance) =>
             _pieces.FirstOrDefault(piece => distance < piece.End) ?? _pieces[_pieces.Count - 1];
+
+        /// <summary>途中の横断歩道の所で、縁石を下げた断面。</summary>
+        public StripProfile ProfileAt(SectionPiece piece, double distance)
+        {
+            SectionProfile profile = piece.At(distance);
+            double drop = 0;
+            foreach (PlacedCrosswalk crosswalk in _crosswalks)
+            {
+                drop = Math.Max(drop, crosswalk.KerbDropAt(distance));
+            }
+
+            return KerbRamp.Lower(profile, drop, profile.Layout.CarriagewayHalf);
+        }
 
         public RoadForm FormAt(double distance) => Last(RangeKind.Form, distance)?.Form ?? RoadForm.Auto;
 
@@ -82,17 +113,26 @@ namespace RoadGenerator.Core
                 range.Kind == kind && Holds(range, distance)
                 && (side == RoadSide.Both || Covers(range, side)));
 
-        private SectionOptions CreateOptions(double distance) => new SectionOptions
+        private SectionOptions CreateOptions(double distance)
         {
-            Crown = _quality.Crown,
-            KerbShape = _quality.KerbShape,
-            Lines = _quality.Lines,
-            DashedLines = _quality.DashedLines,
-            Left = CreateSide(distance, RoadSide.Left),
-            Right = CreateSide(distance, RoadSide.Right),
-            CenterLine = ChooseLine(Last(RangeKind.CenterLine, distance)),
-            LaneLine = ChooseLine(Last(RangeKind.LaneLine, distance)),
-        };
+            // 停止線から停止線までは、中央線と車線の線を引かない。
+            bool isClear = _crosswalks.Any(
+                crosswalk => crosswalk.ClearStart < distance && distance < crosswalk.ClearEnd);
+            LineChoice? none = isClear ? new LineChoice(LineStyle.None, LineColor.White) : (LineChoice?)null;
+            return new SectionOptions
+            {
+                Crown = _quality.Crown,
+                KerbShape = _quality.KerbShape,
+                Lines = _quality.Lines,
+                DashedLines = _quality.DashedLines
+                    && !_shortDashes.Any(dash => dash.Start < distance && distance < dash.End),
+                CutsMedian = _crosswalks.Any(crosswalk => crosswalk.Start < distance && distance < crosswalk.End),
+                Left = CreateSide(distance, RoadSide.Left),
+                Right = CreateSide(distance, RoadSide.Right),
+                CenterLine = none ?? ChooseLine(Last(RangeKind.CenterLine, distance)),
+                LaneLine = none ?? ChooseLine(Last(RangeKind.LaneLine, distance)),
+            };
+        }
 
         private SideOptions CreateSide(double distance, RoadSide side) => new SideOptions
         {

@@ -44,5 +44,8 @@ namespace RoadGenerator.Core
 
         /// <summary>道路が短く、横断歩道か停止線か「止まれ」の文字が入らない。</summary>
         NoRoomForEquipment,
+
+        /// <summary>途中の横断歩道が、交差点か道路の端に近く、描けない。</summary>
+        HiddenCrosswalk,
     }
 }

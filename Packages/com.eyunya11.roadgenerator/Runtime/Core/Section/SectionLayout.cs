@@ -315,6 +315,12 @@ namespace RoadGenerator.Core
 
         private void AddMedian(List<SectionBand> bands, int index, double end)
         {
+            if (_options.CutsMedian)
+            {
+                AddTo(end, EdgeHeight(end), SurfaceKind.Asphalt);
+                return;
+            }
+
             double top = MedianHeight();
             bool hasLeftKerb = _options.KerbShape && HasKerbToward(bands, index - 1);
             bool hasRightKerb = _options.KerbShape && HasKerbToward(bands, index + 1);

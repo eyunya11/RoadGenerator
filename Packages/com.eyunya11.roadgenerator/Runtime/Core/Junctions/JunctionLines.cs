@@ -34,5 +34,18 @@ namespace RoadGenerator.Core
                     && (!isMain || layout.Equipment.HasStopLine || layout.Equipment.HasCrosswalk));
             return continues && (distance - layout.StopLineEnd) * mouth.Sign > Tolerance ? layout.StopLineEnd : distance;
         }
+
+        /// <summary>道路の中央線が、交差点へ向かって途切れる距離。途切れずに口を通り抜けるなら null。</summary>
+        public static double? BreakAt(JunctionOutline outline, JunctionArm mouth)
+        {
+            bool isMain = mouth == outline.Main?.First || mouth == outline.Main?.Second;
+            if (!isMain || !RunThrough(outline))
+            {
+                return EndAt(outline, mouth);
+            }
+
+            MouthLayout layout = outline.Equipment.LayoutOf(mouth);
+            return layout.Equipment.HasCrosswalk ? layout.StopLineEnd : (double?)null;
+        }
     }
 }

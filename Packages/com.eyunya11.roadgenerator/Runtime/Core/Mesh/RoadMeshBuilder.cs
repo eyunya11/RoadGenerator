@@ -17,7 +17,7 @@ namespace RoadGenerator.Core
 
         /// <param name="type">null か、設定がおかしければ、代わりの種類で作る。</param>
         /// <param name="ranges">場所ごとの変更。後ろのものほど優先する。</param>
-        /// <param name="extras">面を張らない区間と、断面の線のほかに引く線。面を張らない区間の切り口は、ふさがない。</param>
+        /// <param name="extras">面を張らない区間、横断歩道、断面の線のほかに引く線。面を張らない区間の切り口は、ふさがない。</param>
         public static RoadMesh Build(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
             RoadExtras extras)
@@ -29,7 +29,7 @@ namespace RoadGenerator.Core
                 return new RoadMesh(origin, Array.Empty<RoadMeshChunk>());
             }
 
-            var sections = new SectionPlan(StandardRoadTypes.OrMissing(type), ranges, quality, shape.Length);
+            var sections = new SectionPlan(StandardRoadTypes.OrMissing(type), ranges, quality, shape.Length, extras);
             double left = sections.LeftWidth;
             double right = sections.RightWidth;
 
@@ -75,8 +75,8 @@ namespace RoadGenerator.Core
                 }
 
                 SectionPiece piece = sections.PieceAt(middle);
-                SectionProfile start = piece.At(distances[i]);
-                SectionProfile end = piece.At(distances[i + 1]);
+                StripProfile start = sections.ProfileAt(piece, distances[i]);
+                StripProfile end = sections.ProfileAt(piece, distances[i + 1]);
                 if (last == null || !last.Matches(start))
                 {
                     // 断面が変わる所は、手前と先の両方の切り口をふさぐ。
@@ -109,9 +109,10 @@ namespace RoadGenerator.Core
                 chunks.Add((distances[chunkStart], distances[chunkEnd], chunk));
             }
 
+            IEnumerable<RoadMark> marks = quality.RoadText ? extras.Marks.Concat(extras.Texts) : extras.Marks;
             RoadMeshChunkBuilder.AddMarks(
                 chunks.Select(item => item.Builder).ToArray(),
-                extras.Marks.Select(mark => mark.MoveBy(origin.Plan * -1)).ToArray());
+                marks.Where(_ => quality.Lines).Select(mark => mark.MoveBy(origin.Plan * -1)).ToArray());
             return new RoadMesh(origin, chunks.Select(
                 item => new RoadMeshChunk(item.Start, item.End, item.Builder.Build())).ToArray());
 

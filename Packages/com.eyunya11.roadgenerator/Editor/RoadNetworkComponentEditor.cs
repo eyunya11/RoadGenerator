@@ -97,6 +97,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(quality, "_quality.KerbShape", "縁石の段差");
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
+            AddField(quality, "_quality.RoadText", "「止まれ」の文字");
             AddField(quality, "_quality.Objects", "街路樹と街灯");
             AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
