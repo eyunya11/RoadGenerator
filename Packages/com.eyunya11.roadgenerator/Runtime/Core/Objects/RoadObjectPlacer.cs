@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -9,12 +10,22 @@ namespace RoadGenerator.Core
         /// <summary>とがる角の内側で、自分の道路にこれより近づく物は置かない（m）。</summary>
         private const double SmallestIntrusion = 0.01;
 
+        /// <summary>交差点の口に、これより近い所には置かない（m）。</summary>
+        private const double MouthMargin = 2;
+
         private static readonly RoadObjectKind[] Kinds = { RoadObjectKind.StreetTree, RoadObjectKind.StreetLight };
         private static readonly RoadSide[] Sides = { RoadSide.Left, RoadSide.Right };
 
         /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
         public static IReadOnlyList<PlacedObject> Place(
-            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality)
+            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality) =>
+            Place(shape, type, ranges, quality, Array.Empty<RoadGap>());
+
+        /// <param name="gaps">交差点に入る区間。中と、口のそばには置かない。</param>
+        /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
+        public static IReadOnlyList<PlacedObject> Place(
+            RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
+            IReadOnlyList<RoadGap> gaps)
         {
             var placed = new List<PlacedObject>();
             if (!quality.Objects)
@@ -33,7 +44,7 @@ namespace RoadGenerator.Core
 
                 foreach (RoadSide side in Sides)
                 {
-                    AddRow(placed, shape, plan, kind, row, side);
+                    AddRow(placed, shape, plan, gaps, kind, row, side);
                 }
             }
 
@@ -41,13 +52,14 @@ namespace RoadGenerator.Core
         }
 
         private static void AddRow(
-            List<PlacedObject> placed, RoadShape shape, SectionPlan plan,
+            List<PlacedObject> placed, RoadShape shape, SectionPlan plan, IReadOnlyList<RoadGap> gaps,
             RoadObjectKind kind, RoadObjectRow row, RoadSide side)
         {
             for (int i = 0; (i + 0.5) * row.Spacing < shape.Length - RoadSampler.SameDistance; i++)
             {
                 double distance = (i + 0.5) * row.Spacing;
-                if (!(plan.ObjectsAt(kind, distance, side) ?? row.IsOnAt(side)) || !Fits(kind, plan.FormAt(distance)))
+                if (!(plan.ObjectsAt(kind, distance, side) ?? row.IsOnAt(side)) || !Fits(kind, plan.FormAt(distance))
+                    || gaps.Any(gap => gap.Start - MouthMargin < distance && distance < gap.End + MouthMargin))
                 {
                     continue;
                 }
