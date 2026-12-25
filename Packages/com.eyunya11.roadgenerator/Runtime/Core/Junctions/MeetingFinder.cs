@@ -64,7 +64,7 @@ namespace RoadGenerator.Core
             distances.Select(distance => shape.Plan.PointAt(distance).Position).ToArray();
 
         /// <param name="a">1本目の線の、どこで交わるか。0から1。</param>
-        private static bool TryCross(Vec2 start, Vec2 end, Vec2 otherStart, Vec2 otherEnd, out double a, out double b)
+        internal static bool TryCross(Vec2 start, Vec2 end, Vec2 otherStart, Vec2 otherEnd, out double a, out double b)
         {
             Vec2 line = end - start;
             Vec2 other = otherEnd - otherStart;

@@ -22,9 +22,14 @@ namespace RoadGenerator.Core
         {
             Network = network;
             _types = types;
+            JunctionCache = new JunctionCache(this);
         }
 
         public RoadNetwork Network { get; }
+
+        internal IRoadTypeSource Types => _types;
+
+        internal JunctionCache JunctionCache { get; }
 
         /// <returns>道路がないか、形を作れなければ null。</returns>
         public RoadShape Shape(int roadId) => Find(roadId)?.Shape;
@@ -32,11 +37,21 @@ namespace RoadGenerator.Core
         /// <summary>中心線から端までの幅。左右で違えば広いほう。形を作れなければ0。</summary>
         public double HalfWidth(int roadId) => Find(roadId)?.HalfWidth ?? 0;
 
+        /// <summary>この道路に関わる交差点。番号の順。</summary>
+        public IReadOnlyList<Junction> JunctionsOf(int roadId) => JunctionCache.On(roadId);
+
+        /// <summary>交差点に入るので、道路のメッシュを作らない区間。始点から順。</summary>
+        public IReadOnlyList<RoadGap> GapsOf(int roadId) =>
+            JunctionsOf(roadId).SelectMany(junction => junction.Gaps).Where(item => item.RoadId == roadId)
+                .Select(item => item.Gap).OrderBy(gap => gap.Start).ToArray();
+
         /// <summary>指定した道路を忘れ、次に使うときに計算し直す。</summary>
         public void Refresh(IEnumerable<int> changedRoadIds)
         {
+            int[] ids = changedRoadIds.ToArray();
+            JunctionCache.Refresh(ids);
             _boxes = null;
-            foreach (int id in changedRoadIds)
+            foreach (int id in ids)
             {
                 _entries.Remove(id);
             }
