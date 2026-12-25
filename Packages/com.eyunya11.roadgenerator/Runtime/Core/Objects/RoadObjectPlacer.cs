@@ -19,13 +19,13 @@ namespace RoadGenerator.Core
         /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
         public static IReadOnlyList<PlacedObject> Place(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality) =>
-            Place(shape, type, ranges, quality, Array.Empty<RoadGap>());
+            Place(shape, type, ranges, quality, RoadExtras.None);
 
-        /// <param name="gaps">交差点に入る区間。中と、口のそばには置かない。</param>
+        /// <param name="extras">交差点に入る区間の中と、口のそばには置かない。</param>
         /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
         public static IReadOnlyList<PlacedObject> Place(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
-            IReadOnlyList<RoadGap> gaps)
+            RoadExtras extras)
         {
             var placed = new List<PlacedObject>();
             if (!quality.Objects)
@@ -44,7 +44,7 @@ namespace RoadGenerator.Core
 
                 foreach (RoadSide side in Sides)
                 {
-                    AddRow(placed, shape, plan, gaps, kind, row, side);
+                    AddRow(placed, shape, plan, extras.Gaps, kind, row, side);
                 }
             }
 

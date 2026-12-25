@@ -24,8 +24,9 @@ namespace RoadGenerator.UnityRuntime
             MeshQuality quality, Func<SurfaceKind, Material> materialFor, Func<RoadObjectKind, GameObject> modelFor,
             bool hasCollider, bool isPreview)
         {
+            var extras = new RoadExtras(gaps, Array.Empty<RoadMark>());
             (RoadView view, Vec3 origin) = Create<RoadView>(
-                $"道路 {road.Id}", parent, level => RoadMeshBuilder.Build(shape, type, road.Ranges, level, gaps), quality,
+                $"道路 {road.Id}", parent, level => RoadMeshBuilder.Build(shape, type, road.Ranges, level, extras), quality,
                 materialFor, hasCollider, isPreview);
             view.RoadId = road.Id;
             view.Gaps = gaps;
@@ -34,7 +35,7 @@ namespace RoadGenerator.UnityRuntime
                 return;
             }
 
-            foreach (PlacedObject item in RoadObjectPlacer.Place(shape, type, road.Ranges, quality, gaps))
+            foreach (PlacedObject item in RoadObjectPlacer.Place(shape, type, road.Ranges, quality, extras))
             {
                 GameObject model = modelFor(item.Kind);
                 if (model != null)

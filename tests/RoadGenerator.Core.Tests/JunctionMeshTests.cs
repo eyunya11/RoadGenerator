@@ -318,7 +318,8 @@ namespace RoadGenerator.Core.Tests
         {
             Road road = Road(mouth.RoadId);
             RoadMesh roadMesh = RoadMeshBuilder.Build(
-                Index.Shape(road.Id), Types.Find(road.TypeId), road.Ranges, quality, Index.GapsOf(road.Id));
+                Index.Shape(road.Id), Types.Find(road.TypeId), road.Ranges, quality,
+                new RoadExtras(Index.GapsOf(road.Id), Array.Empty<RoadMark>()));
             Vec3[] own = Points(mesh).Where(point => IsOn(mouth, point)).ToArray();
             Vec3[] others = Points(roadMesh).Where(point => IsOn(mouth, point)).ToArray();
             Assert.That(others, Is.Not.Empty);

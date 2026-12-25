@@ -13,15 +13,16 @@ namespace RoadGenerator.Core
         /// <param name="ranges">場所ごとの変更。後ろのものほど優先する。</param>
         public static RoadMesh Build(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality) =>
-            Build(shape, type, ranges, quality, Array.Empty<RoadGap>());
+            Build(shape, type, ranges, quality, RoadExtras.None);
 
         /// <param name="type">null か、設定がおかしければ、代わりの種類で作る。</param>
         /// <param name="ranges">場所ごとの変更。後ろのものほど優先する。</param>
-        /// <param name="gaps">交差点に入るので、面を張らない区間。切り口はふさがない。</param>
+        /// <param name="extras">面を張らない区間と、断面の線のほかに引く線。面を張らない区間の切り口は、ふさがない。</param>
         public static RoadMesh Build(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
-            IReadOnlyList<RoadGap> gaps)
+            RoadExtras extras)
         {
+            IReadOnlyList<RoadGap> gaps = extras.Gaps;
             Vec3 origin = shape.PointAt(0).Position;
             if (shape.Length <= RoadSampler.SameDistance)
             {
@@ -45,7 +46,7 @@ namespace RoadGenerator.Core
             double[] distances = RoadSampler.Sample(shape, quality.CurveError, left, right, required);
             RoadFrame[] frames = RoadFrames.Create(shape, distances, left, right);
 
-            var chunks = new List<RoadMeshChunk>();
+            var chunks = new List<(double Start, double End, RoadMeshChunkBuilder Builder)>();
             RoadMeshChunkBuilder chunk = null;
             int chunkStart = 0;
             int chunkEnd = 0;
@@ -63,7 +64,7 @@ namespace RoadGenerator.Core
 
                 if (chunk != null && ChunkOf(i) != ChunkOf(chunkStart))
                 {
-                    chunks.Add(new RoadMeshChunk(distances[chunkStart], distances[chunkEnd], chunk.Build()));
+                    chunks.Add((distances[chunkStart], distances[chunkEnd], chunk));
                     chunk = null;
                 }
 
@@ -105,10 +106,14 @@ namespace RoadGenerator.Core
                     chunk.AddCap(frames[frames.Length - 1], last, true);
                 }
 
-                chunks.Add(new RoadMeshChunk(distances[chunkStart], distances[chunkEnd], chunk.Build()));
+                chunks.Add((distances[chunkStart], distances[chunkEnd], chunk));
             }
 
-            return new RoadMesh(origin, chunks);
+            RoadMeshChunkBuilder.AddMarks(
+                chunks.Select(item => item.Builder).ToArray(),
+                extras.Marks.Select(mark => mark.MoveBy(origin.Plan * -1)).ToArray());
+            return new RoadMesh(origin, chunks.Select(
+                item => new RoadMeshChunk(item.Start, item.End, item.Builder.Build())).ToArray());
 
             double ChunkOf(int index) => Math.Floor((distances[index] + distances[index + 1]) / 2 / chunkLength);
         }

@@ -47,7 +47,7 @@ namespace RoadGenerator.Core.Tests
         {
             IReadOnlyList<PlacedObject> trees = RoadObjectPlacer.Place(
                 TestRoads.Shape(_type, new Vec3(0, 0, 0), new Vec3(100, 0, 0)), _type, Array.Empty<RoadRange>(),
-                MeshQuality.Realistic, new[] { new RoadGap(start, end) });
+                MeshQuality.Realistic, new RoadExtras(new[] { new RoadGap(start, end) }, new RoadMark[0]));
             AssertDistances(trees, RoadSide.Left, expected);
             AssertDistances(trees, RoadSide.Right, expected);
         }

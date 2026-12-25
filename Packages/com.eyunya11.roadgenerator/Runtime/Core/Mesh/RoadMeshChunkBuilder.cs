@@ -28,6 +28,17 @@ namespace RoadGenerator.Core
             _isPlanar = isPlanar;
         }
 
+        /// <summary>張り終えた路面に、線を切り込む。</summary>
+        /// <param name="chunks">道路に沿った順。線は、区切りをまたいでもよい。</param>
+        /// <param name="marks">位置は、メッシュの原点から測る。</param>
+        public static void AddMarks(IReadOnlyList<RoadMeshChunkBuilder> chunks, IReadOnlyList<RoadMark> marks)
+        {
+            if (marks.Count > 0)
+            {
+                new MarkCutter(chunks.Select(chunk => chunk._parts).ToArray()).Cut(marks);
+            }
+        }
+
         /// <summary>次の面を、直前の面とは別の頂点で張り始める。</summary>
         public void Break()
         {
