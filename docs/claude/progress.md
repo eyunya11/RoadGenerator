@@ -17,7 +17,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-side-objects`。PR #8（https://github.com/eyunya11/RoadGenerator/pull/8）。全体のレビューと直しは済み、ユーザーの確認とマージ待ち。
+- ブランチ: `feature/road-side-objects`。PR #8（https://github.com/eyunya11/RoadGenerator/pull/8）。全体のレビューと直しは済み、Claudeがエディタで一通り操作して確かめた。そこで見つけた、欄のボタンのあとにEscが効かない不具合も直した。ユーザーの確認とマージ待ち。
 
 ## 次にやること
 
@@ -111,10 +111,13 @@
 - 付属のモデルは `StandardObjectBuilder`（`UnityProject/Assets/Tools/Editor/`）が作る。直したら `StandardAssetBuilder.Build` で作り直す。
 - 街路樹と街灯の範囲は `RangeEditing.CreateObjects` で作る。長さを間隔以上にしないと、立つ場所の間に入って1本も出ない。
 - 外側線の左右は、中央分離帯があればその左か右かで決める（`SectionLayout.IsLeftOuterLine`）。
+- 欄の部品を押すと、焦点がSceneから外れ、Escなどのキーが道具に届かなくなる（Deleteは命令として届くので効く）。ボタンの焦点を外すだけでは直らず、Sceneを描く部品 `unity-scene-view-camera-rect` に焦点を渡す。`RoadDrawingOverlay.CreatePanelContent` が欄全体でまとめて行うので、欄に部品を足すときの手当ては要らない。続けて打つ欄は `DoubleField` だけを除いてあるので、文字の欄を足すときはここも直す。
 - 数字の欄は、値が同じなら `SetValueWithoutNotify` を呼んでも、入力中の文字が残る。焦点が欄にあるかを調べなくてよい。
 
 ## 場所ごとの変更と置く物で見送った点
 
+- 道路を選んでいる間は、選択のオレンジの線が中央線に重なり、中央線を変えても選択を外すまで見えない。ユーザーに伝えたが、直すかは決まっていない。
+- エディタの操作でまだ確かめていないのは、ドラッグ中のShift・Ctrl・Esc、自分のプレハブへの差し替え、長い道路での重さ、人の手での引き心地。
 - 歩道が車線と車線の間にある断面と、縁石の幅が0の「縁石なし」では、道路の端の切り口に細いすき間が残る。前からあるもの。
 - 枝道の口に、街路樹や街灯が立つことがある。縁石も口を横切っている。交差点の段階でまとめて直す。それまでは、その場所を「街路樹なし」にする。
 - 欄にある「入力している途中か」の判定（`field.Contains(focused)`、`SelectionPanel` など3か所）は、焦点が欄そのものにあるので効いていない。上の理由で、困ることはない。

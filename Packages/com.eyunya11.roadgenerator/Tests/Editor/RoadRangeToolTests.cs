@@ -442,6 +442,31 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(panel.Q<Button>("Select"), Is.SameAs(row), "押している途中のボタンを作り直さない");
         }
 
+        [UnityTest]
+        public IEnumerator EscapeAfterAdding_ClearsTheSelection()
+        {
+            Selected.SelectRoad(Component.Network, RoadId);
+            Button add = null;
+            yield return WaitForOverlay("Add", found => add = (Button)found);
+            Input.Click(add);
+            Assert.That(_shown, Has.Count.EqualTo(1), "本物のクリックが届いた");
+            _shown.Last()[0].Run();
+            Assert.That(Selected.RangeIndex, Is.Zero);
+
+            Input.Key(KeyCode.Escape);
+            Assert.That(Selected.IsEmpty);
+        }
+
+        [UnityTest]
+        public IEnumerator ClickingANumber_KeepsTheFocus()
+        {
+            SelectRange(20, 40);
+            VisualElement start = null;
+            yield return WaitForOverlay("Start", found => start = found);
+            Input.Click(start.Q("unity-text-input"));
+            Assert.That(start.focusController.focusedElement, Is.SameAs(start), "続けて数字を打てる");
+        }
+
         [Test]
         public void SelectingARow_StopsThePreviewOfASlope()
         {
@@ -492,6 +517,25 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 submit.target = button;
                 button.SendEvent(submit);
             }
+        }
+
+        /// <summary>Sceneに出ている本物の欄の部品が、並び終わるまで待つ。AddPanel で足した欄は見ない。</summary>
+        private IEnumerator WaitForOverlay(string name, System.Action<VisualElement> use)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                VisualElement found = Input.View.rootVisualElement.panel.visualTree.Q("道路を引く")?.Q(name);
+                if (found != null && found.worldBound.width > 0 && found.worldBound.height > 0)
+                {
+                    use(found);
+                    yield break;
+                }
+
+                Input.Repaint();
+                yield return null;
+            }
+
+            Assert.Fail($"欄に {name} が出ない");
         }
 
         private void AddRange(RoadRange range) => Component.Edit(editor => editor.AddRange(RoadId, range));

@@ -15,6 +15,9 @@ namespace RoadGenerator.UnityEditorTools
     {
         private const long RefreshInterval = 200;
 
+        /// <summary>Sceneを描き、キーを受け取る部品の名前。Unityが付けている。</summary>
+        private const string SceneName = "unity-scene-view-camera-rect";
+
         private const string Help =
             "左クリック: 点を置く\n右クリック / Enter: 終わる\nEsc: やめる\nCtrl+Z: 1点戻す\n"
             + "Shift: 吸い付きを止める\nPageUp / PageDown: 高さ 1 m（Shiftで 5 m）";
@@ -53,7 +56,18 @@ namespace RoadGenerator.UnityEditorTools
             root.Add(drawing);
             ShowDrawing();
             root.schedule.Execute(ShowDrawing).Every(RefreshInterval);
+            root.RegisterCallback<ClickEvent>(_ => ReturnKeys());
             return root;
+
+            // 欄を押すと焦点がSceneから外れ、Escなどのキーが道具に届かなくなる。
+            // 数字の欄だけは、続けて打てるように残す。
+            void ReturnKeys()
+            {
+                if (!(root.focusController?.focusedElement is DoubleField))
+                {
+                    containerWindow?.rootVisualElement.Q<IMGUIContainer>(SceneName)?.Focus();
+                }
+            }
 
             // 欄が縦に長いと、その下の道路が見えない。見本を見ている間に使うのは、端をつなぐときの「種類」だけ。
             void ShowDrawing()
