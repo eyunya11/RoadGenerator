@@ -136,22 +136,11 @@ namespace RoadGenerator.Core
                 return new EditPreview(network.Clone(), result, Array.Empty<int>(), Array.Empty<PlacedWarning>());
             }
 
-            (Road Road, RoadShape Shape)[] shapes = ShapesOf(edited, types, editor.ChangedRoadIds).ToArray();
-            PlacedWarning[] warnings = shapes
-                .SelectMany(item => PlacedWarning.Find(item.Shape, types.Find(item.Road.TypeId))).ToArray();
+            var index = new RoadIndex(edited, types);
             return new EditPreview(
-                edited, result, editor.ChangedRoadIds, warnings,
-                shapes.FirstOrDefault(item => item.Road.Id == result.RoadId).Shape);
+                edited, result, editor.ChangedRoadIds, PlacedWarning.Find(index, editor.ChangedRoadIds),
+                editor.ChangedRoadIds.Contains(result.RoadId) ? index.Shape(result.RoadId) : null);
         }
-
-        /// <summary>消えた道路と、形を作れない道路は飛ばす。</summary>
-        internal static IEnumerable<(Road Road, RoadShape Shape)> ShapesOf(
-            RoadNetwork network, IRoadTypeSource types, IEnumerable<int> roadIds) =>
-            from id in roadIds
-            let road = network.FindRoad(id)
-            let shape = road == null ? null : RoadShapeBuilder.Build(network, road, types)
-            where shape != null
-            select (road, shape);
 
         /// <summary>順に直し、断られたらそこでやめる。</summary>
         private static EditResult Each<T>(IEnumerable<T> items, Func<T, EditResult> edit)

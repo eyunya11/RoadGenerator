@@ -11,7 +11,7 @@ namespace RoadGenerator.Core
         private const double SeparateHeight = 1;
 
         /// <summary>これより小さい角度では、交差点にしない。</summary>
-        private const double SharpestAngle = 15 * Math.PI / 180;
+        internal const double SharpestAngle = 15 * Math.PI / 180;
 
         private const double SamePlace = 0.01;
         private const double SameHeight = 1e-4;

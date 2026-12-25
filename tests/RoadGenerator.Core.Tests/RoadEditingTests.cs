@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using NUnit.Framework;
@@ -36,6 +37,23 @@ namespace RoadGenerator.Core.Tests
             Assert.That(Corners(), Has.Length.EqualTo(2));
             Assert.That(Corners()[0].Position, Is.EqualTo(new Vec3(20, 0, 10)));
             Assert.That(Corners()[0].Mode, Is.EqualTo(CornerMode.Largest));
+        }
+
+        [Test]
+        public void LoweringABridge_WarnsAboutTheRoom()
+        {
+            int bridge = _editor.AddRoad(City, new[] { new Vec3(20, 5.5, -40), new Vec3(20, 5.5, 40) }).RoadId;
+            Assert.That(Warnings(5.5), Is.Empty);
+            Assert.That(Warnings(4.7), Is.EqualTo(new[] { RoadWarningKind.LowClearance }));
+
+            RoadWarningKind[] Warnings(double height) => RoadEditing.Preview(_network, _types, editor =>
+            {
+                Road road = _network.FindRoad(bridge);
+                return editor.Reshape(
+                    new[] { road.StartNodeId, road.EndNodeId }.ToDictionary(
+                        id => id, id => new Vec3(_network.FindNode(id).Position.Plan, height)),
+                    new Dictionary<int, RoadLine>());
+            }).Warnings.Select(warning => warning.Warning.Kind).ToArray();
         }
 
         [Test]

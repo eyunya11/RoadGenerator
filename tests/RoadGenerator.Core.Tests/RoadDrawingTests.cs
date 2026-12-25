@@ -202,6 +202,24 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void WideRoadOverANarrowOne_ShowsWhatHappensToBoth()
+        {
+            int narrow = Add(new Vec3(-100, 0, 0), new Vec3(100, 0, 0));
+            string before = ToJson(_network);
+            RoadDraft draft = Draft((-50, 0.5, -80));
+            draft.TypeId = "city-avenue";
+
+            DrawingPreview preview = Preview(draft, new Vec3(50, 0.5, 80));
+
+            Assert.That(preview.ChangedRoadIds, Does.Contain(narrow));
+            RoadShape shape = Shape(preview.Network, preview.Network.FindRoad(narrow));
+            Assert.That(shape.Heights.HeightAt(100), Is.EqualTo(0.5).Within(1e-3));
+            Assert.That(preview.Warnings.Select(warning => warning.Warning.Kind),
+                Is.EqualTo(new[] { RoadWarningKind.SharpCrossing }));
+            Assert.That(ToJson(_network), Is.EqualTo(before));
+        }
+
+        [Test]
         public void GroundLift_PutsTheLowestSurfaceJustAboveTheGround()
         {
             foreach (RoadType type in StandardRoadTypes.All)
