@@ -385,13 +385,13 @@ namespace RoadGenerator.UnityRuntime
             Junction[] junctions = JunctionFinder.Find(index, around).ToArray();
 
             Junction[] kept = junctions.Where(junction => !junction.RoadIds.Any(ids.Contains)
-                && shown.Any(view => IsSame(view.Junction, junction))).ToArray();
+                && shown.Any(view => view.Junction.HasSameShape(junction))).ToArray();
             old = new HashSet<GeneratedView>(shown.Where(view => view.Junction.RoadIds.Any(around.Contains)
-                && !kept.Any(junction => IsSame(view.Junction, junction))));
+                && !kept.Any(junction => view.Junction.HasSameShape(junction))));
 
             foreach (RoadView view in views.OfType<RoadView>().Where(view => around.Contains(view.RoadId)))
             {
-                if (ids.Contains(view.RoadId) || !view.Gaps.SequenceEqual(index.GapsOf(view.RoadId)))
+                if (ids.Contains(view.RoadId) || !view.Extras.Equals(index.ExtrasOf(view.RoadId)))
                 {
                     ids.Add(view.RoadId);
                     old.Add(view);
@@ -400,10 +400,6 @@ namespace RoadGenerator.UnityRuntime
 
             return junctions.Except(kept).ToArray();
         }
-
-        /// <summary>通る道路の形が同じとき、交差点の形も同じか。</summary>
-        private static bool IsSame(Junction a, Junction b) =>
-            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Gaps.SequenceEqual(b.Gaps);
 
         private void Show(
             RoadIndex index, IEnumerable<int> roadIds, IEnumerable<Junction> junctions, bool isPreview)
@@ -417,7 +413,7 @@ namespace RoadGenerator.UnityRuntime
                 {
                     bool isMissing = IsMissing(road);
                     RoadView.Create(
-                        transform, road, shape, TypeSource.Find(road.TypeId), index.GapsOf(id), _quality,
+                        transform, road, shape, TypeSource.Find(road.TypeId), index.ExtrasOf(id), _quality,
                         MaterialFor(isMissing),
                         _objects == null || isMissing ? (Func<RoadObjectKind, GameObject>)null : _objects.For,
                         !isPreview && _hasColliders && road.HasCollider, isPreview);
@@ -427,8 +423,10 @@ namespace RoadGenerator.UnityRuntime
             foreach (Junction junction in junctions)
             {
                 Road[] roads = junction.RoadIds.Select(index.Network.FindRoad).ToArray();
+                bool isMissing = roads.All(IsMissing);
                 JunctionView.Create(
-                    transform, index, junction, _quality, MaterialFor(roads.All(IsMissing)),
+                    transform, index, junction, _quality, MaterialFor(isMissing),
+                    _objects == null || isMissing ? (Func<JunctionObjectKind, GameObject>)null : _objects.For,
                     !isPreview && _hasColliders && roads.Any(road => road.HasCollider), isPreview);
             }
         }

@@ -87,6 +87,13 @@ namespace RoadGenerator.Core
             }
         }
 
+        internal bool IsSame(MouthLayout other) =>
+            Equipment.HasCrosswalk == other.Equipment.HasCrosswalk && Equipment.HasStopLine == other.Equipment.HasStopLine
+            && Equipment.HasStopSign == other.Equipment.HasStopSign && Sign == other.Sign
+            && CrosswalkWidth == other.CrosswalkWidth && _crosswalkMiddle == other._crosswalkMiddle
+            && _crosswalkSlant == other._crosswalkSlant && StopLineStart == other.StopLineStart
+            && TextStart == other.TextStart && EntryLanes.SequenceEqual(other.EntryLanes);
+
         /// <summary>向かい合う口の「止まれ」と、同じ所に文字を書くことになるか。</summary>
         internal bool SharesTextLane(MouthLayout facing) =>
             Equipment.HasStopSign && facing.Equipment.HasStopSign

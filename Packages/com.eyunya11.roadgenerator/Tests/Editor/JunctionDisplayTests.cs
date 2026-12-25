@@ -243,6 +243,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             }
 
             RoadNetworkComponent component = RoadTestScene.Show(network);
+            RoadNetworkMenu.FillObjects(component);
             Assert.That(RoadTestScene.Junctions(component), Has.Length.EqualTo(5));
             var times = new double[20];
             for (int i = 0; i < times.Length; i++)

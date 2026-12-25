@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RoadGenerator.Core
 {
@@ -43,6 +44,12 @@ namespace RoadGenerator.Core
 
         /// <summary>優先の決め方。<see cref="JunctionControl.Auto"/> にはならない。</summary>
         public JunctionControl Control { get; }
+
+        /// <summary>通る道路の形が同じとき、交差点の形、線、置く物も同じか。</summary>
+        public bool HasSameShape(Junction other) =>
+            Control == other.Control && PlaceIds.SequenceEqual(other.PlaceIds) && Gaps.SequenceEqual(other.Gaps)
+            && Mouths.Count == other.Mouths.Count
+            && Mouths.Zip(other.Mouths, (a, b) => a.Layout.IsSame(b.Layout)).All(isSame => isSame);
 
         /// <summary>中央分離帯を、交差点の中で切るか。</summary>
         internal bool CutsMedian => Control == JunctionControl.Signal;

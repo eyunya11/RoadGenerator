@@ -68,6 +68,31 @@ namespace RoadGenerator.UnityRuntime
             return (view, levels[0].Origin);
         }
 
+        /// <summary>モデルの写しを置く。</summary>
+        /// <param name="position">この表示の原点から見た、根元の位置。</param>
+        /// <param name="forward">モデルのZ軸を向ける向き。</param>
+        protected void AddObject(string name, GameObject model, Vec3 position, Vec2 forward, bool hasCollider)
+        {
+            GameObject added = Instantiate(model, transform, false);
+            added.name = name;
+            added.transform.localPosition = position.ToVector3();
+            added.transform.localRotation =
+                Quaternion.LookRotation(new Vector3((float)forward.X, 0, (float)forward.Z)) * model.transform.localRotation;
+            foreach (Transform part in added.GetComponentsInChildren<Transform>(true))
+            {
+                part.gameObject.hideFlags = Generated;
+                part.gameObject.layer = gameObject.layer;
+            }
+
+            if (!hasCollider)
+            {
+                foreach (Collider part in added.GetComponentsInChildren<Collider>(true))
+                {
+                    part.enabled = false;
+                }
+            }
+        }
+
         // プレハブを元に戻したときなど、Remove を通らずに消えることもある。
         protected void OnDestroy()
         {
