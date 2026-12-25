@@ -45,7 +45,7 @@ namespace RoadGenerator.Core
         private static JunctionObjectKind KindFor(int junctionId, StopSignStyle signs)
         {
             bool isEnglish = signs == StopSignStyle.English
-                || (signs == StopSignStyle.Mixed && (Scramble((uint)junctionId) & 1) == 1);
+                || (signs == StopSignStyle.Mixed && Scramble((uint)junctionId) >> 31 == 1);
             return isEnglish ? JunctionObjectKind.StopSignEnglish : JunctionObjectKind.StopSign;
         }
 
