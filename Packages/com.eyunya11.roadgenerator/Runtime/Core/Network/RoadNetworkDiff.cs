@@ -24,7 +24,8 @@ namespace RoadGenerator.Core
                 .ToArray();
         }
 
-        private static HashSet<int> ChangedByCrossings(RoadNetwork before, RoadNetwork after)
+        /// <returns>足した交わり、消えた交わり、変わった交わりの、道路の番号。</returns>
+        internal static HashSet<int> ChangedByCrossings(RoadNetwork before, RoadNetwork after)
         {
             Dictionary<int, RoadCrossing> old = FirstCrossings(before);
             Dictionary<int, RoadCrossing> current = FirstCrossings(after);

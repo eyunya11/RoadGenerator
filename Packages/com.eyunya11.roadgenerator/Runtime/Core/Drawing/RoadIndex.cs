@@ -15,6 +15,9 @@ namespace RoadGenerator.Core
         private readonly IRoadTypeSource _types;
         private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
 
+        // 端と角を囲む四角。形を計算する前に、遠い道路を除くために使う。
+        private Dictionary<int, (Vec2 Min, Vec2 Max)> _boxes;
+
         public RoadIndex(RoadNetwork network, IRoadTypeSource types)
         {
             Network = network;
@@ -32,6 +35,7 @@ namespace RoadGenerator.Core
         /// <summary>指定した道路を忘れ、次に使うときに計算し直す。</summary>
         public void Refresh(IEnumerable<int> changedRoadIds)
         {
+            _boxes = null;
             foreach (int id in changedRoadIds)
             {
                 _entries.Remove(id);
@@ -44,6 +48,15 @@ namespace RoadGenerator.Core
             let entry = Find(id)
             where entry != null && entry.IsNear(position, reach)
             select id;
+
+        /// <summary>上から見て、中心線が交わるかもしれない道路。自分も入る。</summary>
+        internal IEnumerable<int> Near(int roadId)
+        {
+            _boxes ??= FindBoxes();
+            return _boxes.TryGetValue(roadId, out (Vec2 Min, Vec2 Max) box)
+                ? RoadIds().Where(id => _boxes.TryGetValue(id, out (Vec2 Min, Vec2 Max) other) && IsTouching(box, other))
+                : Enumerable.Empty<int>();
+        }
 
         /// <summary>光線が当たる、いちばん手前の道路を探す。</summary>
         public bool TryPick(Ray3 ray, out RoadHit hit) => TryPick(ray, Array.Empty<int>(), out hit);
@@ -69,6 +82,30 @@ namespace RoadGenerator.Core
         internal IReadOnlyList<double> Samples(int roadId) => Find(roadId)?.Distances ?? Array.Empty<double>();
 
         private IEnumerable<int> RoadIds() => Network.Roads.Select(road => road.Id).Distinct();
+
+        private Dictionary<int, (Vec2 Min, Vec2 Max)> FindBoxes()
+        {
+            Dictionary<int, RoadNode> nodes = Network.Nodes.GroupBy(node => node.Id)
+                .ToDictionary(same => same.Key, same => same.First());
+            var boxes = new Dictionary<int, (Vec2 Min, Vec2 Max)>();
+            foreach (Road road in Network.Roads.Where(road => !boxes.ContainsKey(road.Id)))
+            {
+                if (nodes.TryGetValue(road.StartNodeId, out RoadNode start)
+                    && nodes.TryGetValue(road.EndNodeId, out RoadNode end))
+                {
+                    Vec3[] points = road.Corners.Select(corner => corner.Position)
+                        .Append(start.Position).Append(end.Position).ToArray();
+                    boxes[road.Id] = (
+                        new Vec2(points.Min(p => p.X), points.Min(p => p.Z)),
+                        new Vec2(points.Max(p => p.X), points.Max(p => p.Z)));
+                }
+            }
+
+            return boxes;
+        }
+
+        private static bool IsTouching((Vec2 Min, Vec2 Max) a, (Vec2 Min, Vec2 Max) b) =>
+            a.Min.X <= b.Max.X && b.Min.X <= a.Max.X && a.Min.Z <= b.Max.Z && b.Min.Z <= a.Max.Z;
 
         private Entry Find(int roadId)
         {

@@ -20,11 +20,13 @@ namespace RoadGenerator.Core
         private readonly RoadNetwork _network;
         private readonly IRoadTypeSource _types;
         private readonly SortedSet<int> _changedRoadIds = new SortedSet<int>();
+        private readonly CrossingUpdater _crossings;
 
         public RoadNetworkEditor(RoadNetwork network, IRoadTypeSource types)
         {
             _network = network;
             _types = types;
+            _crossings = new CrossingUpdater(network, types);
             if (network.Version <= RoadNetwork.CurrentVersion)
             {
                 // 保存したファイルどうしを合わせると、使用中の番号より戻っていることがある。
@@ -271,6 +273,9 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.NotFinite);
             }
 
+            // 交差点の中で分けると短い切れ端ができるので、交わる所ちょうどで分け、相手の道路に付ける。
+            RoadCrossing crossing = _network.Crossings.Find(c => c.IsJunction && DistanceNear(c, roadId, distance) != null);
+            distance = crossing == null ? distance : DistanceNear(crossing, roadId, distance).Value;
             if (distance < ShortestRoad || shape.Length - distance < ShortestRoad)
             {
                 return EditResult.Failed(EditError.TooShort);
@@ -308,14 +313,83 @@ namespace RoadGenerator.Core
                 }
             }
 
+            MoveCrossings(roadId, distance, second.Id);
+            if (crossing != null)
+            {
+                // 自分自身と交わる所では、もう一方の距離が相手になる。
+                bool isFirst = Math.Abs(crossing.FirstDistance - distance) <= SamePoint
+                    && (crossing.FirstRoadId == roadId || crossing.FirstRoadId == second.Id);
+                _network.Crossings.Remove(crossing);
+                joint.OnRoadId = isFirst ? crossing.SecondRoadId : crossing.FirstRoadId;
+                joint.OnRoadDistance = isFirst ? crossing.SecondDistance : crossing.FirstDistance;
+                edited.Add(joint.OnRoadId);
+            }
+
             return Done(second.Id, new RoadPropagation(_network, _types).Run(edited));
+        }
+
+        /// <returns>その道路での交わりの距離。<paramref name="distance"/> の近くでなければ null。</returns>
+        private static double? DistanceNear(RoadCrossing crossing, int roadId, double distance) =>
+            crossing.FirstRoadId == roadId && Math.Abs(crossing.FirstDistance - distance) <= ShortestRoad
+                ? crossing.FirstDistance
+                : crossing.SecondRoadId == roadId && Math.Abs(crossing.SecondDistance - distance) <= ShortestRoad
+                    ? crossing.SecondDistance
+                    : (double?)null;
+
+        /// <summary>分けた所より先の交わりを、終点側の道路に付け替える。</summary>
+        private void MoveCrossings(int roadId, double distance, int secondId)
+        {
+            foreach (RoadCrossing crossing in _network.Crossings)
+            {
+                if (crossing.FirstRoadId == roadId && crossing.FirstDistance > distance)
+                {
+                    crossing.FirstRoadId = secondId;
+                    crossing.FirstDistance -= distance;
+                }
+
+                if (crossing.SecondRoadId == roadId && crossing.SecondDistance > distance)
+                {
+                    crossing.SecondRoadId = secondId;
+                    crossing.SecondDistance -= distance;
+                }
+            }
+        }
+
+        /// <summary>「交差点にしない」と決めるか、その印を外す。</summary>
+        public EditResult SetCrossingIgnored(int crossingId, bool isIgnored)
+        {
+            RoadCrossing crossing = _network.FindCrossing(crossingId);
+            if (crossing == null)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            crossing.IsIgnored = isIgnored;
+            return Done(0, new[] { crossing.FirstRoadId, crossing.SecondRoadId });
+        }
+
+        /// <summary>指定した道路の、前からあった重なりを、交わりにする。</summary>
+        /// <returns>重なりがなければ <see cref="EditError.NotFound"/>。</returns>
+        public EditResult AddCrossings(IEnumerable<int> roadIds)
+        {
+            var index = new RoadIndex(_network, _types);
+            IReadOnlyList<RoadOverlap> overlaps = OverlapFinder.Find(index, roadIds);
+            foreach (RoadOverlap overlap in overlaps)
+            {
+                _crossings.Add(overlap, index, TakeId());
+            }
+
+            return overlaps.Count == 0
+                ? EditResult.Failed(EditError.NotFound)
+                : Done(0, overlaps.SelectMany(overlap => new[] { overlap.FirstRoadId, overlap.SecondRoadId }));
         }
 
         /// <summary>この端に集まる2本を、<see cref="Join"/> で1本にできるか。</summary>
         public bool CanJoin(int nodeId)
         {
             RoadNode node = _network.FindNode(nodeId);
-            return node != null && CanMerge(node, _network.Roads.Where(road => road.Uses(nodeId)).ToArray());
+            return node != null
+                && CanMerge(node, _network.Roads.Where(road => road.Uses(nodeId)).ToArray(), isAsked: true);
         }
 
         /// <summary>端をなくし、そこに集まる2本を1本にする。折れていれば角になり、まっすぐなら点は残らない。</summary>
@@ -329,7 +403,7 @@ namespace RoadGenerator.Core
 
             RoadNode node = _network.FindNode(nodeId);
             var removed = new List<int>();
-            Road joined = MergeAt(node, _network.Roads.First(road => road.Uses(nodeId)), removed);
+            Road joined = MergeAt(node, _network.Roads.First(road => road.Uses(nodeId)), removed, isAsked: true);
             var changed = new SortedSet<int>(Propagate(joined.Id).Concat(removed));
             int joint = joined.Corners.FindIndex(corner => corner.Position.Equals(node.Position));
             if (IsNeedless(joined, joint))
@@ -666,6 +740,7 @@ namespace RoadGenerator.Core
 
         private EditResult Done(int roadId, IEnumerable<int> changedRoadIds)
         {
+            changedRoadIds = _crossings.Update(changedRoadIds, TakeId);
             RaiseVersion(RoadNetwork.HeightsVersion, road => road.Heights.Count > 0);
             RaiseVersion(
                 RoadNetwork.ObjectsVersion, road => road.Ranges.Any(range => range.Kind == RangeKind.Objects));
@@ -839,8 +914,9 @@ namespace RoadGenerator.Core
 
         /// <summary>点に集まる端が、同じ種類で当たり判定の有無も同じ2本だけか。</summary>
         /// <param name="newRoadId">今足した道路。なければ0。</param>
-        private bool CanMerge(RoadNode node, Road[] roads, int newRoadId = 0) =>
-            node.OnRoadId == 0 && roads.Length == 2 && roads[0].TypeId == roads[1].TypeId
+        /// <param name="isAsked">頼まれてまとめるか。自動では、ほかの道路の途中に付いた端をまとめない。</param>
+        private bool CanMerge(RoadNode node, Road[] roads, int newRoadId = 0, bool isAsked = false) =>
+            (node.OnRoadId == 0 || (isAsked && roads.All(road => road.Id != node.OnRoadId))) && roads.Length == 2 && roads[0].TypeId == roads[1].TypeId
             && roads[0].HasCollider == roads[1].HasCollider
             && roads.All(road => road.StartNodeId != road.EndNodeId) && !IsFoldedBack(node, roads[0], roads[1])
             && !SwapsSides(node, roads, newRoadId);
@@ -858,10 +934,11 @@ namespace RoadGenerator.Core
         /// <param name="removed">まとまって消えた道路の番号を足す。</param>
         /// <param name="newRoadId">今足した道路。なければ0。</param>
         /// <returns><paramref name="road"/> か、まとめて残った道路。</returns>
-        private Road MergeAt(RoadNode node, Road road, List<int> removed, int newRoadId = 0)
+        private Road MergeAt(
+            RoadNode node, Road road, List<int> removed, int newRoadId = 0, bool isAsked = false)
         {
             Road[] roads = _network.Roads.Where(r => r.Uses(node.Id)).ToArray();
-            if (!CanMerge(node, roads, newRoadId))
+            if (!CanMerge(node, roads, newRoadId, isAsked))
             {
                 return road;
             }
@@ -904,6 +981,13 @@ namespace RoadGenerator.Core
             var otherMapper = new DistanceMapper(otherShape, shape, isReversed, otherKeepsStart, !otherKeepsStart);
             kept.Ranges = kept.Ranges.Select(keptMapper.Map).Concat(other.Ranges.Select(otherMapper.Map)).ToList();
             kept.Heights = kept.Heights.Select(keptMapper.Map).Concat(other.Heights.Select(otherMapper.Map)).ToList();
+
+            foreach (RoadCrossing crossing in _network.Crossings)
+            {
+                // 距離は、このあと交わりを移すときに決まる。
+                crossing.FirstRoadId = crossing.FirstRoadId == other.Id ? kept.Id : crossing.FirstRoadId;
+                crossing.SecondRoadId = crossing.SecondRoadId == other.Id ? kept.Id : crossing.SecondRoadId;
+            }
 
             // 付いている点は、距離だけを直しておく。位置は、このあと道路をたどって直すときに決まる。
             foreach (RoadNode attached in _network.Nodes.Where(n => n.OnRoadId == kept.Id || n.OnRoadId == other.Id))
