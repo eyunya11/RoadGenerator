@@ -21,7 +21,7 @@ namespace RoadGenerator.Core
             _types = types;
         }
 
-        /// <summary>変える前の形を覚える。場所ごとの変更、高さの点、付いている点を、同じ場所へ移すために使う。</summary>
+        /// <summary>変える前の形を覚える。場所ごとの変更、高さの点、横断歩道、付いている点を、同じ場所へ移すために使う。</summary>
         /// <param name="movesHeights">高さの点も移すか。編集で決めた高さをそのまま使うときは false。</param>
         /// <param name="oldTypes">変える前の種類。今の種類と同じなら null。</param>
         public void Remember(IEnumerable<int> roadIds, bool movesHeights = true, IRoadTypeSource oldTypes = null)
@@ -30,7 +30,8 @@ namespace RoadGenerator.Core
             {
                 Road road = _network.FindRoad(id);
                 bool isNeeded = road.Ranges.Count > 0 || (movesHeights && road.Heights.Count > 0)
-                    || _network.Nodes.Any(node => node.OnRoadId == id);
+                    || _network.Nodes.Any(node => node.OnRoadId == id)
+                    || _network.Crosswalks.Any(crosswalk => crosswalk.RoadId == id);
                 if (isNeeded && !_before.ContainsKey(id))
                 {
                     RoadShape shape = RoadShapeBuilder.Build(_network, road, oldTypes ?? _types);
@@ -72,6 +73,10 @@ namespace RoadGenerator.Core
             if (mapper != null)
             {
                 road.Ranges = road.Ranges.Select(mapper.Map).ToList();
+                foreach (RoadCrosswalk crosswalk in _network.Crosswalks.Where(c => c.RoadId == road.Id))
+                {
+                    crosswalk.Distance = mapper.Map(crosswalk.Distance);
+                }
             }
 
             foreach (RoadNode node in _network.Nodes.Where(n => n.OnRoadId == road.Id && !road.Uses(n.Id)))

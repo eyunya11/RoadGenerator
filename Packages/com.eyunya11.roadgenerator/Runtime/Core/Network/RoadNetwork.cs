@@ -58,6 +58,12 @@ namespace RoadGenerator.Core
             return copy;
         }
 
+        /// <returns>なければ null。</returns>
+        internal JunctionEdit FindJunctionEdit(int placeId) =>
+            JunctionEdits.Find(edit => edit.PlaceIds.Contains(placeId));
+
+        internal bool HasPlace(int id) => FindNode(id) != null || FindCrossing(id) != null;
+
         /// <summary>点か交わりを通る道路と、そこで終わる道路。</summary>
         internal IEnumerable<int> RoadsAt(int placeId)
         {

@@ -8,7 +8,7 @@ namespace RoadGenerator.Core
     internal sealed class JunctionPlaces
     {
         /// <summary>これより近い場所は、1つにする（m）。</summary>
-        private const double SamePlace = 0.5;
+        internal const double SamePlace = 0.5;
 
         private const int FewestEnds = 3;
 

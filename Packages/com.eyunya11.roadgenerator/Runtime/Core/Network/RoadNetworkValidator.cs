@@ -84,7 +84,7 @@ namespace RoadGenerator.Core
             }
 
             foreach (int placeId in network.JunctionEdits.SelectMany(edit => edit.PlaceIds)
-                .Where(id => network.FindNode(id) == null && network.FindCrossing(id) == null))
+                .Where(id => !network.HasPlace(id)))
             {
                 problems.Add(new NetworkProblem(NetworkProblemKind.MissingJunctionPlace, 0, 0, placeId));
             }

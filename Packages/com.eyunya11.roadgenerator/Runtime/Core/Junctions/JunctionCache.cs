@@ -66,7 +66,7 @@ namespace RoadGenerator.Core
         }
 
         /// <returns>形を作れない道路なら null。</returns>
-        private JunctionRoad FindRoad(int roadId)
+        public JunctionRoad FindRoad(int roadId)
         {
             if (!_roads.TryGetValue(roadId, out JunctionRoad road))
             {

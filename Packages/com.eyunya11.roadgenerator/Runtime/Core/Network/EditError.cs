@@ -25,5 +25,8 @@ namespace RoadGenerator.Core
 
         /// <summary>ほぼ真後ろへ折り返すことになり、カーブを作れない。</summary>
         TooSharp,
+
+        /// <summary>道路の端、交差点、ほかの横断歩道に近すぎる。</summary>
+        NoRoom,
     }
 }
