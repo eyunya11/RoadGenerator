@@ -137,8 +137,8 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
-        /// <summary>道路の当たり判定か。</summary>
-        public static bool IsRoad(Collider collider) => collider.GetComponentInParent<RoadView>() != null;
+        /// <summary>道路か交差点の当たり判定か。</summary>
+        public static bool IsRoad(Collider collider) => collider.GetComponentInParent<GeneratedView>() != null;
 
         /// <summary>道路を引く。Ctrl+Zと保存については、<see cref="Edit"/> を参照。</summary>
         /// <param name="points">道路網から見た位置（ローカル座標）。途中の点は角になる。</param>
@@ -174,7 +174,10 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
-        /// <summary>指定した道路と、最後の表示から変わった道路を作り直す。なくなった道路は表示を消す。無効なときは何もしない。</summary>
+        /// <summary>
+        /// 指定した道路と、最後の表示から変わった道路を作り直す。関わる交差点と、口の位置が変わった相手の道路も作り直す。
+        /// なくなった道路は表示を消す。無効なときは何もしない。
+        /// </summary>
         public void Rebuild(IEnumerable<int> roadIds)
         {
             _problems = null;
@@ -189,15 +192,9 @@ namespace RoadGenerator.UnityRuntime
             ids.UnionWith(RoadNetworkDiff.ChangedRoadIds(_shownNetwork, _network));
             _shownNetwork = _network.Clone();
             _index?.Refresh(ids);
-            RemoveViews(view => ids.Contains(view.RoadId));
-            foreach (int id in ids)
-            {
-                Road road = _network.FindRoad(id);
-                if (road != null)
-                {
-                    Show(road);
-                }
-            }
+            Junction[] junctions = FindChanges(Index, ids, out HashSet<GeneratedView> old);
+            RemoveViews(old.Contains);
+            Show(Index, ids, junctions, false);
         }
 
         /// <summary>
@@ -216,26 +213,22 @@ namespace RoadGenerator.UnityRuntime
             // あとの Update で作り直すと、仮の表示が消えてしまう。
             ApplyChanges();
             RemoveViews(view => view.IsPreview);
-            foreach (RoadView view in Views())
+            var index = new RoadIndex(edited, TypeSource);
+            var ids = new HashSet<int>(changedRoadIds);
+            Junction[] junctions = FindChanges(index, ids, out HashSet<GeneratedView> old);
+            foreach (GeneratedView view in Views())
             {
-                view.gameObject.SetActive(!changedRoadIds.Contains(view.RoadId));
+                view.gameObject.SetActive(!old.Contains(view));
             }
 
-            foreach (int id in changedRoadIds)
-            {
-                Road road = edited.FindRoad(id);
-                if (road != null)
-                {
-                    Show(road, edited, true);
-                }
-            }
+            Show(index, ids, junctions, true);
         }
 
         /// <summary>仮の表示を消し、元の表示に戻す。</summary>
         public void EndPreview()
         {
             RemoveViews(view => view.IsPreview);
-            foreach (RoadView view in Views())
+            foreach (GeneratedView view in Views())
             {
                 view.gameObject.SetActive(true);
             }
@@ -262,11 +255,8 @@ namespace RoadGenerator.UnityRuntime
                 return;
             }
 
-            // 同じ番号の道路があれば、先のものだけを使う。
-            foreach (Road road in _network.Roads.GroupBy(road => road.Id).Select(same => same.First()))
-            {
-                Show(road);
-            }
+            int[] ids = _network.Roads.Select(road => road.Id).Distinct().ToArray();
+            Show(Index, ids, JunctionFinder.Find(Index, ids), false);
         }
 
         /// <summary>次の Update で、すべての道路を作り直す。部品を作れない OnValidate の中からも呼べる。</summary>
@@ -370,45 +360,103 @@ namespace RoadGenerator.UnityRuntime
                 _isChanged = false;
 
                 // プレハブを元に戻したときなど、表示だけが消えていることがある。
-                var shown = new HashSet<int>(Views().Select(view => view.RoadId));
+                var shown = new HashSet<int>(Views().OfType<RoadView>().Select(view => view.RoadId));
                 Rebuild(_network.Roads.Select(road => road.Id).Where(id => !shown.Contains(id)).ToArray());
             }
         }
 
         private static int IdOf(UnityEngine.Object asset) => asset != null ? asset.GetInstanceID() : 0;
 
-        private void Show(Road road) => Show(road, _network, false);
-
-        private void Show(Road road, RoadNetwork network, bool isPreview)
+        /// <summary>今の表示と比べて、作り直すものを見つける。</summary>
+        /// <param name="index">これから表示する道路網。</param>
+        /// <param name="ids">変わった道路。口の位置が変わった相手の道路を足す。</param>
+        /// <param name="old">もう使えない、今の表示。</param>
+        /// <returns>作る交差点。</returns>
+        private Junction[] FindChanges(RoadIndex index, HashSet<int> ids, out HashSet<GeneratedView> old)
         {
-            RoadShape shape = RoadShapeBuilder.Build(network, road, TypeSource);
-            if (shape == null)
+            GeneratedView[] views = Views();
+            JunctionView[] shown = views.OfType<JunctionView>().ToArray();
+
+            // 交差点がまとまったり分かれたりすると、変わった道路が通らない交差点も変わる。
+            var around = new HashSet<int>(ids);
+            around.UnionWith(shown.Where(view => view.Junction.RoadIds.Any(ids.Contains))
+                .SelectMany(view => view.Junction.RoadIds));
+            around.UnionWith(JunctionFinder.Find(index, ids).SelectMany(junction => junction.RoadIds));
+            Junction[] junctions = JunctionFinder.Find(index, around).ToArray();
+
+            Junction[] kept = junctions.Where(junction => !junction.RoadIds.Any(ids.Contains)
+                && shown.Any(view => IsSame(view.Junction, junction))).ToArray();
+            old = new HashSet<GeneratedView>(shown.Where(view => view.Junction.RoadIds.Any(around.Contains)
+                && !kept.Any(junction => IsSame(view.Junction, junction))));
+
+            foreach (RoadView view in views.OfType<RoadView>().Where(view => around.Contains(view.RoadId)))
             {
-                return;
+                if (ids.Contains(view.RoadId) || !view.Gaps.SequenceEqual(index.GapsOf(view.RoadId)))
+                {
+                    ids.Add(view.RoadId);
+                    old.Add(view);
+                }
             }
 
-            RoadType type = TypeSource.Find(road.TypeId);
-            bool isMissing = type == null || !type.IsValid;
-            RoadView.Create(transform, road, shape, type, _quality,
-                surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface),
-                _objects == null || isMissing ? (Func<RoadObjectKind, GameObject>)null : _objects.For,
-                _hasColliders && road.HasCollider, isPreview);
+            return junctions.Except(kept).ToArray();
         }
 
-        // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
-        private void RemoveViews(Predicate<RoadView> isTarget) => RemoveViews(transform, isTarget);
+        /// <summary>通る道路の形が同じとき、交差点の形も同じか。</summary>
+        private static bool IsSame(Junction a, Junction b) =>
+            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Gaps.SequenceEqual(b.Gaps);
 
-        private static void RemoveViews(Transform parent, Predicate<RoadView> isTarget)
+        private void Show(
+            RoadIndex index, IEnumerable<int> roadIds, IEnumerable<Junction> junctions, bool isPreview)
         {
-            foreach (RoadView view in Views(parent).Where(view => isTarget(view)))
+            foreach (int id in roadIds)
+            {
+                // 同じ番号の道路があれば、先のものだけを使う。
+                Road road = index.Network.FindRoad(id);
+                RoadShape shape = index.Shape(id);
+                if (shape != null)
+                {
+                    bool isMissing = IsMissing(road);
+                    RoadView.Create(
+                        transform, road, shape, TypeSource.Find(road.TypeId), index.GapsOf(id), _quality,
+                        MaterialFor(isMissing),
+                        _objects == null || isMissing ? (Func<RoadObjectKind, GameObject>)null : _objects.For,
+                        !isPreview && _hasColliders && road.HasCollider, isPreview);
+                }
+            }
+
+            foreach (Junction junction in junctions)
+            {
+                Road[] roads = junction.RoadIds.Select(index.Network.FindRoad).ToArray();
+                JunctionView.Create(
+                    transform, index, junction, _quality, MaterialFor(roads.All(IsMissing)),
+                    !isPreview && _hasColliders && roads.Any(road => road.HasCollider), isPreview);
+            }
+        }
+
+        private bool IsMissing(Road road)
+        {
+            RoadType type = TypeSource.Find(road.TypeId);
+            return type == null || !type.IsValid;
+        }
+
+        private Func<SurfaceKind, Material> MaterialFor(bool isMissing) =>
+            surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface);
+
+        // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
+        private void RemoveViews(Predicate<GeneratedView> isTarget) => RemoveViews(transform, isTarget);
+
+        private static void RemoveViews(Transform parent, Predicate<GeneratedView> isTarget)
+        {
+            foreach (GeneratedView view in Views(parent).Where(view => isTarget(view)))
             {
                 view.Remove();
             }
         }
 
-        private RoadView[] Views() => Views(transform);
+        private GeneratedView[] Views() => Views(transform);
 
-        private static RoadView[] Views(Transform parent) => parent.Cast<Transform>()
-            .Select(child => child.GetComponent<RoadView>()).Where(view => view != null && !view.IsRemoved).ToArray();
+        private static GeneratedView[] Views(Transform parent) => parent.Cast<Transform>()
+            .Select(child => child.GetComponent<GeneratedView>())
+            .Where(view => view != null && !view.IsRemoved).ToArray();
     }
 }

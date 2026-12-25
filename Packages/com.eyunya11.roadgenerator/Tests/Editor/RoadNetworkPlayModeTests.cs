@@ -44,6 +44,25 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [UnityTest]
+        public IEnumerator CrossingRoadInPlayMode_MakesAJunction()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RoadTestScene.Show(RoadTestScene.TwoRoads());
+            yield return new EnterPlayMode();
+            Component.AddRoad(RoadTestScene.City, new[] { new Vector3(20, 0, -50), new Vector3(20, 0, 50) });
+            Component.AddRoad(RoadTestScene.City, new[] { new Vector3(60, 0, -50), new Vector3(60, 0, 50) });
+            Assert.That(VisibleJunctions(), Is.EqualTo(2));
+            Component.Edit(editor => editor.RemoveRoad(Component.Network.Roads[3].Id));
+            Assert.That(VisibleJunctions(), Is.EqualTo(1));
+            Physics.SyncTransforms();
+            Assert.That(Physics.Raycast(new Vector3(20, 50, 0), Vector3.down), Is.True);
+
+            yield return new ExitPlayMode();
+            Assert.That(RoadTestScene.Junctions(Component), Is.Empty);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        }
+
+        [UnityTest]
         public IEnumerator PausedPlayMode_ShowsOnlyTheLastPreview()
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -69,6 +88,9 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         private static int VisibleRoads() =>
             RoadTestScene.Roads(Component).Count(road => road.gameObject.activeSelf);
+
+        private static int VisibleJunctions() =>
+            RoadTestScene.Junctions(Component).Count(junction => junction.gameObject.activeSelf);
 
         private static void PreviewFirstRoad(RoadNetworkComponent component, double x)
         {
