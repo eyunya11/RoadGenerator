@@ -74,6 +74,24 @@ namespace RoadGenerator.Core
             return area;
         }
 
+        /// <summary>点が、上から見て外周の内側にあるか。</summary>
+        internal static bool Contains(IReadOnlyList<Vec2> outline, Vec2 point)
+        {
+            bool isInside = false;
+            for (int i = 0; i < outline.Count; i++)
+            {
+                Vec2 a = outline[i];
+                Vec2 b = outline[(i + 1) % outline.Count];
+                if (a.Z > point.Z != b.Z > point.Z
+                    && point.X < a.X + (b.X - a.X) * (point.Z - a.Z) / (b.Z - a.Z))
+                {
+                    isInside = !isInside;
+                }
+            }
+
+            return isInside;
+        }
+
         /// <summary>切り取れる角のうち、いちばん細長くならないもの。</summary>
         private static int FindEar(Vec2[] points, List<int> ring)
         {
@@ -81,12 +99,12 @@ namespace RoadGenerator.Core
             double bestShape = 0;
             for (int i = 0; i < ring.Count; i++)
             {
-                int[] ear = CornerAt(ring, i);
-                double turn = Turn(points, ear[0], ear[1], ear[2]);
-                double across = (points[ear[2]] - points[ear[0]]).Length;
+                int before = ring[(i + ring.Count - 1) % ring.Count];
+                int after = ring[(i + 1) % ring.Count];
+                double turn = Turn(points, before, ring[i], after);
+                double across = (points[after] - points[before]).Length;
                 double shape = turn / (across * across + Flat);
-                if (turn > Flat && shape > bestShape
-                    && !ring.Any(index => Array.IndexOf(ear, index) < 0 && Holds(points, ear, index, -Flat)))
+                if (turn > Flat && shape > bestShape && IsEmpty(points, ring, before, ring[i], after))
                 {
                     best = i;
                     bestShape = shape;
@@ -94,6 +112,20 @@ namespace RoadGenerator.Core
             }
 
             return best;
+        }
+
+        /// <summary>角を切り取る三角形の中に、ほかの点がないか。</summary>
+        private static bool IsEmpty(Vec2[] points, List<int> ring, int a, int b, int c)
+        {
+            foreach (int index in ring)
+            {
+                if (index != a && index != b && index != c && Holds(points, a, b, c, index, -Flat))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static int[] CornerAt(List<int> ring, int index) => new[]
@@ -105,9 +137,9 @@ namespace RoadGenerator.Core
         private static double Turn(Vec2[] points, int a, int b, int c) =>
             -Vec2.Cross(points[b] - points[a], points[c] - points[a]);
 
-        private static bool Holds(Vec2[] points, int[] face, int point, double margin) =>
-            Turn(points, face[0], face[1], point) >= margin && Turn(points, face[1], face[2], point) >= margin
-            && Turn(points, face[2], face[0], point) >= margin;
+        private static bool Holds(Vec2[] points, int a, int b, int c, int point, double margin) =>
+            Turn(points, a, b, point) >= margin && Turn(points, b, c, point) >= margin
+            && Turn(points, c, a, point) >= margin;
 
         private static void Insert(Vec2[] points, int outlineCount, List<int[]> faces, int point)
         {
@@ -119,7 +151,7 @@ namespace RoadGenerator.Core
                 }
             }
 
-            int index = faces.FindIndex(face => Holds(points, face, point, Flat));
+            int index = faces.FindIndex(face => Holds(points, face[0], face[1], face[2], point, Flat));
             if (index >= 0)
             {
                 int[] face = faces[index];

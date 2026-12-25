@@ -61,6 +61,21 @@ namespace RoadGenerator.Core
         /// <param name="left">中心線から左へ測った位置。</param>
         public double CrosswalkStartAt(double left) => _crosswalkMiddle + _crosswalkSlant * left;
 
+        /// <summary>中心線から左右への範囲を、横断歩道が横切る距離の範囲。</summary>
+        internal (double Start, double End) CrosswalkBetween(double left, double right)
+        {
+            double width = Sign * CrosswalkWidth;
+            double first = CrosswalkStartAt(left);
+            double second = CrosswalkStartAt(right);
+            return (Math.Min(first, second) + Math.Min(0, width), Math.Max(first, second) + Math.Max(0, width));
+        }
+
+        /// <summary>横断歩道の交差点側の端のうち、いちばん交差点に近い距離。</summary>
+        /// <param name="half">車道の幅の半分。</param>
+        internal double CrosswalkInnerEnd(double half) => Sign > 0
+            ? Math.Min(CrosswalkStartAt(half), CrosswalkStartAt(-half))
+            : Math.Max(CrosswalkStartAt(half), CrosswalkStartAt(-half));
+
         /// <summary>文字が入らなければ、書くのをやめる。</summary>
         /// <param name="end">文字を書いてよい所の終わり。</param>
         internal void FitText(double end)

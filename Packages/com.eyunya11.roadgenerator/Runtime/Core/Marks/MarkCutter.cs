@@ -23,7 +23,9 @@ namespace RoadGenerator.Core
         private readonly IReadOnlyList<IReadOnlyList<RoadMeshPartBuilder>> _chunks;
         private readonly PointWelder _welder = new PointWelder();
         private readonly List<Face> _faces = new List<Face>();
-        private readonly Dictionary<(int From, int To), Face> _owners = new Dictionary<(int From, int To), Face>();
+
+        // 辺の始まりと終わりの点の番号から、面を引く。
+        private readonly Dictionary<long, Face> _owners = new Dictionary<long, Face>();
 
         /// <param name="chunks">道路に沿った順の、区切りごとの面。面の種類の番号で並べる。</param>
         public MarkCutter(IReadOnlyList<IReadOnlyList<RoadMeshPartBuilder>> chunks)
@@ -103,16 +105,21 @@ namespace RoadGenerator.Core
             }
 
             Corner CornerOf(int vertex) =>
-                new Corner(vertex, points[vertex] >= 0 ? points[vertex] : _welder.Add(part.PointAt(vertex)));
+                CreateCorner(vertex, points[vertex] >= 0 ? points[vertex] : _welder.Add(part.PointAt(vertex)));
         }
+
+        private Corner CreateCorner(int vertex, int point) => new Corner(vertex, point, _welder.PointAt(point).Plan);
 
         private void Own(Face face)
         {
             for (int i = 0; i < face.Loop.Count; i++)
             {
-                _owners[(face.Loop[i].Point, face.Loop[(i + 1) % face.Loop.Count].Point)] = face;
+                _owners[KeyOf(face.Loop[i].Point, face.Loop[(i + 1) % face.Loop.Count].Point)] = face;
             }
         }
+
+        /// <summary>2つの番号を、重ならない1つの数にする。辞書の中で散らばるように、素数を掛ける。</summary>
+        private static long KeyOf(int from, int to) => from * 2654435761L + to;
 
         private void Paint(RoadMark mark, PlanBox box)
         {
@@ -164,12 +171,12 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>面と四角が、線に触れるだけでなく重なるか。</summary>
-        private bool Overlaps(Face face, RoadMark mark, Side[] sides)
+        private static bool Overlaps(Face face, RoadMark mark, Side[] sides)
         {
             List<Corner> loop = face.Loop;
             foreach (Side side in sides)
             {
-                if (loop.TrueForAll(corner => side.DistanceOf(PlanOf(corner)) <= OnLine))
+                if (FarthestInside(loop, side) <= OnLine)
                 {
                     return false;
                 }
@@ -177,13 +184,18 @@ namespace RoadGenerator.Core
 
             for (int i = 0; i < loop.Count; i++)
             {
-                Vec2 from = PlanOf(loop[i]);
-                Vec2 edge = PlanOf(loop[(i + 1) % loop.Count]) - from;
+                Vec2 from = loop[i].Plan;
+                Vec2 edge = loop[(i + 1) % loop.Count].Plan - from;
                 double length = edge.Length;
 
                 // 上を向いた面は時計回りなので、右が内側。
-                if (length > ShortestEdge
-                    && mark.Corners.All(corner => -Vec2.Cross(edge, corner - from) / length <= OnLine))
+                double farthest = double.NegativeInfinity;
+                for (int k = 0; k < mark.Corners.Count; k++)
+                {
+                    farthest = Math.Max(farthest, -Vec2.Cross(edge, mark.Corners[k] - from));
+                }
+
+                if (length > ShortestEdge && farthest <= OnLine * length)
                 {
                     return false;
                 }
@@ -192,25 +204,47 @@ namespace RoadGenerator.Core
             return true;
         }
 
+        private static double FarthestInside(List<Corner> loop, Side side)
+        {
+            double farthest = double.NegativeInfinity;
+            foreach (Corner corner in loop)
+            {
+                farthest = Math.Max(farthest, side.DistanceOf(corner.Plan));
+            }
+
+            return farthest;
+        }
+
+        private static double FarthestOutside(List<Corner> loop, Side side)
+        {
+            double farthest = double.NegativeInfinity;
+            foreach (Corner corner in loop)
+            {
+                farthest = Math.Max(farthest, -side.DistanceOf(corner.Plan));
+            }
+
+            return farthest;
+        }
+
         /// <summary>面を辺の線で分け、外側を別の面にする。</summary>
         /// <returns>内側が残らなければ false。</returns>
         private bool KeepInside(Face face, Side side)
         {
             List<Corner> loop = face.Loop;
-            if (loop.TrueForAll(corner => side.DistanceOf(PlanOf(corner)) <= OnLine))
+            if (FarthestInside(loop, side) <= OnLine)
             {
                 return false;
             }
 
-            if (loop.TrueForAll(corner => side.DistanceOf(PlanOf(corner)) >= -OnLine))
+            if (FarthestOutside(loop, side) <= OnLine)
             {
                 return true;
             }
 
             for (int i = 0; i < loop.Count; i++)
             {
-                double from = side.DistanceOf(PlanOf(loop[i]));
-                double to = side.DistanceOf(PlanOf(loop[(i + 1) % loop.Count]));
+                double from = side.DistanceOf(loop[i].Plan);
+                double to = side.DistanceOf(loop[(i + 1) % loop.Count].Plan);
                 if ((from > OnLine && to < -OnLine) || (from < -OnLine && to > OnLine))
                 {
                     SplitEdge(face, i, from / (from - to));
@@ -218,8 +252,8 @@ namespace RoadGenerator.Core
                 }
             }
 
-            List<Corner> inside = loop.FindAll(corner => side.DistanceOf(PlanOf(corner)) >= -OnLine);
-            List<Corner> outside = loop.FindAll(corner => side.DistanceOf(PlanOf(corner)) <= OnLine);
+            List<Corner> inside = loop.FindAll(corner => side.DistanceOf(corner.Plan) >= -OnLine);
+            List<Corner> outside = loop.FindAll(corner => side.DistanceOf(corner.Plan) <= OnLine);
             if (inside.Count < 3)
             {
                 return false;
@@ -247,9 +281,9 @@ namespace RoadGenerator.Core
             Vec3 position = start + (_welder.PointAt(to.Point) - start) * along;
             int point = _welder.AddNew(position);
             int vertex = face.Part.AddBetween(from.Vertex, to.Vertex, along, position);
-            Insert(face, index, new Corner(vertex, point));
+            Insert(face, index, CreateCorner(vertex, point));
 
-            if (_owners.TryGetValue((to.Point, from.Point), out Face other))
+            if (_owners.TryGetValue(KeyOf(to.Point, from.Point), out Face other))
             {
                 int place = other.Loop.FindIndex(corner => corner.Point == to.Point);
                 Corner far = other.Loop[place];
@@ -259,7 +293,7 @@ namespace RoadGenerator.Core
                     vertex = other.Part.AddBetween(near.Vertex, far.Vertex, along, position);
                 }
 
-                Insert(other, place, new Corner(vertex, point));
+                Insert(other, place, CreateCorner(vertex, point));
             }
         }
 
@@ -269,9 +303,9 @@ namespace RoadGenerator.Core
             int after = face.Loop[(index + 1) % face.Loop.Count].Point;
             face.Loop.Insert(index + 1, corner);
             face.IsChanged = true;
-            _owners.Remove((before, after));
-            _owners[(before, corner.Point)] = face;
-            _owners[(corner.Point, after)] = face;
+            _owners.Remove(KeyOf(before, after));
+            _owners[KeyOf(before, corner.Point)] = face;
+            _owners[KeyOf(corner.Point, after)] = face;
         }
 
         /// <summary>変わった面だけを、張り直す。</summary>
@@ -356,8 +390,6 @@ namespace RoadGenerator.Core
             part.AddTriangle(loop[0], loop[1], loop[2]);
         }
 
-        private Vec2 PlanOf(Corner corner) => _welder.PointAt(corner.Point).Plan;
-
         /// <summary>四角の1つの辺の線。</summary>
         private readonly struct Side
         {
@@ -379,15 +411,19 @@ namespace RoadGenerator.Core
         {
             /// <param name="vertex">面の種類の中での、頂点の番号。</param>
             /// <param name="point">同じ場所の頂点をまとめた、点の番号。</param>
-            public Corner(int vertex, int point)
+            public Corner(int vertex, int point, Vec2 plan)
             {
                 Vertex = vertex;
                 Point = point;
+                Plan = plan;
             }
 
             public int Vertex { get; }
 
             public int Point { get; }
+
+            /// <summary>上から見た位置。</summary>
+            public Vec2 Plan { get; }
         }
 
         /// <summary>切る途中の、凸の面。</summary>

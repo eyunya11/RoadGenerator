@@ -16,22 +16,25 @@ namespace RoadGenerator.Core
         private const double StraightEnough = Math.PI / 6;
 
         private readonly JunctionOutline _outline;
-        private readonly Func<JunctionArm, JunctionStretch> _findStretch;
+        private readonly JunctionParts _parts;
         private readonly IReadOnlyList<Vec3> _places;
         private readonly List<Vec3> _points = new List<Vec3>();
         private readonly List<Row> _rows = new List<Row>();
         private readonly List<(Vec3[] Points, List<int> Triangles)> _fills = new List<(Vec3[], List<int>)>();
+        private readonly List<(JunctionStretch Stretch, int Index, bool IsForward)> _medianEnds =
+            new List<(JunctionStretch, int, bool)>();
+
         private readonly bool _keepsMedian;
         private readonly bool _hasMain;
 
-        /// <param name="edges">口の順の縁。</param>
+        /// <param name="parts">縁まで作り終えたもの。</param>
         /// <param name="places">交差点に含まれる場所。</param>
-        public JunctionSurface(
-            JunctionOutline outline, IReadOnlyList<JunctionEdge> edges, Func<JunctionArm, JunctionStretch> findStretch,
-            IReadOnlyList<Vec3> places, bool cutsMedian)
+        public JunctionSurface(JunctionParts parts, IReadOnlyList<Vec3> places)
         {
+            JunctionOutline outline = parts.Outline;
+            IReadOnlyList<JunctionEdge> edges = parts.Edges;
             _outline = outline;
-            _findStretch = findStretch;
+            _parts = parts;
             _places = places;
             for (int i = 0; i < edges.Count; i++)
             {
@@ -47,15 +50,20 @@ namespace RoadGenerator.Core
             }
 
             double area = Math.Abs(PolygonFiller.Area(_points.Select(point => point.Plan).ToArray()));
-            _keepsMedian = !cutsMedian;
+            _keepsMedian = outline.Equipment.Control != JunctionControl.Signal;
             _hasMain = AddMain(ref _keepsMedian) && FillBesideMain(area);
             if (!_hasMain)
             {
                 _keepsMedian = false;
+                _medianEnds.Clear();
+                Curve = null;
                 _fills.Clear();
                 AddFill(_points, true);
             }
         }
+
+        /// <summary>端どうしがつながる主の道路の、間の曲線。曲線で通していなければ null。</summary>
+        public JunctionMainCurve Curve { get; private set; }
 
         public void AddTo(RoadMeshChunkBuilder chunk)
         {
@@ -72,12 +80,21 @@ namespace RoadGenerator.Core
             foreach (JunctionArm mouth in _outline.Mouths)
             {
                 bool isKept = _keepsMedian && (mouth == _outline.Main?.First || mouth == _outline.Main?.Second);
-                JunctionStretch stretch = _findStretch(mouth);
+                JunctionStretch stretch = _parts.StretchOf(mouth);
                 int index = IndexOf(stretch, mouth);
                 StripProfile median = isKept ? null : stretch.MedianAt(index);
                 if (median != null)
                 {
                     chunk.AddCap(stretch.FrameAt(index), median, mouth.Sign < 0);
+                }
+            }
+
+            foreach ((JunctionStretch stretch, int index, bool isForward) in _medianEnds)
+            {
+                StripProfile median = stretch.MedianAt(index);
+                if (median != null)
+                {
+                    chunk.AddCap(stretch.FrameAt(index), median, isForward);
                 }
             }
         }
@@ -90,6 +107,8 @@ namespace RoadGenerator.Core
                 Frame = frame;
                 Before = before;
                 After = after;
+                Left = frame.At(before.LeftOffset, before.Strips[0].LeftHeight);
+                Right = frame.At(before.RightOffset, before.Strips[before.Strips.Count - 1].RightHeight);
             }
 
             public RoadFrame Frame { get; }
@@ -98,9 +117,9 @@ namespace RoadGenerator.Core
 
             public StripProfile After { get; set; }
 
-            public Vec3 Left => Frame.At(Before.LeftOffset, Before.Strips[0].LeftHeight);
+            public Vec3 Left { get; }
 
-            public Vec3 Right => Frame.At(Before.RightOffset, Before.Strips[Before.Strips.Count - 1].RightHeight);
+            public Vec3 Right { get; }
         }
 
         private static bool IsSame(Vec3 a, Vec3 b) => (a - b).Plan.Length < SamePlace;
@@ -119,7 +138,7 @@ namespace RoadGenerator.Core
         /// <summary>口の線の上の点。外周を進む順。</summary>
         private IEnumerable<Vec3> AcrossMouth(JunctionArm mouth)
         {
-            JunctionStretch stretch = _findStretch(mouth);
+            JunctionStretch stretch = _parts.StretchOf(mouth);
             int index = IndexOf(stretch, mouth);
             (RoadFrame frame, StripProfile profile) = stretch.RoadAt(index, index, mouth.Sign, true);
             return profile.Strips.Skip(1).Select(strip => frame.At(strip.LeftOffset, strip.LeftHeight));
@@ -133,8 +152,8 @@ namespace RoadGenerator.Core
                 return false;
             }
 
-            JunctionStretch firstStretch = _findStretch(first);
-            JunctionStretch secondStretch = _findStretch(second);
+            JunctionStretch firstStretch = _parts.StretchOf(first);
+            JunctionStretch secondStretch = _parts.StretchOf(second);
             int start = IndexOf(firstStretch, first);
             int end = IndexOf(secondStretch, second);
             if (firstStretch == secondStretch && first.Sign != second.Sign)
@@ -167,22 +186,51 @@ namespace RoadGenerator.Core
             }
 
             AddRowsAlong(firstStretch, start, leave, !keepsMedian, -first.Sign);
+            int leaveRow = _rows.Count - 1;
             AddCurve(from, fromProfile, to, toProfile);
+            int arriveRow = _rows.Count;
             AddRowsAlong(secondStretch, arrive, end, !keepsMedian, second.Sign);
+            Curve = new JunctionMainCurve(
+                firstStretch.DistanceAt(leave), secondStretch.DistanceAt(arrive),
+                _rows.Skip(leaveRow).Take(arriveRow - leaveRow + 1)
+                    .Select(row => (row.Left.Plan, row.Right.Plan)).ToArray());
             return true;
         }
 
         private void AddRowsAlong(JunctionStretch stretch, int from, int to, bool cutsMedian, int sign = 0)
         {
             int step = sign != 0 ? sign : Math.Sign(to - from);
-            (RoadFrame frame, StripProfile profile) =
-                stretch.RoadAt(from, from == to ? from : from + step, step, cutsMedian);
+            IReadOnlyList<(double Start, double End)> cuts = cutsMedian
+                ? Array.Empty<(double, double)>() : _parts.MedianCutsOn(stretch);
+            (RoadFrame frame, StripProfile profile) = stretch.RoadAt(
+                from, from == to ? from : from + step, step, cutsMedian || (from != to && IsCut(from)));
             _rows.Add(new Row(frame, profile, profile));
+            bool wasCut = false;
             for (int i = from; i != to; i += step)
             {
-                _rows[_rows.Count - 1].After = stretch.RoadAt(i, i + step, step, cutsMedian).Profile;
-                (RoadFrame next, StripProfile nextProfile) = stretch.RoadAt(i + step, i, step, cutsMedian);
+                bool isCut = IsCut(i);
+                AddMedianEnd(i, isCut);
+                _rows[_rows.Count - 1].After = stretch.RoadAt(i, i + step, step, cutsMedian || isCut).Profile;
+                (RoadFrame next, StripProfile nextProfile) = stretch.RoadAt(i + step, i, step, cutsMedian || isCut);
                 _rows.Add(new Row(next, nextProfile, nextProfile));
+            }
+
+            AddMedianEnd(to, false);
+
+            // 横断歩道の前では、中央分離帯を切る。
+            bool IsCut(int index)
+            {
+                double middle = (stretch.DistanceAt(index) + stretch.DistanceAt(index + step)) / 2;
+                return cuts.Any(cut => cut.Start < middle && middle < cut.End);
+            }
+
+            void AddMedianEnd(int index, bool isCut)
+            {
+                if (isCut != wasCut)
+                {
+                    _medianEnds.Add((stretch, index, isCut == step > 0));
+                    wasCut = isCut;
+                }
             }
         }
 

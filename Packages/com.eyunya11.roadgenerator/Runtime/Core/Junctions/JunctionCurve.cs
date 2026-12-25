@@ -19,15 +19,18 @@ namespace RoadGenerator.Core
 
             // この長さにすると、円弧とほとんど同じ形になる。
             double cos = Math.Cos(Turn / 4);
-            double handle = Math.Min((end - start).Length / (3 * cos * cos), LongestHandle * reach);
+            Handle = Math.Min((end - start).Length / (3 * cos * cos), LongestHandle * reach);
             _start = start;
-            _startHandle = start + startDirection * handle;
-            _endHandle = end - endDirection * handle;
+            _startHandle = start + startDirection * Handle;
+            _endHandle = end - endDirection * Handle;
             _end = end;
         }
 
         /// <summary>曲がる角度。左が正。</summary>
         public double Turn { get; }
+
+        /// <summary>両端で、元の縁にどれだけ沿うか。</summary>
+        public double Handle { get; }
 
         public Vec2 PointAt(double t)
         {
@@ -41,6 +44,19 @@ namespace RoadGenerator.Core
             double s = 1 - t;
             return ((_startHandle - _start) * (s * s) + (_endHandle - _startHandle) * (2 * s * t)
                 + (_end - _endHandle) * (t * t)).Normalized();
+        }
+
+        /// <summary>両端で、元の縁の坂にそのままつながる高さ。</summary>
+        /// <returns>高さと、t が1増えるごとの変わり方。</returns>
+        public (double Height, double Rate) HeightAt(
+            double t, double start, double startGrade, double end, double endGrade)
+        {
+            double s = 1 - t;
+            double near = start + startGrade * Handle;
+            double far = end - endGrade * Handle;
+            return (
+                start * (s * s * s) + near * (3 * s * s * t) + far * (3 * s * t * t) + end * (t * t * t),
+                3 * ((near - start) * (s * s) + (far - near) * (2 * s * t) + (end - far) * (t * t)));
         }
 
         /// <summary>両端で変わり方が0になる割合。</summary>

@@ -11,6 +11,7 @@ namespace RoadGenerator.Core
 
         private readonly double[] _distances;
         private readonly RoadFrame[] _frames;
+        private readonly Vec2[] _centers;
         private readonly SectionPlan _sections;
 
         /// <param name="required">必ず断面を置く距離。</param>
@@ -28,11 +29,50 @@ namespace RoadGenerator.Core
             _distances = RoadSampler.Sample(
                 road.Shape, quality.CurveError, left, right, keys, gap.Start, gap.End);
             _frames = RoadFrames.Create(road.Shape, _distances, left, right, origin);
+            _centers = _frames.Select(frame => frame.Position.Plan).ToArray();
         }
 
         public JunctionRoad Road { get; }
 
         public RoadGap Gap { get; }
+
+        /// <summary>断面の数。</summary>
+        public int Count => _distances.Length;
+
+        public double DistanceAt(int index) => _distances[index];
+
+        /// <summary>その場所に塗られている線。</summary>
+        public IReadOnlyList<PaintedLine> LinesAt(double distance) =>
+            PaintedLine.On(_sections.PieceAt(distance).Middle.Layout);
+
+        /// <summary>道路に沿った距離と、中心線から左への位置。区間の外は、まっすぐ延ばして測る。</summary>
+        public (double Distance, double Left) Locate(Vec2 position)
+        {
+            double nearest = double.PositiveInfinity;
+            int best = 0;
+            double along = 0;
+            int last = _centers.Length - 2;
+            for (int i = 0; i <= last; i++)
+            {
+                Vec2 line = _centers[i + 1] - _centers[i];
+                Vec2 gap = position - _centers[i];
+                double place = Vec2.Dot(gap, line) / Vec2.Dot(line, line);
+                double inside = Math.Max(0, Math.Min(1, place));
+                Vec2 away = gap - line * inside;
+                double squared = Vec2.Dot(away, away);
+                if (squared < nearest)
+                {
+                    nearest = squared;
+                    best = i;
+                    along = (place < 0 && i > 0) || (place > 1 && i < last) ? inside : place;
+                }
+            }
+
+            Vec2 nearestLine = _centers[best + 1] - _centers[best];
+            return (
+                _distances[best] + (_distances[best + 1] - _distances[best]) * along,
+                Vec2.Dot(position - _centers[best] - nearestLine * along, nearestLine.Left().Normalized()));
+        }
 
         /// <summary>いちばん近い断面の番号。</summary>
         public int IndexOf(double distance)

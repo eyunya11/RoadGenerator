@@ -10,6 +10,9 @@ namespace RoadGenerator.Core
         /// <summary>横断歩道を斜めにする限度。</summary>
         private static readonly double SteepestSlant = Math.Tan(30 * Math.PI / 180);
 
+        /// <summary>隣の口の横断歩道と、縁石の近くで重なってもよい長さ（m）。縞は1本ずつ離れているので、ぶつからない。</summary>
+        private const double AllowedOverlap = 0.5;
+
         private readonly JunctionOutline _outline;
         private readonly Dictionary<JunctionArm, MouthLayout> _layouts = new Dictionary<JunctionArm, MouthLayout>();
 
@@ -95,6 +98,11 @@ namespace RoadGenerator.Core
                 double half = mouth.Road.Half;
                 double lean = Math.Max(-SteepestSlant, Math.Min(SteepestSlant, slant));
                 double start = middle + Math.Abs(slant - lean) * half + MarkSizes.CrosswalkGap;
+                if (items.HasCrosswalk)
+                {
+                    start = Math.Max(start, FindClearStart(mouth, lean));
+                }
+
                 double width = items.HasCrosswalk ? section.CrosswalkWidth : 0;
                 double front = items.HasCrosswalk
                     ? start + Math.Abs(lean) * half + width
@@ -102,6 +110,51 @@ namespace RoadGenerator.Core
                 return new MouthLayout(
                     items, isReduced, mouth.Sign, width, mouth.Distance + mouth.Sign * start, mouth.Sign * lean,
                     mouth.Distance + mouth.Sign * (front + MarkSizes.StopLineGap), section.EntryLanes);
+            }
+        }
+
+        /// <summary>
+        /// 角の丸みの真ん中より、自分の側に収まる長さ。鋭い角でこれより内へ置くと、隣の口の横断歩道と重なるか、
+        /// 交わる道路の車道へ抜けてしまう。
+        /// </summary>
+        /// <param name="lean">左へ1 m移るごとに増える長さ。</param>
+        private double FindClearStart(JunctionArm mouth, double lean)
+        {
+            JunctionSide leaving = _outline.Sides.Single(side => side.Start == mouth);
+            JunctionSide arriving = _outline.Sides.Single(side => side.End == mouth);
+            double start = double.NegativeInfinity;
+            if (leaving.Bends.Count > 0)
+            {
+                Check(leaving.Pieces[0], leaving.Pieces[1], leaving.Bends[0], leaving.Pieces[0].End);
+            }
+
+            if (arriving.Bends.Count > 0)
+            {
+                int last = arriving.Bends.Count - 1;
+                Check(
+                    arriving.Pieces[last], arriving.Pieces[last + 1], arriving.Bends[last],
+                    arriving.Pieces[last + 1].Start);
+            }
+
+            return start - AllowedOverlap;
+
+            void Check(JunctionEdgePiece before, JunctionEdgePiece after, JunctionBend bend, double own)
+            {
+                if (!bend.IsCorner)
+                {
+                    return;
+                }
+
+                double leave = before.End - before.Side * bend.Before;
+                double arrive = after.Start + after.Side * bend.After;
+                var curve = new JunctionCurve(
+                    before.At(leave), before.DirectionAt(leave), after.At(arrive), after.DirectionAt(arrive),
+                    Math.Min(bend.Before, bend.After));
+                PlanPoint center = mouth.Road.Shape.Plan.PointAt(own);
+                Vec2 top = curve.PointAt(0.5) - center.Position;
+                start = Math.Max(
+                    start, mouth.Outward(own) + mouth.Sign * Vec2.Dot(top, center.Direction)
+                        - lean * Vec2.Dot(top, center.Direction.Left()));
             }
         }
 

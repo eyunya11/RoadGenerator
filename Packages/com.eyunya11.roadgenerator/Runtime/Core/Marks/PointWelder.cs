@@ -10,8 +10,7 @@ namespace RoadGenerator.Core
         private const double CellSize = 1e-2;
 
         private readonly List<Vec3> _points = new List<Vec3>();
-        private readonly Dictionary<(long X, long Y, long Z), List<int>> _cells =
-            new Dictionary<(long X, long Y, long Z), List<int>>();
+        private readonly Dictionary<long, List<int>> _cells = new Dictionary<long, List<int>>();
 
         public int Count => _points.Count;
 
@@ -26,7 +25,7 @@ namespace RoadGenerator.Core
                 return known;
             }
 
-            (long X, long Y, long Z) cell = (CellOf(point.X), CellOf(point.Y), CellOf(point.Z));
+            long cell = KeyOf(CellOf(point.X), CellOf(point.Y), CellOf(point.Z));
             if (!_cells.TryGetValue(cell, out List<int> members))
             {
                 _cells[cell] = members = new List<int>(1);
@@ -53,7 +52,7 @@ namespace RoadGenerator.Core
                 {
                     for (long z = CellOf(point.Z - SamePlace); z <= CellOf(point.Z + SamePlace); z++)
                     {
-                        if (_cells.TryGetValue((x, y, z), out List<int> members))
+                        if (_cells.TryGetValue(KeyOf(x, y, z), out List<int> members))
                         {
                             foreach (int index in members)
                             {
@@ -69,6 +68,9 @@ namespace RoadGenerator.Core
 
             return -1;
         }
+
+        /// <summary>升目の番号を1つにまとめる。離れた升目と同じになっても、点の離れを調べるので、間違えない。</summary>
+        private static long KeyOf(long x, long y, long z) => unchecked((x * 73856093) ^ (y * 19349663) ^ (z * 83492791));
 
         private static long CellOf(double value) => (long)Math.Floor(value / CellSize);
     }
