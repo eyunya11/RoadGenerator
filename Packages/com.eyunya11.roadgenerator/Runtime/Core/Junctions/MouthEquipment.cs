@@ -16,5 +16,12 @@ namespace RoadGenerator.Core
 
         /// <summary>「止まれ」の文字と標識。</summary>
         public bool HasStopSign { get; }
+
+        public bool Has(EquipmentKind kind) => kind switch
+        {
+            EquipmentKind.Crosswalk => HasCrosswalk,
+            EquipmentKind.StopLine => HasStopLine,
+            _ => HasStopSign,
+        };
     }
 }

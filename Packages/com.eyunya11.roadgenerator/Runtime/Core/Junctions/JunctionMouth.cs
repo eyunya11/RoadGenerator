@@ -3,7 +3,9 @@ namespace RoadGenerator.Core
     /// <summary>交差点から出ていく道路1本分。</summary>
     public sealed class JunctionMouth
     {
-        internal JunctionMouth(int roadId, int placeId, bool leavesForward, double distance, bool isMain, MouthLayout layout)
+        internal JunctionMouth(
+            int roadId, int placeId, bool leavesForward, double distance, bool isMain, MouthLayout layout,
+            MouthEquipment automatic, MouthEquipment wanted, MouthEdit edit)
         {
             RoadId = roadId;
             PlaceId = placeId;
@@ -11,6 +13,9 @@ namespace RoadGenerator.Core
             Distance = distance;
             IsMain = isMain;
             Layout = layout;
+            Automatic = automatic;
+            Wanted = wanted;
+            Edit = edit;
         }
 
         public int RoadId { get; }
@@ -29,5 +34,16 @@ namespace RoadGenerator.Core
 
         /// <summary>設備とその場所。</summary>
         public MouthLayout Layout { get; }
+
+        /// <summary>この交差点の種類で、手で変えなければ付く設備。</summary>
+        public MouthEquipment Automatic { get; }
+
+        /// <summary>道路に入れば付く設備。入らずに外したものは、<see cref="Layout"/> にはない。</summary>
+        public MouthEquipment Wanted { get; }
+
+        /// <summary>手で変えた所。なければ null。</summary>
+        internal MouthEdit Edit { get; }
+
+        public EquipmentChoice ChoiceOf(EquipmentKind kind) => Edit?.ChoiceOf(kind) ?? EquipmentChoice.Auto;
     }
 }

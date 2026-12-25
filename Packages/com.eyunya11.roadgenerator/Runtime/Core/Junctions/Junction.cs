@@ -9,7 +9,8 @@ namespace RoadGenerator.Core
         internal Junction(
             JunctionOutline outline, IReadOnlyList<int> placeIds, IReadOnlyList<int> roadIds,
             IReadOnlyList<JunctionMouth> mouths, IReadOnlyList<JunctionCorner> corners,
-            IReadOnlyList<(int RoadId, RoadGap Gap)> gaps, Vec3 position, JunctionControl control)
+            IReadOnlyList<(int RoadId, RoadGap Gap)> gaps, Vec3 position, JunctionControl control,
+            JunctionControl automaticControl, JunctionControl chosenControl)
         {
             Outline = outline;
             PlaceIds = placeIds;
@@ -19,6 +20,8 @@ namespace RoadGenerator.Core
             Gaps = gaps;
             Position = position;
             Control = control;
+            AutomaticControl = automaticControl;
+            ChosenControl = chosenControl;
         }
 
         /// <summary>含まれる点と交わりの、いちばん小さい番号。</summary>
@@ -44,6 +47,12 @@ namespace RoadGenerator.Core
 
         /// <summary>優先の決め方。<see cref="JunctionControl.Auto"/> にはならない。</summary>
         public JunctionControl Control { get; }
+
+        /// <summary>手で変えなければ決まる、優先の決め方。</summary>
+        public JunctionControl AutomaticControl { get; }
+
+        /// <summary>手で選んだ、優先の決め方。選んでいなければ <see cref="JunctionControl.Auto"/>。</summary>
+        public JunctionControl ChosenControl { get; }
 
         /// <summary>通る道路の形が同じとき、交差点の形、線、置く物も同じか。</summary>
         public bool HasSameShape(Junction other) =>

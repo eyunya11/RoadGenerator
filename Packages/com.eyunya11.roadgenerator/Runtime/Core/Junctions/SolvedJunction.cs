@@ -72,12 +72,15 @@ namespace RoadGenerator.Core
             (JunctionArm First, JunctionArm Second)? main = _outline.Main;
             JunctionMouth[] mouths = Mouths.Select(arm => new JunctionMouth(
                 arm.Road.Id, arm.Pass.Place.Ids[0], arm.Sign > 0, MouthDistance(arm),
-                arm == main?.First || arm == main?.Second, _outline.Equipment.LayoutOf(arm))).ToArray();
+                arm == main?.First || arm == main?.Second, _outline.Equipment.LayoutOf(arm),
+                _outline.Equipment.AutomaticOf(arm), _outline.Equipment.WantedOf(arm),
+                _outline.Equipment.EditOf(arm))).ToArray();
             JunctionPlace first = places.OrderBy(place => place.Ids[0]).First();
             return new Junction(
                 _outline, places.SelectMany(place => place.Ids).OrderBy(id => id).ToArray(), RoadIds, mouths,
                 _outline.Sides.Select(CornerOf).ToArray(), GapsOf(places, links, findRoad), first.Position,
-                _outline.Equipment.Control);
+                _outline.Equipment.Control, _outline.Equipment.AutomaticControl,
+                _outline.Equipment.ChosenControl);
         }
 
         private static JunctionCorner CornerOf(JunctionSide side)

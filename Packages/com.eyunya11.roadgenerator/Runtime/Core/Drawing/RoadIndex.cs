@@ -68,6 +68,10 @@ namespace RoadGenerator.Core
         /// <summary>この道路に関わる交差点。番号の順。</summary>
         public IReadOnlyList<Junction> JunctionsOf(int roadId) => JunctionCache.On(roadId);
 
+        /// <summary>この点か交わりを含む交差点。なければ null。</summary>
+        public Junction JunctionAt(int placeId) => Network.RoadsAt(placeId).SelectMany(JunctionsOf)
+            .FirstOrDefault(junction => junction.PlaceIds.Contains(placeId));
+
         /// <summary>交差点に入るので、道路のメッシュを作らない区間。始点から順。</summary>
         public IReadOnlyList<RoadGap> GapsOf(int roadId) =>
             JunctionsOf(roadId).SelectMany(junction => junction.Gaps).Where(item => item.RoadId == roadId)

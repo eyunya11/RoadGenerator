@@ -38,6 +38,10 @@ namespace RoadGenerator.UnityEditorTools
                 {
                     DrawRangeDrag(tool, component);
                 }
+                else if (tool.CrosswalkGrabber.IsGrabbing)
+                {
+                    DrawCrosswalkDrag(tool.CrosswalkGrabber.Moved, component.Index);
+                }
                 else if (tool.Grabber.Grip != null)
                 {
                     DrawDrag(tool);
@@ -58,6 +62,11 @@ namespace RoadGenerator.UnityEditorTools
 
         private static void DrawMarks(RoadDrawingTool tool, RoadNetworkComponent component)
         {
+            if (tool.SelectedJunction.Find(component.Index) is Junction junction)
+            {
+                DrawMouths(component.Index, junction, tool.SelectedJunction.MouthOf(junction));
+            }
+
             RoadSelection selection = tool.Selection;
             int hovered = tool.Hover?.RoadId ?? 0;
             if (hovered != 0 && !selection.RoadIds.Contains(hovered))
@@ -92,6 +101,7 @@ namespace RoadGenerator.UnityEditorTools
             if (selection.RoadIds.Count == 1 && selection.Points.Count == 0
                 && component.Network.FindRoad(selection.RoadIds.First()) is Road road)
             {
+                DrawCrosswalks(tool, component);
                 DrawRanges(component.Index, road, selection.RangeIndex);
                 IReadOnlyList<RangeHandle> handles = RangeEditing.HandlesOf(component.Index, selection);
                 DrawRangeEnds(handles.Select(handle => handle.Position));
@@ -102,6 +112,51 @@ namespace RoadGenerator.UnityEditorTools
                         (tool.HoverHandle ?? handles[1]).Position.ToVector3(),
                         RangeText.Label(road.Ranges[selection.RangeIndex]) + hint, Color.white, new List<Rect>());
                 }
+            }
+        }
+
+        /// <summary>欄の「口」で選ぶ番号を、交差点の口に出す。</summary>
+        /// <param name="selected">選んだ口の番号。すべての口なら0。</param>
+        private static void DrawMouths(RoadIndex index, Junction junction, int selected)
+        {
+            var used = new List<Rect>();
+            for (int i = 0; i < junction.Mouths.Count; i++)
+            {
+                JunctionMouth mouth = junction.Mouths[i];
+                if (index.Shape(mouth.RoadId) is RoadShape shape)
+                {
+                    bool isSelected = selected == 0 || selected == i + 1;
+                    Vec3 position = shape.PointAt(mouth.Distance).Position;
+                    DrawGrip(GripKind.End, position, isSelected ? SelectedColor : HoverColor);
+                    DrawingGuides.DrawText(
+                        position.ToVector3(), $"{i + 1}", isSelected ? SelectedColor : Color.white, used);
+                }
+            }
+        }
+
+        private static void DrawCrosswalks(RoadDrawingTool tool, RoadNetworkComponent component)
+        {
+            foreach (RoadCrosswalk crosswalk in CrosswalkGrabber.CrosswalksOf(component.Network, tool.Selection))
+            {
+                if (CrosswalkGrabber.PositionOf(component.Index, crosswalk) is Vec3 position)
+                {
+                    DrawGrip(GripKind.End, position, RangeColor);
+                    if (tool.HoverCrosswalk == crosswalk)
+                    {
+                        DrawingGuides.DrawText(
+                            position.ToVector3(), "横断歩道\nドラッグ: 道路に沿って動かす", Color.white, new List<Rect>());
+                    }
+                }
+            }
+        }
+
+        private static void DrawCrosswalkDrag(RoadCrosswalk crosswalk, RoadIndex index)
+        {
+            if (crosswalk != null && CrosswalkGrabber.PositionOf(index, crosswalk) is Vec3 position)
+            {
+                DrawGrip(GripKind.End, position, RangeColor);
+                DrawingGuides.DrawText(
+                    position.ToVector3(), $"横断歩道  道路の始点から {crosswalk.Distance:F1} m", Color.white, new List<Rect>());
             }
         }
 

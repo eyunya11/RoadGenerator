@@ -43,11 +43,13 @@ namespace RoadGenerator.UnityEditorTools
         private RoadGrip _pressGrip;
         private bool _isShiftPress;
         private RangeHandle _pressHandle;
+        private RoadCrosswalk _pressCrosswalk;
         private Vector2 _mouse;
         private RoadGrabber _roadGrabber;
         private RangeGrabber _rangeGrabber;
+        private CrosswalkGrabber _crosswalkGrabber;
 
-        // 2つのうち、最後に使ったほう。
+        // 3つのうち、最後に使ったほう。
         private IGrabber _grabber;
         private SelectionBox _box;
 
@@ -67,11 +69,17 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>まとめて直すために選んだもの。</summary>
         public RoadSelection Selection { get; } = new RoadSelection();
 
+        /// <summary>設備を変えるために選んだ交差点。道路や点とは、同時に選ばない。</summary>
+        public JunctionSelection SelectedJunction { get; } = new JunctionSelection();
+
         /// <summary>マウスの下の、つかめる所。引いている途中と、道路の外では null。</summary>
         public RoadGrip Hover { get; private set; }
 
         /// <summary>マウスの下の、範囲の端。なければ null。</summary>
         internal RangeHandle HoverHandle { get; private set; }
+
+        /// <summary>マウスの下の、途中の横断歩道の印。なければ null。</summary>
+        internal RoadCrosswalk HoverCrosswalk { get; private set; }
 
         /// <summary>つかんで動かしているときの、できあがり。動かしていなければ null。</summary>
         public EditPreview DragPreview => _grabber?.Preview;
@@ -84,6 +92,8 @@ namespace RoadGenerator.UnityEditorTools
         internal RoadGrabber Grabber => _roadGrabber;
 
         internal RangeGrabber RangeGrabber => _rangeGrabber;
+
+        internal CrosswalkGrabber CrosswalkGrabber => _crosswalkGrabber;
 
         /// <summary>囲んで選んでいる四角。囲んでいなければ null。</summary>
         internal SelectionBox Box => _box;
@@ -104,8 +114,10 @@ namespace RoadGenerator.UnityEditorTools
             _draft = RoadDraftObject.Create();
             _grabber = _roadGrabber = new RoadGrabber(this);
             _rangeGrabber = new RangeGrabber(this);
+            _crosswalkGrabber = new CrosswalkGrabber(this);
             Tidier = new RoadTidier(this);
             Selection.Clear();
+            SelectedJunction.Clear();
             Undo.undoRedoPerformed += OnUndo;
         }
 
@@ -136,7 +148,7 @@ namespace RoadGenerator.UnityEditorTools
             }
 
             // 設定画面やスクリプトから、道路が変わっていることがある。
-            Selection.Prune(_component.Network);
+            PruneSelection();
             Tidier.StopIfReselected();
 
             Event input = Event.current;
@@ -171,6 +183,26 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
+        /// <summary>この点か交わりのある交差点だけを選ぶ。</summary>
+        internal void SelectJunction(int placeId)
+        {
+            Tidier.Cancel();
+            Selection.Clear();
+            SelectedJunction.Select(placeId);
+            Refresh();
+        }
+
+        /// <summary>なくなったものを外す。道路や点を選ぶか、道路を引き始めたら、交差点も外す。</summary>
+        internal void PruneSelection()
+        {
+            Selection.Prune(_component.Network);
+            if (!SelectedJunction.IsEmpty
+                && (!Selection.IsEmpty || Points.Count > 0 || SelectedJunction.Find(_component.Index) == null))
+            {
+                SelectedJunction.Clear();
+            }
+        }
+
         /// <summary>設定か置いた点が変わったあとに、できあがりを作り直す。</summary>
         internal void Refresh()
         {
@@ -178,6 +210,7 @@ namespace RoadGenerator.UnityEditorTools
             Preview = null;
             Hover = null;
             HoverHandle = null;
+            HoverCrosswalk = null;
             if (_component == null || _draft == null)
             {
                 return;
@@ -200,10 +233,11 @@ namespace RoadGenerator.UnityEditorTools
             if (Points.Count == 0 && _box == null)
             {
                 HoverHandle = FindHandle(_mouse);
+                HoverCrosswalk = HoverHandle == null ? FindCrosswalk(_mouse) : null;
             }
 
-            // 範囲の端の上では、道路をつかんだり引いたりしない。
-            if (_aim != null && _box == null && HoverHandle == null)
+            // 範囲の端と横断歩道の印の上では、道路をつかんだり引いたりしない。
+            if (_aim != null && _box == null && HoverHandle == null && HoverCrosswalk == null)
             {
                 Snap = SnapTo(_aim);
                 Hover = Points.Count == 0 ? RoadGripFinder.Find(_component.Index, _aim, Selection) : null;
@@ -289,6 +323,7 @@ namespace RoadGenerator.UnityEditorTools
             _pressControl = 0;
             _pressGrip = null;
             _pressHandle = null;
+            _pressCrosswalk = null;
             _box = null;
 
             // スクリプトの読み込み直しのあとは、道具が始まる前に呼ばれることがある。
@@ -329,7 +364,9 @@ namespace RoadGenerator.UnityEditorTools
                         ? RoadGripFinder.Find(_component.Index, _aim, Selection)
                         : null;
                     _isShiftPress = input.shift;
-                    _pressHandle = Points.Count == 0 && !input.shift ? FindHandle(input.mousePosition) : null;
+                    bool canPress = Points.Count == 0 && !input.shift;
+                    _pressHandle = canPress ? FindHandle(input.mousePosition) : null;
+                    _pressCrosswalk = canPress && _pressHandle == null ? FindCrosswalk(input.mousePosition) : null;
                     input.Use();
                     break;
                 case EventType.MouseDrag when GUIUtility.hotControl == control && Points.Count == 0:
@@ -390,6 +427,11 @@ namespace RoadGenerator.UnityEditorTools
                     _grabber = _rangeGrabber;
                     _rangeGrabber.Begin(_pressHandle, _pressPosition);
                 }
+                else if (_pressCrosswalk != null)
+                {
+                    _grabber = _crosswalkGrabber;
+                    _crosswalkGrabber.Begin(_pressCrosswalk, _pressPosition);
+                }
                 else if (_pressGrip != null)
                 {
                     _grabber = _roadGrabber;
@@ -412,11 +454,19 @@ namespace RoadGenerator.UnityEditorTools
             .Where(handle => SceneAim.IsOn(_component, handle.Position, mouse))
             .OrderBy(handle => SceneAim.PixelsTo(_component, handle.Position, mouse)).FirstOrDefault();
 
+        /// <summary>マウスが指している、選んだ道路の横断歩道の印。なければ null。</summary>
+        private RoadCrosswalk FindCrosswalk(Vector2 mouse) =>
+            CrosswalkGrabber.CrosswalksOf(_component.Network, Selection)
+                .Select(crosswalk => (Crosswalk: crosswalk, At: CrosswalkGrabber.PositionOf(_component.Index, crosswalk)))
+                .Where(item => item.At != null && SceneAim.IsOn(_component, item.At.Value, mouse))
+                .OrderBy(item => SceneAim.PixelsTo(_component, item.At.Value, mouse))
+                .Select(item => item.Crosswalk).FirstOrDefault();
+
         /// <summary>道路をクリックして選ぶ。</summary>
         /// <returns>選ぶ操作でなければ false。</returns>
         private bool TryClickToSelect()
         {
-            if (_pressHandle != null)
+            if (_pressHandle != null || _pressCrosswalk != null)
             {
                 return true;
             }
@@ -563,6 +613,9 @@ namespace RoadGenerator.UnityEditorTools
                     break;
                 case KeyCode.Escape when Points.Count > 0:
                     Cancel();
+                    break;
+                case KeyCode.Escape when !SelectedJunction.IsEmpty:
+                    SelectedJunction.Clear();
                     break;
                 case KeyCode.Escape when !Selection.IsEmpty:
                     Selection.Clear();

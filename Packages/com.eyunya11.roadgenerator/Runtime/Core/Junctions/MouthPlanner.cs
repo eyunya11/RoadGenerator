@@ -15,6 +15,9 @@ namespace RoadGenerator.Core
 
         private readonly JunctionOutline _outline;
         private readonly Dictionary<JunctionArm, MouthLayout> _layouts = new Dictionary<JunctionArm, MouthLayout>();
+        private readonly MouthEdit[] _edits;
+        private readonly IReadOnlyList<MouthEquipment> _automatic;
+        private readonly IReadOnlyList<MouthEquipment> _wanted;
 
         /// <param name="corners">角の曲がりが終わる所の、場所からの長さ。</param>
         /// <param name="edits">手で変えた設備。</param>
@@ -34,22 +37,39 @@ namespace RoadGenerator.Core
             MouthTraits[] traits = mouths.Select((mouth, i) => sections[i].CreateTraits(
                 mouth == outline.Main?.First || mouth == outline.Main?.Second)).ToArray();
             int[] placeIds = outline.Places.SelectMany(place => place.Ids).OrderBy(id => id).ToArray();
-            JunctionControl chosen = placeIds
+            ChosenControl = placeIds
                 .Select(id => edits.FirstOrDefault(edit => edit.PlaceIds.Contains(id))?.Control ?? JunctionControl.Auto)
                 .FirstOrDefault(control => control != JunctionControl.Auto);
-            Control = chosen == JunctionControl.Auto ? EquipmentRules.ControlFor(traits) : chosen;
+            AutomaticControl = EquipmentRules.ControlFor(traits);
+            Control = ChosenControl == JunctionControl.Auto ? AutomaticControl : ChosenControl;
 
-            IReadOnlyList<MouthEquipment> equipment = EquipmentRules.Decide(
-                traits, Control, mouths.Select(mouth => FindEdit(mouth, edits)).ToArray());
+            _edits = mouths.Select(mouth => FindEdit(mouth, edits)).ToArray();
+            _automatic = EquipmentRules.Decide(traits, Control, new MouthEdit[mouths.Count]);
+            _wanted = EquipmentRules.Decide(traits, Control, _edits);
             for (int i = 0; i < mouths.Count; i++)
             {
-                _layouts[mouths[i]] = Place(mouths[i], sections[i], equipment[i]);
+                _layouts[mouths[i]] = Place(mouths[i], sections[i], _wanted[i]);
             }
         }
 
         public JunctionControl Control { get; }
 
+        /// <summary>手で変えなければ決まる、交差点の種類。</summary>
+        public JunctionControl AutomaticControl { get; }
+
+        /// <summary>手で選んだ、交差点の種類。</summary>
+        public JunctionControl ChosenControl { get; }
+
         public MouthLayout LayoutOf(JunctionArm mouth) => _layouts[mouth];
+
+        /// <summary>手で変えなければ付く設備。</summary>
+        public MouthEquipment AutomaticOf(JunctionArm mouth) => _automatic[IndexOf(mouth)];
+
+        /// <summary>道路に入れば付く設備。</summary>
+        public MouthEquipment WantedOf(JunctionArm mouth) => _wanted[IndexOf(mouth)];
+
+        /// <returns>手で変えていなければ null。</returns>
+        public MouthEdit EditOf(JunctionArm mouth) => _edits[IndexOf(mouth)];
 
         /// <summary>設備が入る口の、場所からの長さ。設備がなければ0。</summary>
         public double ReachOf(JunctionArm mouth)
@@ -60,6 +80,9 @@ namespace RoadGenerator.Core
                     ? FarSide(mouth, layout) + layout.CrosswalkWidth + MarkSizes.MouthMargin
                     : 0;
         }
+
+        private int IndexOf(JunctionArm mouth) =>
+            Enumerable.Range(0, _outline.Mouths.Count).First(i => _outline.Mouths[i] == mouth);
 
         private static MouthEdit FindEdit(JunctionArm mouth, IEnumerable<JunctionEdit> edits) =>
             edits.Where(edit => edit.PlaceIds.Any(mouth.Pass.Place.Ids.Contains)).SelectMany(edit => edit.Mouths)
