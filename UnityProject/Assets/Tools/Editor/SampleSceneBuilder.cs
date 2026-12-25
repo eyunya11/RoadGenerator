@@ -8,12 +8,13 @@ using UnityEngine.SceneManagement;
 
 namespace RoadGenerator.DevTools
 {
-    /// <summary>5種類の道路を並べた、見た目を確かめるためのシーンを作る。</summary>
+    /// <summary>5種類の道路と並木道を並べた、見た目を確かめるためのシーンを作る。</summary>
     public static class SampleSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/RoadTypes.unity";
 
         private static readonly float[] Positions = { 0, 40, 75, 100, 125, 150 };
+        private const float TreeLinedPosition = 190;
 
         public static void Build()
         {
@@ -22,11 +23,7 @@ namespace RoadGenerator.DevTools
             string[] types = StandardRoadTypes.All.Select(type => type.Id).Append("residential").ToArray();
             for (int i = 0; i < types.Length; i++)
             {
-                float x = Positions[i];
-                component.AddRoad(types[i], new[]
-                {
-                    new Vector3(x, 0, 0), new Vector3(x, 0, 120), new Vector3(x + 60, 0, 220), new Vector3(x + 60, 6, 360),
-                });
+                AddRoad(types[i], Positions[i]);
             }
 
             Road city = component.Network.Roads[1];
@@ -36,6 +33,14 @@ namespace RoadGenerator.DevTools
                 Start = 60, End = 110, Kind = RangeKind.CenterLine, Style = LineStyle.Solid, Color = LineColor.Orange,
             });
             component.Network.Roads[5].TypeId = "missing-sample";
+
+            int treeLined = AddRoad("city-avenue", TreeLinedPosition);
+            foreach (RoadObjectKind kind in new[] { RoadObjectKind.StreetTree, RoadObjectKind.StreetLight })
+            {
+                component.Edit(editor => editor.AddRange(
+                    treeLined, new RoadRange { End = 1000, Kind = RangeKind.Objects, Object = kind, IsOn = true }));
+            }
+
             component.RebuildAll();
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -49,6 +54,11 @@ namespace RoadGenerator.DevTools
             camera.transform.LookAt(new Vector3(95, 0, 110));
             camera.farClipPlane = 3000;
             EditorSceneManager.SaveScene(scene, ScenePath);
+
+            int AddRoad(string type, float x) => component.AddRoad(type, new[]
+            {
+                new Vector3(x, 0, 0), new Vector3(x, 0, 120), new Vector3(x + 60, 0, 220), new Vector3(x + 60, 6, 360),
+            }).RoadId;
         }
     }
 }

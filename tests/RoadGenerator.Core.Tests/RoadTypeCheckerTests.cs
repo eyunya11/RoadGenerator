@@ -29,6 +29,37 @@ namespace RoadGenerator.Core.Tests
             Assert.That(note.Limit, Is.EqualTo(limit));
         }
 
+        [TestCase(2, RoadSide.Both, RoadForm.Ground, 0, 5)]
+        [TestCase(2, RoadSide.Right, RoadForm.Auto, 5)]
+        [TestCase(2, RoadSide.Both, RoadForm.Bridge)]
+        [TestCase(2, RoadSide.Both, RoadForm.Tunnel)]
+        [TestCase(3.5, RoadSide.Both, RoadForm.Ground)]
+        public void Trees_NeedAWideSidewalk(double width, RoadSide side, RoadForm form, params int[] bands)
+        {
+            RoadType type = TestRoads.Type("city-two-lane");
+            type.Ground.Bands[0].Width = type.Ground.Bands[5].Width = width;
+            Assert.That(RoadTypeChecker.Check(type, form), Is.Empty);
+
+            type.StreetTree.IsOn = true;
+            type.StreetTree.Side = side;
+            RoadTypeNote[] notes = RoadTypeChecker.Check(type, form).ToArray();
+
+            Assert.That(notes.Select(note => note.BandIndex), Is.EqualTo(bands));
+            Assert.That(notes.Select(note => note.Kind), Is.All.EqualTo(RoadTypeNoteKind.SidewalkForTrees));
+            Assert.That(notes.Select(note => (note.Actual, note.Limit)), Is.All.EqualTo((width, 3.5)));
+        }
+
+        [Test]
+        public void TypeNotes_StartWithTheSection()
+        {
+            RoadType type = TestRoads.Type("rural-two-lane");
+            type.StreetTree.IsOn = true;
+            type.Ground.Bands[1].Width = 2.5;
+
+            Assert.That(
+                RoadTypeChecker.Check(type, RoadForm.Ground).Single().Kind, Is.EqualTo(RoadTypeNoteKind.LaneWidth));
+        }
+
         [Test]
         public void SharedLane_NeedsMoreWidth()
         {

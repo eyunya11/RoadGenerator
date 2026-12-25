@@ -121,7 +121,7 @@ namespace RoadGenerator.UnityEditorTools
             _remove.SetEnabled(!isLastLane);
         }
 
-        private static PopupField<T> Choices<T>(string name, string label, Func<T, string> nameOf)
+        internal static PopupField<T> Choices<T>(string name, string label, Func<T, string> nameOf)
         {
             List<T> values = Enum.GetValues(typeof(T)).Cast<T>().ToList();
             return new PopupField<T>(label, values, 0, nameOf, nameOf) { name = name };

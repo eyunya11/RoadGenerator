@@ -9,20 +9,20 @@
 - 3つ目「引く道具」は、2つのPRに分けて作る（ユーザー了承済み）。前半「引く」は `main` にマージ済み（PR #4）。計画書は `plans/2026-12-24-road-drawing.md`。
 - 後半「引いたあとに直す」も `main` にマージ済み（PR #5）。計画書は `plans/2026-12-24-road-editing.md`。
 - 4つ目「まとめて整える道具」も `main` にマージ済み（PR #6）。計画書は `plans/2026-12-24-road-tidying.md`。
-- 5つ目「種類を作る画面」は、2つのPRに分けて作る（ユーザー了承済み）。前半「種類の編集」は実装済みで、PRのマージ待ち。計画書は `plans/2026-12-24-road-type-editor.md`。後半（場所ごとの変更、道路に置く物）の計画書はまだない。
-- 速さ: 1 km、角10個、街の2車線、リアル寄り。Coreだけで6〜8 ms（Release）、Unityエディタで3段階の粗さと当たり判定まで含めて約11 ms（目標は50 ms）。引いている間の仮の表示は約5 ms。1 kmに枝道5本を付けた道路の角をつかんで動かすと、1回に約7 ms。同じ長さの道路で、坂の見本の作り直しは約6 ms。100 km分の道路から、指した1本を探すのに約2 ms。
+- 5つ目「種類を作る画面」は、2つのPRに分けて作る（ユーザー了承済み）。前半「種類の編集」は `main` にマージ済み（PR #7）。計画書は `plans/2026-12-24-road-type-editor.md`。後半「場所ごとの変更、道路に置く物」は実装を終えた。計画書は `plans/2026-12-25-road-side-objects.md`。これがマージされると、「手で引いた線から道路を作る」はすべてそろう。
+- 速さ: 1 km、角10個、街の2車線、リアル寄り。Coreだけで6〜8 ms（Release）、Unityエディタで3段階の粗さと当たり判定まで含めて約11 ms（目標は50 ms）。引いている間の仮の表示は約5 ms。1 kmに枝道5本を付けた道路の角をつかんで動かすと、1回に約7 ms。同じ長さの道路で、坂の見本の作り直しは約6 ms。100 km分の道路から、指した1本を探すのに約2 ms。1 kmの道路に街路樹96本と街灯48本を並べると、作り直しが約11 msから約13 msに増える。
 - 引き心地の見本（捨てる試作）は、このままの引き方でよいと返事をもらった。
 - ユーザーが挙げたMOD3つの調査は終わり、一覧を `road_tool_reference.md` に書いた。
 
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/road-type-editor`。[PR #7](https://github.com/eyunya11/RoadGenerator/pull/7) のマージ待ち。
+- ブランチ: `feature/road-side-objects`。PR #8（https://github.com/eyunya11/RoadGenerator/pull/8）。全体のレビューと直しは済み、Claudeがエディタで一通り操作して確かめた。そこで見つけた、欄のボタンのあとにEscが効かない不具合も直した。ユーザーの確認とマージ待ち。
 
 ## 次にやること
 
-1. 「種類を作る画面」前半のPRを、ユーザーに確かめてもらう（確認の項目はPRの本文）。
-2. マージされたら、後半（場所ごとの変更、道路に置く物）の計画書を書く。
+1. 後半のPRをユーザーに確かめてもらい、マージしてもらう。確かめてほしい点はPRに書く。
+2. マージされたら、次の段階「交差点」（信号、横断歩道などの設備と、格子状に引く機能）を、設計の質問から始める。順番は「作る順番と全体の方針」にある。
 
 ## Coreの使い方と決まり（表示と道具を作るときに要る）
 
@@ -41,7 +41,7 @@
 - 作り直しは、最後に表示した道路網の写しと比べ、変わった道路だけにする（`RoadNetworkDiff`）。道路のデータにフィールドを足したら、ここでも比べる。忘れるとテストが失敗する。
 - Unityは「元に戻す」のたびに、この部品をいったん無効にして有効に戻す。その間（`Undo.isProcessing`）は表示を消さない。空の欄は、戻したあとに null とは別の値になるので、`GetInstanceID` で比べる。
 - `OnValidate` の中では部品を作れない。`MarkDirty` で印を付けて、次の `Update` で作り直す。
-- 種類や材質をコードから変えたときは、`RebuildAll` を呼ぶ。アセットを消したときは `DeletedAssetWatcher` が作り直す。
+- 種類や材質をコードから変えたときは、`RebuildAll` を呼ぶ。アセットを消したときと、街路樹などのモデルを直したときは、`AssetChangeWatcher` が作り直す。
 - 新しい版の道路網を開いている間は、そのシーンの保存と、名前を付けた保存を止める（`NewerVersionSaveGuard`）。どのシーンの保存かは分からないので、同時に開いたほかの新しいシーンの初回の保存も止まる。プレハブの保存は止めない。
 - 150 mと500 mで粗い形に切り替わる（視野角60度、Unityの品質設定のLOD Biasが1のとき。2なら倍の距離）。
 - 種類の一覧と材質は、`Runtime/Unity/Standard/` に付属のものがある。Coreの `StandardRoadTypes` を変えたら、`StandardAssetBuilder.Build` で作り直す（ずれるとテストが失敗する）。
@@ -84,7 +84,7 @@
 - 見本は `RoadTidier`。`RoadDrawingTool.Commit` が成功すると、どの編集でも見本が終わる。見本を見ている間は、引くときの仮の表示、吸い付き、つかめる所の印を出さない。
 - 見本の間は、引く設定の欄を隠す（`RoadDrawingOverlay.ShowDrawing`）。欄が縦に長く、道路を隠すため。端をつなぐときだけは「種類」を使うので残す。
 
-## 種類を作る画面の使い方と決まり（後半を作るときに要る）
+## 種類を作る画面の使い方と決まり
 
 - 画面は `Editor/Types/RoadTypeWindow.cs`。帯を直す欄は `BandPanel`、図は `SectionDiagram`、名前と目安の文は `RoadTypeText`。
 - 断面を直す計算はCoreの `Types/SectionEditing`、基準との比較は `RoadTypeChecker`。
@@ -99,6 +99,32 @@
 - 角は並び順の番号で選ぶので、道路の向きを逆にしたら `RoadSelection.RemoveCorners` で外す。
 - 場所ごとの変更の範囲は、`RoadSplitter.CutRanges` で、道路の終わりまでちょうど届くようにした。
 - 画面のテストは、部品の `name` で探す。選び直しの結果は、数コマ待たないと出ない（`WaitFor`）。画面の写真は `ScenePhotographer` が撮る。
+
+## 場所ごとの変更と置く物の使い方と決まり（交差点を作るときに要る）
+
+- 範囲の計算はCoreの `Editing/RangeEditing`、足す・直す・消すは `RoadNetworkEditor` の `AddRange`、`ChangeRange`、`RemoveRange`。画面は `RangePanel`（欄）、`RangeGrabber`（両端の印）、`RangeText`（文）。
+- 範囲は並び順の番号で指す。選んでいる範囲は `RoadSelection.RangeIndex` で、範囲の数が変わると外れる。
+- 中央線、境界線、地面・高架・トンネルの変更には左右がない（`RangeEditing.HasSide`）。いつも「両側」で作り、線を道路の真ん中に描く。
+- つかむ操作は `IGrabber` にそろえた（`RoadGrabber` と `RangeGrabber`）。新しくつかめる物を足すときは、これを実装して `RoadDrawingTool` に加える。
+- 置く場所はCoreの `Objects/RoadObjectPlacer` が決め、`RoadView` がモデルを複製して置く。モデルは道路網の `Objects`（`RoadObjectSet`）から取り、空の欄の物は置かない。
+- 前の版で作った道路網では `Objects` が空。置く物があるのに空なら、`RoadDrawingTool.Commit` がどの編集でも付属の組を入れる（`RoadNetworkMenu.LacksObjects`、`FillObjects`）。シーンを開いただけでは入らないので、設定画面に知らせとボタンを出す。コードから直したときも入らないので、自分で呼ぶ。
+- 付属のモデルは `StandardObjectBuilder`（`UnityProject/Assets/Tools/Editor/`）が作る。直したら `StandardAssetBuilder.Build` で作り直す。
+- 街路樹と街灯の範囲は `RangeEditing.CreateObjects` で作る。長さを間隔以上にしないと、立つ場所の間に入って1本も出ない。
+- 外側線の左右は、中央分離帯があればその左か右かで決める（`SectionLayout.IsLeftOuterLine`）。
+- 欄の部品を押すと、焦点がSceneから外れ、Escなどのキーが道具に届かなくなる（Deleteは命令として届くので効く）。ボタンの焦点を外すだけでは直らず、Sceneを描く部品 `unity-scene-view-camera-rect` に焦点を渡す。`RoadDrawingOverlay.CreatePanelContent` が欄全体でまとめて行うので、欄に部品を足すときの手当ては要らない。続けて打つ欄は `DoubleField` だけを除いてあるので、文字の欄を足すときはここも直す。
+- 数字の欄は、値が同じなら `SetValueWithoutNotify` を呼んでも、入力中の文字が残る。焦点が欄にあるかを調べなくてよい。
+
+## 場所ごとの変更と置く物で見送った点
+
+- 道路を選んでいる間は、選択のオレンジの線が中央線に重なり、中央線を変えても選択を外すまで見えない。ユーザーに伝えたが、直すかは決まっていない。
+- エディタの操作でまだ確かめていないのは、ドラッグ中のShift・Ctrl・Esc、自分のプレハブへの差し替え、長い道路での重さ、人の手での引き心地。
+- 歩道が車線と車線の間にある断面と、縁石の幅が0の「縁石なし」では、道路の端の切り口に細いすき間が残る。前からあるもの。
+- 枝道の口に、街路樹や街灯が立つことがある。縁石も口を横切っている。交差点の段階でまとめて直す。それまでは、その場所を「街路樹なし」にする。
+- 欄にある「入力している途中か」の判定（`field.Contains(focused)`、`SelectionPanel` など3か所）は、焦点が欄そのものにあるので効いていない。上の理由で、困ることはない。
+- 左右の幅が違う種類では、狭い側の範囲の線と印が、道路の外に少し浮く。`RoadIndex.HalfWidth` が広いほうの幅を返すため。
+- 「端から」を0にすると、右側の物だけ縁石の高さ（15 cm）だけ低く立つ。`SectionLayout.HeightAt` が、境目でいつも左隣の面の高さを取るため。
+- 高架の範囲の中の「街路樹」と、トンネルの中の「街路樹」「街灯」は、選んでも何も変わらないのに灰色にならない。
+- Unityのテストが、始まったまま進まないことが1回あった。やり直すと通った。原因は不明。
 
 ## 「種類を作る画面」前半で見送った点
 

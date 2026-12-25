@@ -42,6 +42,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(component.Types.Types, Has.Count.EqualTo(5));
             Assert.That(component.Materials, Is.EqualTo(RoadTestScene.Materials));
+            Assert.That(component.Objects.For(RoadObjectKind.StreetTree), Is.Not.Null);
             Assert.That(Selection.activeGameObject, Is.EqualTo(created));
 
             Undo.PerformUndo();
@@ -79,11 +80,45 @@ namespace RoadGenerator.UnityEditorTools.Tests
             RoadNetworkComponent component = RoadTestScene.Show(network);
             Editor editor = Editor.CreateEditor(component);
             VisualElement root = editor.CreateInspectorGUI();
-            string[] messages = root.Query<HelpBox>().ToList().Select(box => box.text).ToArray();
+            string[] messages = root.Query<HelpBox>().ToList()
+                .Where(box => box.style.display.value != DisplayStyle.None).Select(box => box.text).ToArray();
             Object.DestroyImmediate(editor);
 
             Assert.That(root.Query<Label>().ToList().Select(label => label.text), Has.Some.Contains("2"));
             Assert.That(messages.Single(), Does.Contain(ProblemText.For(component.Problems.Single())));
+        }
+
+        /// <summary>モデルの組がない頃のシーンで、使っている種類の街路樹が、あとからオンになっている。</summary>
+        [Test]
+        public void Inspector_FillsTheMissingModels()
+        {
+            RoadNetworkComponent component = RoadTestScene.Show(RoadTestScene.TwoRoads());
+            Assert.That(IsOffered(component), Is.False, "置く物がない");
+            var types = ScriptableObject.CreateInstance<RoadTypeCatalog>();
+            foreach (RoadType type in StandardRoadTypes.All)
+            {
+                var asset = ScriptableObject.CreateInstance<RoadTypeAsset>();
+                asset.Type = type;
+                asset.Type.StreetTree.IsOn = true;
+                types.Types.Add(asset);
+            }
+
+            component.Types = types;
+            Assert.That(IsOffered(component));
+
+            RoadNetworkComponentEditor.FillObjects(component);
+            Assert.That(component.Objects, Is.Not.Null);
+            Assert.That(IsOffered(component), Is.False);
+            Undo.PerformUndo();
+            Assert.That(component.Objects, Is.Null);
+
+            static bool IsOffered(RoadNetworkComponent component)
+            {
+                Editor editor = Editor.CreateEditor(component);
+                VisualElement root = editor.CreateInspectorGUI();
+                Object.DestroyImmediate(editor);
+                return root.Q("NoModels").style.display.value != DisplayStyle.None;
+            }
         }
 
         [Test]

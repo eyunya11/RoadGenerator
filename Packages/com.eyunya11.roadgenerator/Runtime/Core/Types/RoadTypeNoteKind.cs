@@ -10,5 +10,8 @@ namespace RoadGenerator.Core
 
         /// <summary>歩道か側溝が、車線と車線の間にある。</summary>
         BetweenLanes,
+
+        /// <summary>街路樹を置く歩道が狭い。</summary>
+        SidewalkForTrees,
     }
 }

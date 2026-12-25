@@ -17,7 +17,8 @@ namespace RoadGenerator.UnityEditorTools
         public static Action<IReadOnlyList<RoadMenuItem>> Present { get; set; } = ShowMenu;
 
         /// <summary>右クリックしたものが選ばれていなければ、それだけを選んでから、メニューを出す。</summary>
-        public static void Show(RoadDrawingTool tool, RoadGrip grip)
+        /// <param name="place">右クリックした、路面の上の位置。</param>
+        public static void Show(RoadDrawingTool tool, RoadGrip grip, Vec3 place)
         {
             RoadNetwork network = tool.Component.Network;
             if (!tool.Selection.Contains(network, grip))
@@ -32,10 +33,10 @@ namespace RoadGenerator.UnityEditorTools
                 }
             }
 
-            Present(Items(tool, grip));
+            Present(Items(tool, grip, place));
         }
 
-        public static IReadOnlyList<RoadMenuItem> Items(RoadDrawingTool tool, RoadGrip grip)
+        public static IReadOnlyList<RoadMenuItem> Items(RoadDrawingTool tool, RoadGrip grip, Vec3 place)
         {
             RoadNetworkComponent component = tool.Component;
             RoadNetwork network = component.Network;
@@ -46,6 +47,15 @@ namespace RoadGenerator.UnityEditorTools
                 $"種類/{DrawingText.InMenu(type.Name)}",
                 () => Run(tool, "種類を替える", editor => RoadEditing.SetType(editor, roads, type.Id)),
                 type.Id == road.TypeId)));
+
+            // 制御点で直したカーブの上は、角の扱いになる。角の印は道路から離れているので、場所が決まらない。
+            bool isOnRoad = grip.Kind == GripKind.Line || grip.Kind == GripKind.Curve;
+            if (isOnRoad && component.Index.Shape(road.Id) is RoadShape shape)
+            {
+                items.AddRange(RangeItems(
+                    tool, road.Id, shape.Plan.Nearest(grip.Position.Plan).Distance, RangeEditing.SideAt(shape, place),
+                    "場所ごとの変更/"));
+            }
 
             // 左右が同じ道路は、入れ替えても見た目が変わらない。
             int[] uneven = roads.Where(id =>
@@ -69,8 +79,7 @@ namespace RoadGenerator.UnityEditorTools
             }
             else
             {
-                // 制御点で直したカーブの上は、角の扱いになるので、ここには来ない。
-                if (grip.Kind == GripKind.Line || grip.Kind == GripKind.Curve)
+                if (isOnRoad)
                 {
                     items.Add(new RoadMenuItem("ここで分ける", () => Split(tool, grip)));
                 }
@@ -85,6 +94,45 @@ namespace RoadGenerator.UnityEditorTools
                 roads.Length > 1 ? $"道路を消す（{roads.Length}本）" : "道路を消す",
                 () => Run(tool, "道路を消す", editor => RoadEditing.RemoveRoads(editor, roads))));
             return items;
+        }
+
+        /// <summary>その場所に、場所ごとの変更を足す項目。種類が見つからない道路では空。</summary>
+        /// <param name="folder">項目の名前の前に付ける階層。</param>
+        internal static IEnumerable<RoadMenuItem> RangeItems(
+            RoadDrawingTool tool, int roadId, double distance, RoadSide side, string folder)
+        {
+            RoadNetworkComponent component = tool.Component;
+            Road road = component.Network.FindRoad(roadId);
+            RoadShape shape = component.Index.Shape(roadId);
+            RoadType type = road == null ? null : component.TypeSource.Find(road.TypeId);
+            if (shape == null || type == null)
+            {
+                return Array.Empty<RoadMenuItem>();
+            }
+
+            RoadSection section = RangeEditing.SectionAt(shape, type, road.Ranges, distance);
+            IEnumerable<RoadRange> changes = ((RangeKind[])Enum.GetValues(typeof(RangeKind)))
+                .Where(kind => kind != RangeKind.Objects)
+                .Select(kind => RangeEditing.CreateAt(shape, distance, kind, side));
+            IEnumerable<RoadRange> objects = ((RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind))).Select(kind =>
+            {
+                RoadRange range = RangeEditing.CreateObjects(shape, type, kind, distance, side);
+                range.IsOn = !RangeEditing.HasObjects(shape, type, road.Ranges, kind, distance, side);
+                return range;
+            });
+            return changes.Concat(objects).Select(range => new RoadMenuItem(
+                folder + RangeText.Adding(range), () => AddRange(tool, roadId, range),
+                isEnabled: RangeEditing.CanChange(section, range.Kind, side)));
+        }
+
+        private static void AddRange(RoadDrawingTool tool, int roadId, RoadRange range)
+        {
+            if (Run(tool, "場所ごとの変更を足す", editor => editor.AddRange(roadId, range)))
+            {
+                RoadNetwork network = tool.Component.Network;
+                tool.Selection.SelectRange(network, roadId, network.FindRoad(roadId).Ranges.Count - 1);
+                tool.Refresh();
+            }
         }
 
         private static void AddCornerItems(

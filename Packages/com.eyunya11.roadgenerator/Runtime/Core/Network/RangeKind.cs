@@ -20,5 +20,8 @@ namespace RoadGenerator.Core
 
         /// <summary>地面、高架、トンネルを選ぶ。</summary>
         Form,
+
+        /// <summary>街路樹や街灯を、置くか置かないか。</summary>
+        Objects,
     }
 }

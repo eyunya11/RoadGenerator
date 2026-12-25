@@ -68,6 +68,10 @@ namespace RoadGenerator.Core
             BandEdges = edges;
             LeftWidth = edges[from];
             RightWidth = -edges[to + 1];
+            int leftWalk = bands.FindLastIndex(first, first - from + 1, band => band.Kind == BandKind.Sidewalk);
+            int rightWalk = bands.FindIndex(last, to - last + 1, band => band.Kind == BandKind.Sidewalk);
+            LeftWalkEdge = leftWalk < 0 ? LeftWidth : edges[leftWalk + 1];
+            RightWalkEdge = rightWalk < 0 ? RightWidth : -edges[rightWalk];
 
             _offset = edges[from];
             _height = BandHeight(bands, from, half);
@@ -100,6 +104,12 @@ namespace RoadGenerator.Core
         /// <summary>中心線から右の端までの幅。</summary>
         public double RightWidth { get; }
 
+        /// <summary>中心線から、左の歩道の車道側の端までの幅。歩道がなければ <see cref="LeftWidth"/>。</summary>
+        internal double LeftWalkEdge { get; }
+
+        /// <summary>中心線から、右の歩道の車道側の端までの幅。歩道がなければ <see cref="RightWidth"/>。</summary>
+        internal double RightWalkEdge { get; }
+
         /// <summary>帯の境目の位置。左から順に、帯の数より1つ多い。</summary>
         public IReadOnlyList<double> BandEdges { get; }
 
@@ -115,7 +125,27 @@ namespace RoadGenerator.Core
         internal static SectionLayout Build(RoadSection section, SectionOptions options) =>
             new SectionLayout(section, options);
 
-        private static bool IsCarriageway(SectionBand band) =>
+        /// <summary>表面の高さ。道路の外では、近いほうの端の高さ。</summary>
+        internal double HeightAt(double offset)
+        {
+            foreach (SectionStrip strip in _strips)
+            {
+                if (offset >= strip.LeftOffset)
+                {
+                    return strip.LeftHeight;
+                }
+
+                if (offset > strip.RightOffset)
+                {
+                    double along = (strip.LeftOffset - offset) / (strip.LeftOffset - strip.RightOffset);
+                    return strip.LeftHeight + (strip.RightHeight - strip.LeftHeight) * along;
+                }
+            }
+
+            return _strips[_strips.Count - 1].RightHeight;
+        }
+
+        internal static bool IsCarriageway(SectionBand band) =>
             band.Kind == BandKind.Lane || band.Kind == BandKind.Shoulder || band.Kind == BandKind.Median;
 
         private static bool IsRoad(SectionBand band) => band.Kind == BandKind.Lane || band.Kind == BandKind.Shoulder;
@@ -193,7 +223,7 @@ namespace RoadGenerator.Core
             }
 
             LineRole role = FindRole(bands[index], bands[index + 1]);
-            LineChoice line = ChooseLine(bands[index], bands[index + 1], role, end);
+            LineChoice line = ChooseLine(bands, index, role);
             bool isPainted = line.Style == LineStyle.Solid || line.Style == LineStyle.Dashed;
             if (isPainted)
             {
@@ -236,9 +266,10 @@ namespace RoadGenerator.Core
             bool hasRightKerb = _options.KerbShape && HasKerbToward(bands, index + 1);
             double kerbWidth = KerbWidth(bands[index], hasLeftKerb && hasRightKerb);
             SideOptions side = isLeft ? _options.Left : _options.Right;
-            double roadSide = road + _section.KerbHeight * (1 - side.KerbDrop);
-            double walkSide = road + _section.KerbHeight
-                + (_section.SidewalkHeight - _section.KerbHeight) * side.KerbDrop;
+            double roadSide = SnapTo(road, road + _section.KerbHeight * (1 - side.KerbDrop));
+            double walkSide = SnapTo(
+                sidewalk,
+                road + _section.KerbHeight + (_section.SidewalkHeight - _section.KerbHeight) * side.KerbDrop);
             SurfaceKind kerb = side.IsKerbGone ? SurfaceKind.Sidewalk : SurfaceKind.Kerb;
 
             if (hasLeftKerb)
@@ -269,6 +300,10 @@ namespace RoadGenerator.Core
                 StepTo(road, SurfaceKind.Kerb);
             }
         }
+
+        /// <summary>計算の誤差だけの段差をなくす。残すと、誤差の符号しだいで、下げた縁石の面の向きが裏返る。</summary>
+        private static double SnapTo(double target, double height) =>
+            Math.Abs(height - target) < Tolerance ? target : height;
 
         private void AddMedian(List<SectionBand> bands, int index, double end)
         {
@@ -302,7 +337,15 @@ namespace RoadGenerator.Core
         private double KerbWidth(SectionBand band, bool isOnBothSides) =>
             Math.Min(_section.KerbWidth, isOnBothSides ? band.Width / 2 : band.Width);
 
-        private static LineRole FindRole(SectionBand left, SectionBand right)
+        /// <summary>外側線が、道路の左側のものか。中央分離帯があれば、その左か右かで決める。</summary>
+        /// <param name="index">線の左の帯の番号。</param>
+        internal static bool IsLeftOuterLine(List<SectionBand> bands, int index)
+        {
+            int median = bands.FindIndex(band => band.Kind == BandKind.Median);
+            return median < 0 ? bands[index + 1].Kind == BandKind.Lane : index < median;
+        }
+
+        internal static LineRole FindRole(SectionBand left, SectionBand right)
         {
             if (left.Kind != right.Kind)
             {
@@ -314,11 +357,13 @@ namespace RoadGenerator.Core
             return isOpposite ? LineRole.Center : LineRole.Lane;
         }
 
-        private LineChoice ChooseLine(SectionBand left, SectionBand right, LineRole role, double offset)
+        private LineChoice ChooseLine(List<SectionBand> bands, int index, LineRole role)
         {
+            SectionBand left = bands[index];
+            SectionBand right = bands[index + 1];
             LineChoice? place = role == LineRole.Center ? _options.CenterLine
                 : role == LineRole.Lane ? _options.LaneLine
-                : right.Kind == BandKind.Lane ? _options.Left.OuterLine : _options.Right.OuterLine;
+                : IsLeftOuterLine(bands, index) ? _options.Left.OuterLine : _options.Right.OuterLine;
             LineChoice choice = place ?? new LineChoice(left.RightLine, left.RightLineColor);
             return choice.Style == LineStyle.Auto
                 ? new LineChoice(AutomaticStyle(left, right, role), choice.Color)

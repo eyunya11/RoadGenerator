@@ -2,7 +2,7 @@ using System;
 
 namespace RoadGenerator.Core
 {
-    /// <summary>メッシュの細かさ。</summary>
+    /// <summary>道路の見た目の細かさ。</summary>
     [Serializable]
     public class MeshQuality
     {
@@ -19,6 +19,9 @@ namespace RoadGenerator.Core
 
         /// <summary>破線を引くか。<see cref="Lines"/> を切ると、これも引かない。</summary>
         public bool DashedLines = true;
+
+        /// <summary>街路樹や街灯を置くか。</summary>
+        public bool Objects = true;
 
         /// <summary>メッシュを区切る長さ（m）。</summary>
         public double ChunkLength = 100;

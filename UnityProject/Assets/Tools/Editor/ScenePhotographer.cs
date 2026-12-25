@@ -5,6 +5,7 @@ using RoadGenerator.Core;
 using RoadGenerator.UnityEditorTools;
 using RoadGenerator.UnityRuntime;
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -28,6 +29,9 @@ namespace RoadGenerator.DevTools
             TakeStreet("3-street");
             Take("4-kerb-gap", new Vector3(38.5f, 1.6f, 34), new Vector3(35.5f, 0, 44));
             Take("5-slope", new Vector3(75, 14, 230), new Vector3(135, 0, 300));
+            Take("15-tree-lined", new Vector3(190, 9, -16), new Vector3(190, 1, 40));
+            Take("16-sidewalk", new Vector3(180.4f, 1.6f, 14), new Vector3(181.5f, 2.6f, 40));
+            Take("17-tree-lined-far", new Vector3(90, 70, -60), new Vector3(210, 0, 130));
             component.Quality = MeshQuality.Simple;
             TakeStreet("6-street-simple");
             component.Quality = MeshQuality.Realistic;
@@ -36,9 +40,44 @@ namespace RoadGenerator.DevTools
             TakeEditing(component, "9-editing");
             TakeTidying(component, "10-tidying");
             component.EndPreview();
+            TakeRanges(component);
             TakeOneSided(component, "11-one-sided");
             TakeWindow(component, "12-window-standard", "city-two-lane");
             TakeWindow(component, "13-window-median", "city-avenue");
+        }
+
+        /// <summary>縁石なし、歩道なし、オレンジの中央線の範囲と、範囲を選んでいるときの画面を撮る。</summary>
+        private static void TakeRanges(RoadNetworkComponent component)
+        {
+            int road = 0;
+            component.Edit(editor =>
+            {
+                EditResult result = editor.AddRoad(
+                    "city-two-lane", new[] { new Vec3(400, 0, 0), new Vec3(400, 0, 70), new Vec3(450, 0, 110) });
+                road = result.RoadId;
+                return result;
+            });
+            AddRange(new RoadRange { Start = 12, End = 22, Kind = RangeKind.NoKerb, Side = RoadSide.Left });
+            AddRange(new RoadRange { Start = 30, End = 45, Kind = RangeKind.NoSidewalk, Side = RoadSide.Left });
+            AddRange(new RoadRange
+            {
+                Start = 25, End = 60, Kind = RangeKind.CenterLine, Style = LineStyle.Solid, Color = LineColor.Orange,
+            });
+            Take("18-ranges", new Vector3(390, 7, 2), new Vector3(399, 0, 26));
+            Take("19-kerb-drop", new Vector3(399, 1.6f, 6), new Vector3(396, 0, 16));
+
+            var view = EditorWindow.GetWindow<SceneView>();
+            Selection.activeGameObject = component.gameObject;
+            ActiveEditorTracker.sharedTracker.ForceRebuild();
+            ToolManager.SetActiveTool<RoadDrawingTool>();
+            RoadDrawingTool.Active.Selection.SelectRange(component.Network, road, 0);
+            view.position = new Rect(50, 50, 1300, 860);
+            view.LookAt(new Vector3(400, 0, 36), Quaternion.Euler(60, 0, 0), 42, false, true);
+            TakePicture(view, "20-range-tool", 1300, 880);
+            ToolManager.RestorePreviousPersistentTool();
+            Selection.activeObject = null;
+
+            void AddRange(RoadRange range) => component.Edit(editor => editor.AddRange(road, range));
         }
 
         /// <summary>片側だけに歩道がある道路と、その左右を入れ替えた道路を撮る。</summary>
@@ -64,16 +103,28 @@ namespace RoadGenerator.DevTools
             TakeWindow(component, "14-window-one-sided", type.Id);
         }
 
-        /// <summary>種類を作る画面を撮る。画面を画像にする公開の方法がないので、Unityの内部の処理を呼ぶ。</summary>
+        /// <summary>種類を作る画面を撮る。</summary>
         private static void TakeWindow(RoadNetworkComponent component, string name, string typeId)
         {
-            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
             RoadTypeWindow window = RoadTypeWindow.Open(component, typeId);
-            window.position = new Rect(50, 50, 760, 760);
+            window.position = new Rect(50, 50, 620, 860);
+            TakePicture(window, name, 620, 880);
+            window.Close();
+        }
+
+        /// <summary>エディタの画面を撮る。画像にする公開の方法がないので、Unityの内部の処理を呼ぶ。</summary>
+        private static void TakePicture(EditorWindow window, string name, int width, int height)
+        {
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
             object view = typeof(EditorWindow).GetField("m_Parent", hidden).GetValue(window);
-            view.GetType().GetMethod("RepaintImmediately", hidden, null, System.Type.EmptyTypes, null)
-                .Invoke(view, null);
-            var texture = new RenderTexture(760, 780, 24);
+            for (int i = 0; i < 2; i++)
+            {
+                // Sceneの画面では、カメラの向きが1回遅れて変わる。
+                view.GetType().GetMethod("RepaintImmediately", hidden, null, System.Type.EmptyTypes, null)
+                    .Invoke(view, null);
+            }
+
+            var texture = new RenderTexture(width, height, 24);
             view.GetType().GetMethod("GrabPixels", hidden)
                 .Invoke(view, new object[] { texture, new Rect(0, 0, texture.width, texture.height) });
 
@@ -81,7 +132,6 @@ namespace RoadGenerator.DevTools
             var upright = new RenderTexture(texture.width, texture.height, 0);
             Graphics.Blit(texture, upright, new Vector2(1, -1), new Vector2(0, 1));
             Save(name, upright);
-            window.Close();
             Object.DestroyImmediate(texture);
             Object.DestroyImmediate(upright);
         }

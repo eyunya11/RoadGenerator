@@ -92,6 +92,26 @@ namespace RoadGenerator.Core.Tests
             Assert.That(MeshAssert.TopArea(Build(range), SurfaceKind.WhiteLine), Is.EqualTo(22.5).Within(0.01));
         }
 
+        /// <summary>中央分離帯の両脇に路肩があると、外側線は片側に2本ある。</summary>
+        [Test]
+        public void OuterLine_StaysOnItsSideOfTheMedian()
+        {
+            RoadType type = TestRoads.Type("city-avenue");
+            int median = type.Ground.Bands.FindIndex(band => band.Kind == BandKind.Median);
+            type.Ground.Bands.Insert(median + 1, new SectionBand { Kind = BandKind.Shoulder, Width = 0.5 });
+            type.Ground.Bands.Insert(median, new SectionBand { Kind = BandKind.Shoulder, Width = 0.5 });
+            RoadRange range = Line(RangeKind.OuterLine, 0, 100, LineStyle.None, LineColor.White);
+            range.Side = RoadSide.Left;
+
+            RoadRange[] ranges = { range, Line(RangeKind.LaneLine, 0, 100, LineStyle.None, LineColor.White) };
+            RoadMesh mesh = RoadMeshBuilder.Build(TestRoads.Straight(type), type, ranges, MeshQuality.Simple);
+
+            Assert.That(MeshAssert.TopArea(mesh, SurfaceKind.WhiteLine), Is.EqualTo(30).Within(0.01), "2本が残る");
+            Assert.That(
+                MeshAssert.Triangles(mesh).Where(t => t.Surface == SurfaceKind.WhiteLine).SelectMany(t => t.Points).Select(point => point.Z),
+                Is.All.LessThan(0), "残るのは右の車道の線");
+        }
+
         [Test]
         public void LaneLine_ChangesTheLinesBetweenLanes()
         {
@@ -171,11 +191,78 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [Test]
+        public void OwnSections_StayClosedAndFaceUp()
+        {
+            var random = new Random(5);
+            for (int i = 0; i < 300; i++)
+            {
+                RoadType type = TestRoads.Type("city-two-lane");
+                type.Ground = new RoadSection { Bands = Bands(random).ToList() };
+                double start = Pick(random, 0, 60);
+                RoadRange range = Range(
+                    random.Next(3) > 0 ? RangeKind.NoKerb : RangeKind.NoSidewalk,
+                    start, start + Pick(random, 1, 40), (RoadSide)random.Next(3));
+                RoadShape shape = random.Next(2) == 0 ? TestRoads.Straight(type) : TestRoads.Winding(type);
+
+                RoadMesh mesh = RoadMeshBuilder.Build(shape, type, new[] { range }, MeshQuality.Realistic);
+
+                MeshAssert.IsValid(mesh);
+                MeshAssert.IsClosed(mesh, shape, 0.09);
+            }
+        }
+
+        [Test]
+        public void LoweredKerb_FacesTheRoad()
+        {
+            RoadType type = TestRoads.Type("city-two-lane");
+            type.Ground = new RoadSection { Bands = { Band(BandKind.Lane, 3.65), Band(BandKind.Sidewalk, 3.8) } };
+
+            MeshAssert.IsValid(RoadMeshBuilder.Build(
+                TestRoads.Straight(type), type,
+                new[] { Range(RangeKind.NoKerb, 27.18, 33.95, RoadSide.Right) }, MeshQuality.Realistic));
+        }
+
         private static RoadMesh Build(params RoadRange[] ranges)
         {
             RoadType type = TestRoads.Type("city-two-lane");
             return RoadMeshBuilder.Build(TestRoads.Straight(type), type, ranges, MeshQuality.Simple);
         }
+
+        /// <summary>歩道、側溝、路肩、車線、中央分離帯を、よくある順に並べる。</summary>
+        private static IEnumerable<SectionBand> Bands(Random random)
+        {
+            foreach (SectionBand band in Side())
+            {
+                yield return band;
+            }
+
+            int lanes = random.Next(1, 5);
+            for (int i = 0; i < lanes; i++)
+            {
+                yield return Band(BandKind.Lane, Pick(random, 2, 4));
+                if (i == 1 && lanes > 2 && random.Next(2) == 0)
+                {
+                    yield return Band(BandKind.Median, Pick(random, 0.5, 3));
+                }
+            }
+
+            foreach (SectionBand band in Side().Reverse())
+            {
+                yield return band;
+            }
+
+            SectionBand[] Side() => new[]
+            {
+                Band(BandKind.Sidewalk, Pick(random, 0.5, 4)), Band(BandKind.Gutter, Pick(random, 0.3, 1)),
+                Band(BandKind.Shoulder, Pick(random, 0.3, 3)),
+            }.Where(band => random.Next(2) == 0).ToArray();
+        }
+
+        private static double Pick(Random random, double least, double most) =>
+            Math.Round(least + random.NextDouble() * (most - least), 2);
+
+        private static SectionBand Band(BandKind kind, double width) => new SectionBand { Kind = kind, Width = width };
 
         private static RoadRange Range(RangeKind kind, double start, double end, RoadSide side = RoadSide.Both) =>
             new RoadRange { Kind = kind, Start = start, End = end, Side = side };

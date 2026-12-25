@@ -22,6 +22,14 @@ namespace RoadGenerator.UnityEditorTools
             EditorUtility.SetDirty(component);
         }
 
+        /// <summary>置く物のモデルの組が空なら、付属の組を入れる。Ctrl+Zで戻せる。</summary>
+        public static void FillObjects(RoadNetworkComponent component)
+        {
+            Undo.RecordObject(component, "付属のモデルを入れる");
+            RoadNetworkMenu.FillObjects(component);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+        }
+
         /// <summary>道路を引く道具に切り替える。</summary>
         public static void StartDrawing(RoadNetworkComponent component)
         {
@@ -46,11 +54,20 @@ namespace RoadGenerator.UnityEditorTools
             root.Add(draw);
             root.Add(count);
             root.Add(problems);
+            var noModels = new HelpBox(
+                "「置く物のモデル」が空なので、街路樹や街灯が出ません。", HelpBoxMessageType.Warning) { name = "NoModels" };
+            noModels.Add(new Button(() =>
+            {
+                FillObjects(component);
+                Refresh();
+            }) { text = "付属のモデルを入れる" });
+            root.Add(noModels);
             Refresh();
             root.schedule.Execute(Refresh).Every(RefreshInterval);
 
             AddField(root, "_types", "道路の種類");
             AddField(root, "_materials", "材質");
+            AddField(root, "_objects", "置く物のモデル");
             AddField(root, "_hasColliders", "当たり判定");
 
             var quality = new Foldout { text = "画質" };
@@ -63,6 +80,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(quality, "_quality.KerbShape", "縁石の段差");
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
+            AddField(quality, "_quality.Objects", "街路樹と街灯");
             AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
             return root;
@@ -77,6 +95,8 @@ namespace RoadGenerator.UnityEditorTools
                 // Projectにあるプレハブそのものには、引く画面がない。
                 draw.SetEnabled(component.CanEdit && !EditorUtility.IsPersistent(component));
                 count.text = $"道路: {component.Network.Roads.Count} 本";
+                noModels.style.display = component.CanEdit && RoadNetworkMenu.LacksObjects(component, component.Network)
+                    ? DisplayStyle.Flex : DisplayStyle.None;
                 problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
                 problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }

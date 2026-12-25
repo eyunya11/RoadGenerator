@@ -53,8 +53,10 @@ namespace RoadGenerator.UnityEditorTools
         /// 種類を直し、開いているシーンの道路を合わせる。Ctrl+Zの1回で、種類も道路も戻る。
         /// </summary>
         /// <param name="edit">種類の写しを直す。false を返すと、何も変えない。</param>
+        /// <param name="shown">種類を直している画面の、相手の道路網。街路樹などを置くようにしたら、まだ道路がなくても、モデルの組を用意する。</param>
         /// <returns>形を作れない種類になるときと、直してよい種類でないときも false。</returns>
-        public static bool Change(RoadTypeAsset asset, string undoName, Func<RoadType, bool> edit)
+        public static bool Change(
+            RoadTypeAsset asset, string undoName, Func<RoadType, bool> edit, RoadNetworkComponent shown = null)
         {
             if (!CanEdit(asset))
             {
@@ -77,11 +79,20 @@ namespace RoadGenerator.UnityEditorTools
                 ? Array.Empty<RoadNetworkComponent>()
                 : Networks().Where(network =>
                     network.CanEdit && ReferenceEquals(network.TypeSource.Find(before.Id), before)).ToArray();
+            RoadNetworkComponent[] placing = !StartsPlacing(before, after)
+                ? Array.Empty<RoadNetworkComponent>()
+                : networks.Append(shown).Where(network => network != null && network.CanEdit).Distinct().ToArray();
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(asset, undoName);
-            Undo.RecordObjects(networks, undoName);
+            Undo.RecordObjects(networks.Union(placing).ToArray(), undoName);
             asset.Type = after;
             EditorUtility.SetDirty(asset);
+            foreach (RoadNetworkComponent network in placing)
+            {
+                RoadNetworkMenu.FillObjects(network);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(network);
+            }
+
             Fit(networks, before);
             Undo.FlushUndoRecordObjects();
             Undo.IncrementCurrentGroup();
@@ -126,6 +137,11 @@ namespace RoadGenerator.UnityEditorTools
                 PrefabUtility.RecordPrefabInstancePropertyModifications(network);
             }
         }
+
+        /// <summary>街路樹か街灯が、オフからオンに変わったか。</summary>
+        private static bool StartsPlacing(RoadType before, RoadType after) =>
+            ((RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind)))
+                .Any(kind => after.RowFor(kind).IsOn && !before.RowFor(kind).IsOn);
 
         private static bool IsSameShape(RoadType a, RoadType b)
         {

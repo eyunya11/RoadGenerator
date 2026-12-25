@@ -9,10 +9,13 @@ namespace RoadGenerator.Core
     public class RoadNetwork
     {
         /// <summary>いまのデータの版。これより新しいデータは読み込まない。</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         /// <summary>高さの点（<see cref="Road.Heights"/>）を使い始めた版。</summary>
         internal const int HeightsVersion = 2;
+
+        /// <summary>置く物の範囲（<see cref="RangeKind.Objects"/>）を使い始めた版。</summary>
+        internal const int ObjectsVersion = 3;
 
         /// <summary>使っている機能に要る、いちばん古い版。古い道具で開いても、中身を黙って捨てないようにするため。</summary>
         public int Version = 1;

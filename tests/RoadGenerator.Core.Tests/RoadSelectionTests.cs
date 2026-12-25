@@ -119,6 +119,62 @@ namespace RoadGenerator.Core.Tests
             Assert.That(_selection.Points, Is.EquivalentTo(new[] { end, RoadPointId.Corner(kept, 0) }));
         }
 
+        [Test]
+        public void SelectRange_IsForgottenWithItsRoad()
+        {
+            int road = AddWithRanges();
+            int other = Add(City, (0, 200), (50, 200));
+            Assert.That(_selection.RangeIndex, Is.EqualTo(-1));
+
+            Check(() => _selection.ToggleRoad(_network, other));
+            Check(() => _selection.ToggleRoad(_network, road));
+            Check(() => _selection.Toggle(_network, RoadPointId.Node(_network.FindRoad(road).StartNodeId)));
+            Check(() => _selection.SelectRoad(_network, road));
+            Check(() => _selection.AddInside(_network, _ => true));
+            Check(() => _selection.KeepType(_network, Rural));
+            Check(_selection.Clear);
+
+            void Check(TestDelegate change)
+            {
+                _selection.SelectRange(_network, road, 1);
+                Assert.That(_selection.RangeIndex, Is.EqualTo(1));
+                Assert.That(_selection.RoadIds, Is.EqualTo(new[] { road }));
+                Assert.That(_selection.Points, Is.Empty);
+                change();
+                Assert.That(_selection.RangeIndex, Is.EqualTo(-1));
+            }
+        }
+
+        [Test]
+        public void SelectRange_FollowsEditsUntilTheCountChanges()
+        {
+            int road = AddWithRanges();
+            _selection.SelectRange(_network, road, 1);
+
+            _editor.Reverse(road);
+            _selection.Prune(_network);
+            Assert.That(_selection.RangeIndex, Is.EqualTo(1));
+            RoadRange range = _network.FindRoad(road).Ranges[1];
+            Assert.That((range.Start, range.End), Is.EqualTo((50, 60)));
+
+            _editor.RemoveRange(road, 0);
+            _selection.Prune(_network);
+            Assert.That(_selection.RangeIndex, Is.EqualTo(-1));
+            Assert.That(_selection.RoadIds, Is.EqualTo(new[] { road }));
+
+            _selection.SelectRange(_network, road, 5);
+            Assert.That(_selection.RangeIndex, Is.EqualTo(-1));
+        }
+
+        /// <summary>長さ100の道路に、範囲を2つ（10〜20と40〜50）付ける。</summary>
+        private int AddWithRanges()
+        {
+            int road = Add(City, (0, 0), (100, 0));
+            _editor.AddRange(road, new RoadRange { Start = 10, End = 20 });
+            _editor.AddRange(road, new RoadRange { Start = 40, End = 50 });
+            return road;
+        }
+
         private int Add(string type, params (double X, double Z)[] points) =>
             _editor.AddRoad(type, points.Select(p => new Vec3(p.X, 0, p.Z)).ToArray()).RoadId;
     }

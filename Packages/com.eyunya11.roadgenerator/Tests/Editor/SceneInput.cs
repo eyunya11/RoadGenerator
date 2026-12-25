@@ -1,5 +1,6 @@
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace RoadGenerator.UnityEditorTools.Tests
 {
@@ -53,6 +54,16 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         public void Click(Vector3 world, EventModifiers modifiers = EventModifiers.None, int count = 1) =>
             Drag(PositionOf(world), PositionOf(world), 0, modifiers, count);
+
+        /// <summary>道具の欄の部品をクリックする。</summary>
+        public void Click(VisualElement element)
+        {
+            // 欄の部品の位置は、窓の左上から測る。
+            Vector2 position = element.worldBound.center;
+            Send(new Event { type = EventType.MouseMove, mousePosition = position });
+            Send(new Event { type = EventType.MouseDown, mousePosition = position, clickCount = 1 });
+            Send(new Event { type = EventType.MouseUp, mousePosition = position, clickCount = 1 });
+        }
 
         public void RightClick(Vector3 world) => Drag(PositionOf(world), PositionOf(world), 1);
 

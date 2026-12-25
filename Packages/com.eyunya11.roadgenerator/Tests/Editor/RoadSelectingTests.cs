@@ -94,8 +94,10 @@ namespace RoadGenerator.UnityEditorTools.Tests
             RoadTestScene.Add(network, RoadTestScene.City, new Vec3(20, 0, -900), new Vec3(60, 0, -900));
             Use(network);
             Input.Look(Quaternion.Euler(15, 0, 0));
-            var corner = new Vector2(Input.View.position.width - 20, Input.View.position.height - 40);
-            Input.Press(new Vector2(10, 10), EventModifiers.Shift);
+
+            // 隅には、窓に重なる道具の欄が来ることがある。
+            var corner = new Vector2(1000, 600);
+            Input.Press(new Vector2(300, 150), EventModifiers.Shift);
             Input.Pull(corner, EventModifiers.Shift);
             Input.Release(corner, EventModifiers.Shift);
 

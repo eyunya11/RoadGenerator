@@ -42,6 +42,7 @@ namespace RoadGenerator.UnityEditorTools
                 RoadTypeNoteKind.SidewalkWidth => Narrow("歩道", "道路構造令11条"),
                 RoadTypeNoteKind.KerbHeight =>
                     $"縁石の高さ {note.Actual:F2} m は、目安の {note.Limit:F2} m より低い（円滑化省令7条）",
+                RoadTypeNoteKind.SidewalkForTrees => Narrow("街路樹を置く歩道", "道路構造令11条"),
                 _ => "歩道か側溝が、車線と車線の間にある",
             };
 

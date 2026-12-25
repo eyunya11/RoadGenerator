@@ -78,3 +78,13 @@ MonoBehaviour:
       KerbHeight: 0.15
       KerbWidth: 0.15
       SidewalkHeight: 0.05
+    StreetTree:
+      IsOn: 0
+      Side: 0
+      EdgeDistance: 0.75
+      Spacing: 20
+    StreetLight:
+      IsOn: 0
+      Side: 0
+      EdgeDistance: 0.5
+      Spacing: 40

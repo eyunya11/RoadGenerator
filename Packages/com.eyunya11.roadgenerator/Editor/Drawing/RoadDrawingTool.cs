@@ -42,7 +42,13 @@ namespace RoadGenerator.UnityEditorTools
         private int _pressControl;
         private RoadGrip _pressGrip;
         private bool _isShiftPress;
-        private RoadGrabber _grabber;
+        private RangeHandle _pressHandle;
+        private Vector2 _mouse;
+        private RoadGrabber _roadGrabber;
+        private RangeGrabber _rangeGrabber;
+
+        // 2つのうち、最後に使ったほう。
+        private IGrabber _grabber;
         private SelectionBox _box;
 
         /// <summary>今使っている道具。使っていなければ null。</summary>
@@ -64,6 +70,9 @@ namespace RoadGenerator.UnityEditorTools
         /// <summary>マウスの下の、つかめる所。引いている途中と、道路の外では null。</summary>
         public RoadGrip Hover { get; private set; }
 
+        /// <summary>マウスの下の、範囲の端。なければ null。</summary>
+        internal RangeHandle HoverHandle { get; private set; }
+
         /// <summary>つかんで動かしているときの、できあがり。動かしていなければ null。</summary>
         public EditPreview DragPreview => _grabber?.Preview;
 
@@ -72,12 +81,14 @@ namespace RoadGenerator.UnityEditorTools
 
         internal RoadNetworkComponent Component => _component;
 
-        internal RoadGrabber Grabber => _grabber;
+        internal RoadGrabber Grabber => _roadGrabber;
+
+        internal RangeGrabber RangeGrabber => _rangeGrabber;
 
         /// <summary>囲んで選んでいる四角。囲んでいなければ null。</summary>
         internal SelectionBox Box => _box;
 
-        private bool IsGrabbing => _grabber?.Grip != null;
+        private bool IsGrabbing => _grabber?.IsGrabbing == true;
 
         private bool IsDragging => IsGrabbing || _box != null;
 
@@ -91,7 +102,8 @@ namespace RoadGenerator.UnityEditorTools
             Active = this;
             _component = target as RoadNetworkComponent;
             _draft = RoadDraftObject.Create();
-            _grabber = new RoadGrabber(this);
+            _grabber = _roadGrabber = new RoadGrabber(this);
+            _rangeGrabber = new RangeGrabber(this);
             Tidier = new RoadTidier(this);
             Selection.Clear();
             Undo.undoRedoPerformed += OnUndo;
@@ -165,6 +177,7 @@ namespace RoadGenerator.UnityEditorTools
             Snap = null;
             Preview = null;
             Hover = null;
+            HoverHandle = null;
             if (_component == null || _draft == null)
             {
                 return;
@@ -184,7 +197,13 @@ namespace RoadGenerator.UnityEditorTools
                 return;
             }
 
-            if (_aim != null && _box == null)
+            if (Points.Count == 0 && _box == null)
+            {
+                HoverHandle = FindHandle(_mouse);
+            }
+
+            // 範囲の端の上では、道路をつかんだり引いたりしない。
+            if (_aim != null && _box == null && HoverHandle == null)
             {
                 Snap = SnapTo(_aim);
                 Hover = Points.Count == 0 ? RoadGripFinder.Find(_component.Index, _aim, Selection) : null;
@@ -226,6 +245,11 @@ namespace RoadGenerator.UnityEditorTools
 
             Undo.IncrementCurrentGroup();
             Undo.RecordObject(_component, undoName);
+            if (RoadNetworkMenu.LacksObjects(_component, preview.Network))
+            {
+                RoadNetworkMenu.FillObjects(_component);
+            }
+
             _component.Edit(edit);
             Tidier.Cancel();
             PrefabUtility.RecordPrefabInstancePropertyModifications(_component);
@@ -264,6 +288,7 @@ namespace RoadGenerator.UnityEditorTools
 
             _pressControl = 0;
             _pressGrip = null;
+            _pressHandle = null;
             _box = null;
 
             // スクリプトの読み込み直しのあとは、道具が始まる前に呼ばれることがある。
@@ -284,6 +309,7 @@ namespace RoadGenerator.UnityEditorTools
                 return;
             }
 
+            _mouse = input.mousePosition;
             _aim = SceneAim.Read(_component, input.mousePosition);
             if (_aim != null)
             {
@@ -303,6 +329,7 @@ namespace RoadGenerator.UnityEditorTools
                         ? RoadGripFinder.Find(_component.Index, _aim, Selection)
                         : null;
                     _isShiftPress = input.shift;
+                    _pressHandle = Points.Count == 0 && !input.shift ? FindHandle(input.mousePosition) : null;
                     input.Use();
                     break;
                 case EventType.MouseDrag when GUIUtility.hotControl == control && Points.Count == 0:
@@ -358,9 +385,15 @@ namespace RoadGenerator.UnityEditorTools
                 {
                     _box = new SelectionBox(_pressPosition);
                 }
+                else if (_pressHandle != null)
+                {
+                    _grabber = _rangeGrabber;
+                    _rangeGrabber.Begin(_pressHandle, _pressPosition);
+                }
                 else if (_pressGrip != null)
                 {
-                    _grabber.Begin(_pressGrip, _pressPosition);
+                    _grabber = _roadGrabber;
+                    _roadGrabber.Begin(_pressGrip, _pressPosition);
                 }
             }
 
@@ -374,10 +407,20 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
+        /// <summary>マウスが指している、選んだ範囲の端。なければ null。</summary>
+        private RangeHandle FindHandle(Vector2 mouse) => RangeEditing.HandlesOf(_component.Index, Selection)
+            .Where(handle => SceneAim.IsOn(_component, handle.Position, mouse))
+            .OrderBy(handle => SceneAim.PixelsTo(_component, handle.Position, mouse)).FirstOrDefault();
+
         /// <summary>道路をクリックして選ぶ。</summary>
         /// <returns>選ぶ操作でなければ false。</returns>
         private bool TryClickToSelect()
         {
+            if (_pressHandle != null)
+            {
+                return true;
+            }
+
             if (_pressGrip == null)
             {
                 return false;
@@ -435,7 +478,9 @@ namespace RoadGenerator.UnityEditorTools
             if (grip != null)
             {
                 input.Use();
-                RoadMenu.Show(this, grip);
+                Vec3 place = _component.Index.TryPick(_aim.Ray, out RoadHit hit)
+                    ? _aim.Ray.PointAt(hit.RayDistance) : grip.Position;
+                RoadMenu.Show(this, grip, place);
             }
         }
 
@@ -591,6 +636,14 @@ namespace RoadGenerator.UnityEditorTools
             if (Selection.IsEmpty)
             {
                 Notify("消す道路や角を選んでください");
+                return;
+            }
+
+            int range = Selection.RangeIndex;
+            if (range >= 0)
+            {
+                int road = Selection.RoadIds.First();
+                Commit("場所ごとの変更を消す", editor => editor.RemoveRange(road, range));
                 return;
             }
 

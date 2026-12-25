@@ -38,6 +38,31 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(all, Is.Unique);
         }
 
+        [TestCase(RoadObjectKind.StreetTree, 6)]
+        [TestCase(RoadObjectKind.StreetLight, 8)]
+        public void StandardObjects_AreSimpleAndFit(RoadObjectKind kind, float height)
+        {
+            var set = AssetDatabase.LoadAssetAtPath<RoadObjectSet>(Standard + "RoadObjectSet.asset");
+            GameObject model = set.For(kind);
+            Mesh[] meshes = model.GetComponentsInChildren<MeshFilter>().Select(part => part.sharedMesh).ToArray();
+            Vector3[] vertices = meshes.SelectMany(mesh => mesh.vertices).ToArray();
+
+            Assert.That(meshes.Sum(mesh => mesh.triangles.Length / 3), Is.LessThanOrEqualTo(300));
+            Assert.That(model.GetComponentInChildren<LODGroup>(), Is.Not.Null);
+            Assert.That(model.GetComponentsInChildren<Collider>(), Has.Length.EqualTo(1));
+            Assert.That(
+                model.GetComponentsInChildren<Renderer>().SelectMany(part => part.sharedMaterials),
+                Has.All.Not.Null);
+            Assert.That(vertices.Max(vertex => vertex.y), Is.EqualTo(height).Within(0.01f));
+            Assert.That(vertices.Min(vertex => vertex.y), Is.EqualTo(-0.5f).Within(0.01f));
+
+            // 歩道の上は2.5 mまで、車道の上は4.5 mまで空ける（道路構造令12条）。
+            Assert.That(vertices.Where(vertex => vertex.y < 2.5f).Max(Width), Is.LessThan(0.3f));
+            Assert.That(vertices.Where(vertex => vertex.y < 4.5f).Max(Width), Is.LessThanOrEqualTo(0.75f));
+
+            static float Width(Vector3 vertex) => new Vector2(vertex.x, vertex.z).magnitude;
+        }
+
         [Test]
         public void Find_SkipsEmptySlots_AndPrefersTheFirst()
         {

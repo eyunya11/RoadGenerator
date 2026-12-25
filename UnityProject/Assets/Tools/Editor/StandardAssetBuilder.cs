@@ -9,12 +9,12 @@ using UnityEngine;
 namespace RoadGenerator.DevTools
 {
     /// <summary>
-    /// パッケージに付ける種類と材質を作る。Coreの標準の種類を変えたら、もう一度実行する。
+    /// パッケージに付ける種類、材質、置く物のモデルを作る。Coreの標準の種類を変えたら、もう一度実行する。
     /// すでにあるファイルは中身だけを直すので、シーンからの参照は切れない。
     /// </summary>
     public static class StandardAssetBuilder
     {
-        private const string Root = "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard";
+        internal const string Root = "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard";
 
         public static void Build()
         {
@@ -34,18 +34,12 @@ namespace RoadGenerator.DevTools
             var fields = new SerializedObject(materials);
             foreach (string name in Enum.GetNames(typeof(SurfaceKind)).Append("Missing"))
             {
-                Material material = Load(
-                    $"{Root}/Materials/{name}.mat",
-                    () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
-                ColorUtility.TryParseHtmlString(ColorOf(name), out Color color);
-                material.SetColor("_BaseColor", color);
-                material.SetFloat("_Smoothness", 0.1f);
-                EditorUtility.SetDirty(material);
                 fields.FindProperty("_" + char.ToLowerInvariant(name[0]) + name.Substring(1)).objectReferenceValue =
-                    material;
+                    LoadMaterial($"{Root}/Materials/{name}.mat", ColorOf(name));
             }
 
             fields.ApplyModifiedPropertiesWithoutUndo();
+            StandardObjectBuilder.Build();
             AssetDatabase.SaveAssets();
         }
 
@@ -63,7 +57,17 @@ namespace RoadGenerator.DevTools
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
 
-        private static T Load<T>(string path, Func<T> create)
+        internal static Material LoadMaterial(string path, string htmlColor)
+        {
+            Material material = Load(path, () => new Material(Shader.Find("Universal Render Pipeline/Lit")));
+            ColorUtility.TryParseHtmlString(htmlColor, out Color color);
+            material.SetColor("_BaseColor", color);
+            material.SetFloat("_Smoothness", 0.1f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        internal static T Load<T>(string path, Func<T> create)
             where T : UnityEngine.Object
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
