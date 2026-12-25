@@ -11,6 +11,21 @@ namespace RoadGenerator.Core
         /// <summary>停止線と、横断歩道か交わる道路との間。</summary>
         public const double StopLineGap = 2;
 
+        /// <summary>交わる道路の車道の縁と、横断歩道との間。</summary>
+        public const double CrosswalkGap = 3;
+
+        /// <summary>いちばん外の線から、口まで。</summary>
+        public const double MouthMargin = 0.3;
+
+        /// <summary>停止線と、「止まれ」の文字との間。</summary>
+        public const double TextGap = 2;
+
+        /// <summary>「止まれ」の3文字の、道路に沿った長さ。</summary>
+        public const double TextLength = 3 * LetterLength + 2 * LetterGap;
+
+        public const double LetterLength = 2.4;
+        public const double LetterGap = 1;
+
         private const double CrosswalkWidth = 4;
         private const double NarrowCrosswalkWidth = 3;
 

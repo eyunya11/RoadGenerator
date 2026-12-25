@@ -36,6 +36,8 @@ namespace RoadGenerator.Core
 
         public double End { get; }
 
+        public RoadSection Section => _section;
+
         /// <summary>区間の真ん中の断面。</summary>
         public SectionProfile Middle { get; }
 

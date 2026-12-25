@@ -57,6 +57,12 @@ namespace RoadGenerator.Core
                 yield return At(junction.Position, RoadWarningKind.SteepJunction, grade, SteepestGrade);
             }
 
+            foreach (JunctionMouth mouth in junction.Mouths.Where(mouth => mouth.Layout.IsReduced))
+            {
+                Vec3 position = index.Shape(mouth.RoadId).PointAt(mouth.Distance).Position;
+                yield return At(position, RoadWarningKind.NoRoomForEquipment, 0, 0);
+            }
+
             foreach (JunctionCorner corner in junction.Corners.Where(corner => corner.IsShortened))
             {
                 yield return At(new Vec3(corner.Position, junction.Position.Y), RoadWarningKind.ShortCorner, 0, 0);

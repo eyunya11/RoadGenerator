@@ -7,10 +7,10 @@ namespace RoadGenerator.Core.Tests
 {
     public class JunctionFinderTests : JunctionFixture
     {
-        [TestCase(City, City, 90, 12.57, 12.57, 0.01)]
-        [TestCase(Avenue, City, 90, 12.57, 18.32, 0.01)]
+        [TestCase(City, City, 90, 13.25, 13.25, 0.01)]
+        [TestCase(Avenue, City, 90, 13.25, 18.32, 0.01)]
         [TestCase(City, Residential, 90, 6.12, 7.62, 0.01)]
-        [TestCase(Rural, Narrow, 90, 3.62, 5.62, 0.01)]
+        [TestCase(Rural, Narrow, 90, 3.62, 6.25, 0.01)]
         [TestCase(City, City, 60, 19.5, 19.5, 0.05)]
         public void Mouths_AreAtTheEndOfTheCorners(
             string first, string second, double degrees, double firstMouth, double secondMouth, double within)

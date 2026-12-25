@@ -37,9 +37,31 @@ namespace RoadGenerator.Core
 
                 if (known.Count == count)
                 {
+                    FitTexts(found, clusters);
                     return found.Select(cluster => cluster.Solved.Junction)
                         .Where(junction => junction != null && junction.RoadIds.Any(wanted.Contains))
                         .OrderBy(junction => junction.Id).ToArray();
+                }
+            }
+        }
+
+        /// <summary>「止まれ」の文字が、隣の交差点の口までに入らなければ、書くのをやめる。</summary>
+        private static void FitTexts(IEnumerable<Cluster> found, IReadOnlyCollection<Cluster> clusters)
+        {
+            foreach (Cluster cluster in found)
+            {
+                foreach (JunctionArm mouth in cluster.Solved.Mouths.Where(mouth => mouth.Next != null))
+                {
+                    Cluster other = clusters.FirstOrDefault(item => item.Places.Contains(mouth.Next.Place));
+                    JunctionArm facing = other?.Solved.Mouths.FirstOrDefault(
+                        arm => arm.Pass == mouth.Next && arm.Sign == -mouth.Sign);
+                    if (facing != null)
+                    {
+                        double end = other.Solved.MouthDistance(facing);
+                        MouthLayout layout = cluster.Solved.LayoutOf(mouth);
+                        layout.FitText(layout.SharesTextLane(other.Solved.LayoutOf(facing))
+                            ? (cluster.Solved.MouthDistance(mouth) + end) / 2 : end);
+                    }
                 }
             }
         }
@@ -83,7 +105,7 @@ namespace RoadGenerator.Core
         {
             foreach (JunctionArm mouth in cluster.Solved.Mouths)
             {
-                JunctionPass next = mouth.Sign > 0 ? mouth.Pass.Next : mouth.Pass.Previous;
+                JunctionPass next = mouth.Next;
                 if (next == null || !owners.TryGetValue(next.Place, out other))
                 {
                     continue;

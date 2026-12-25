@@ -41,5 +41,8 @@ namespace RoadGenerator.Core
 
         /// <summary>交わる所で、2本の道路の高さが合わなかった。値は高さの差（m）。</summary>
         HeightMismatch,
+
+        /// <summary>道路が短く、横断歩道か停止線か「止まれ」の文字が入らない。</summary>
+        NoRoomForEquipment,
     }
 }

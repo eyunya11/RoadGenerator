@@ -37,15 +37,5 @@ namespace RoadGenerator.Core.Tests
             Assert.That(JunctionRules.CornerLength(first, second), Is.EqualTo(expected));
             Assert.That(JunctionRules.CornerLength(second, first), Is.EqualTo(expected));
         }
-
-        [TestCase(true, "city-avenue", "city-avenue", "city-two-lane", "city-two-lane")]
-        [TestCase(true, "city-avenue", "city-avenue", "rural-two-lane")]
-        [TestCase(false, "city-avenue", "city-avenue", "residential", "residential")]
-        [TestCase(false, "rural-two-lane", "rural-two-lane", "rural-two-lane")]
-        public void Median_IsCutWhereSignalsStand(bool expected, params string[] mouths)
-        {
-            IReadOnlyList<RoadType> types = mouths.Select(TestRoads.Type).ToArray();
-            Assert.That(JunctionRules.CutsMedian(types), Is.EqualTo(expected));
-        }
     }
 }

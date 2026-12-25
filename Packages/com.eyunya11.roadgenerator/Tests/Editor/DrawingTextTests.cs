@@ -52,6 +52,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
         [TestCase(RoadWarningKind.LowClearance, 3.2, 4.5, "上の道路との間が 3.2 m しかない（目安は4.5 m）")]
         [TestCase(RoadWarningKind.ShortCorner, 0, 0, "道路が短く、角を小さくした")]
         [TestCase(RoadWarningKind.HeightMismatch, 0.12, 0, "交わる道路の高さが 0.12 m ずれている")]
+        [TestCase(RoadWarningKind.NoRoomForEquipment, 0, 0, "道路が短く、横断歩道、停止線、「止まれ」の一部が入らない")]
         public void JunctionWarnings_ShowTheNumbers(RoadWarningKind kind, double value, double limit, string text) =>
             Assert.That(DrawingText.Warning(new RoadWarning(kind, 0, value, limit)), Is.EqualTo(text));
 

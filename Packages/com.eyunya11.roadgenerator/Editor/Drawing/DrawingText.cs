@@ -174,6 +174,7 @@ namespace RoadGenerator.UnityEditorTools
                 $"上の道路との間が {warning.Value:F1} m しかない（目安は{warning.Limit:F1} m）",
             RoadWarningKind.ShortCorner => "道路が短く、角を小さくした",
             RoadWarningKind.HeightMismatch => $"交わる道路の高さが {warning.Value:F2} m ずれている",
+            RoadWarningKind.NoRoomForEquipment => "道路が短く、横断歩道、停止線、「止まれ」の一部が入らない",
             _ => "",
         };
 

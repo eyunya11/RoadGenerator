@@ -163,10 +163,19 @@ namespace RoadGenerator.Core.Tests
 
         [TestCase(Residential, true)]
         [TestCase(City, false)]
-        public void Median_RunsThroughOnlySmallJunctions(string side, bool isThrough)
+        public void Median_RunsThroughOnlySmallJunctions(string side, bool isThrough) =>
+            CheckMedian(side, isThrough, JunctionControl.Auto);
+
+        [TestCase(Residential, false, JunctionControl.Signal)]
+        [TestCase(City, true, JunctionControl.Stop)]
+        public void Median_FollowsTheChosenControl(string side, bool isThrough, JunctionControl control) =>
+            CheckMedian(side, isThrough, control);
+
+        private void CheckMedian(string side, bool isThrough, JunctionControl control)
         {
             AddThrough(Avenue, 0);
             AddThrough(side, 90);
+            Editor.SetJunctionControl(Network.Crossings.Single().Id, control);
             RoadMesh mesh = Build(FindOne(), MeshQuality.Realistic);
             Assert.That(Points(mesh, SurfaceKind.Median).Any(), Is.EqualTo(isThrough));
             if (!isThrough)

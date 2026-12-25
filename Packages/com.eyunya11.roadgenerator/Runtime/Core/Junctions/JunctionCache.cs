@@ -39,7 +39,7 @@ namespace RoadGenerator.Core
             string key = string.Join(";", places.OrderBy(place => place.Ids[0]).Select(KeyOf));
             if (!_solved.TryGetValue(key, out SolvedJunction solved))
             {
-                solved = new SolvedJunction(places, links, FindRoad);
+                solved = new SolvedJunction(places, links, FindRoad, _index.Network.JunctionEdits);
                 _solved[key] = solved;
             }
 

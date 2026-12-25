@@ -8,7 +8,7 @@ namespace RoadGenerator.Core
         internal Junction(
             JunctionOutline outline, IReadOnlyList<int> placeIds, IReadOnlyList<int> roadIds,
             IReadOnlyList<JunctionMouth> mouths, IReadOnlyList<JunctionCorner> corners,
-            IReadOnlyList<(int RoadId, RoadGap Gap)> gaps, Vec3 position, bool cutsMedian)
+            IReadOnlyList<(int RoadId, RoadGap Gap)> gaps, Vec3 position, JunctionControl control)
         {
             Outline = outline;
             PlaceIds = placeIds;
@@ -17,7 +17,7 @@ namespace RoadGenerator.Core
             Corners = corners;
             Gaps = gaps;
             Position = position;
-            CutsMedian = cutsMedian;
+            Control = control;
         }
 
         /// <summary>含まれる点と交わりの、いちばん小さい番号。</summary>
@@ -41,8 +41,11 @@ namespace RoadGenerator.Core
         /// <summary><see cref="Id"/> の点か交わりの位置。</summary>
         public Vec3 Position { get; }
 
+        /// <summary>優先の決め方。<see cref="JunctionControl.Auto"/> にはならない。</summary>
+        public JunctionControl Control { get; }
+
         /// <summary>中央分離帯を、交差点の中で切るか。</summary>
-        public bool CutsMedian { get; }
+        internal bool CutsMedian => Control == JunctionControl.Signal;
 
         /// <summary>車道の外周。</summary>
         internal JunctionOutline Outline { get; }

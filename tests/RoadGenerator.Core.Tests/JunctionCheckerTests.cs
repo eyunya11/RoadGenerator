@@ -141,6 +141,20 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [TestCase(12, true)]
+        [TestCase(14, false)]
+        public void NoRoomForEquipment(double length, bool isWarned)
+        {
+            AddThrough(City, 0);
+            Add(City, (-100, 0, 0), (length, 0, 0));
+            PlacedWarning[] warnings = Find(RoadWarningKind.NoRoomForEquipment);
+            Assert.That(warnings, Has.Length.EqualTo(isWarned ? 1 : 0));
+            if (isWarned)
+            {
+                Assert.That(warnings[0].Position.X, Is.InRange(6, 12));
+            }
+        }
+
         [Test]
         public void OnlyTheGivenRoads_AreChecked()
         {

@@ -3,13 +3,14 @@ namespace RoadGenerator.Core
     /// <summary>交差点から出ていく道路1本分。</summary>
     public sealed class JunctionMouth
     {
-        internal JunctionMouth(int roadId, int placeId, bool leavesForward, double distance, bool isMain)
+        internal JunctionMouth(int roadId, int placeId, bool leavesForward, double distance, bool isMain, MouthLayout layout)
         {
             RoadId = roadId;
             PlaceId = placeId;
             LeavesForward = leavesForward;
             Distance = distance;
             IsMain = isMain;
+            Layout = layout;
         }
 
         public int RoadId { get; }
@@ -25,5 +26,8 @@ namespace RoadGenerator.Core
 
         /// <summary>主の道路の口か。</summary>
         public bool IsMain { get; }
+
+        /// <summary>設備とその場所。</summary>
+        public MouthLayout Layout { get; }
     }
 }
