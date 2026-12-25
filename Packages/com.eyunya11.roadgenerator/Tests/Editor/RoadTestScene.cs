@@ -43,8 +43,10 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         /// <summary>道路ごとの部品。</summary>
-        public static Transform[] Roads(Component component) =>
-            component.transform.Cast<Transform>().ToArray();
+        public static Transform[] Roads(Component component) => Parts(component, "道路");
+
+        /// <summary>交差点ごとの部品。</summary>
+        public static Transform[] Junctions(Component component) => Parts(component, "交差点");
 
         /// <summary>番号で選んだ道路の部品。仮の表示は選ばない。</summary>
         public static Transform Road(Component component, int id) =>
@@ -56,5 +58,8 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 .GetComponentInChildren<MeshFilter>(true).sharedMesh.bounds.size;
 
         public static LODGroup[] Chunks(Component component) => component.GetComponentsInChildren<LODGroup>(true);
+
+        private static Transform[] Parts(Component component, string name) => component.transform.Cast<Transform>()
+            .Where(part => part.name.StartsWith(name) || part.name.StartsWith("仮の" + name)).ToArray();
     }
 }

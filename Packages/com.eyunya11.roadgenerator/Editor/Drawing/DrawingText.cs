@@ -12,6 +12,9 @@ namespace RoadGenerator.UnityEditorTools
         private const double SmallestGrade = 0.001;
         private const double SamePoint = 0.01;
 
+        /// <summary>交差点になっていない重なりの印に、マウスを近づけたとき。</summary>
+        public const string Overlap = "重なり（右クリックで交差点にできる）";
+
         /// <summary>メニューや一覧に出す名前。Unityは半角の「/」を階層の区切りとして扱うので、全角にする。</summary>
         public static string InMenu(string name) => name?.Replace('/', '／');
 
@@ -160,8 +163,21 @@ namespace RoadGenerator.UnityEditorTools
             RoadWarningKind.Shortened => "直線が足りず半径を縮めた",
             RoadWarningKind.Pinched => "カーブの内側がとがっている",
             RoadWarningKind.Folded => "ほぼ真後ろへ折り返している",
+            RoadWarningKind.ManyMouths => $"道路が{warning.Value:F0}本集まっている（目安は{warning.Limit:F0}本まで）",
+            RoadWarningKind.SharpCrossing =>
+                $"交わる角度 {Degrees(warning.Value)}度 は目安の{Degrees(warning.Limit)}度より小さい",
+            RoadWarningKind.TooSharpCrossing =>
+                $"交わる角度が{Degrees(warning.Limit)}度より小さいので、交差点にしない",
+            RoadWarningKind.SteepJunction =>
+                $"交差点のそばの勾配 {warning.Value * 100:F1} % は目安の{warning.Limit * 100:F1} % より急",
+            RoadWarningKind.LowClearance =>
+                $"上の道路との間が {warning.Value:F1} m しかない（目安は{warning.Limit:F1} m）",
+            RoadWarningKind.ShortCorner => "道路が短く、角を小さくした",
+            RoadWarningKind.HeightMismatch => $"交わる道路の高さが {warning.Value:F2} m ずれている",
             _ => "",
         };
+
+        private static string Degrees(double radians) => $"{radians * 180 / Math.PI:F0}";
 
         public static string Slope(SlopeKind kind) => kind switch
         {

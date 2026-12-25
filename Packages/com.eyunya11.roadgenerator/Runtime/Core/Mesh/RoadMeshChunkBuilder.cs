@@ -20,6 +20,14 @@ namespace RoadGenerator.Core
         private int[] _lastSurfaces = Array.Empty<int>();
         private int[] _lastVertices = Array.Empty<int>();
 
+        private readonly bool _isPlanar;
+
+        /// <param name="isPlanar">路面と歩道の模様を、道路に沿わせずに、上から見た位置で決めるか。</param>
+        public RoadMeshChunkBuilder(bool isPlanar = false)
+        {
+            _isPlanar = isPlanar;
+        }
+
         /// <summary>次の面を、直前の面とは別の頂点で張り始める。</summary>
         public void Break()
         {
@@ -27,7 +35,7 @@ namespace RoadGenerator.Core
         }
 
         /// <summary>2つの断面の間に面を張る。</summary>
-        public void AddSpan(RoadFrame from, SectionProfile fromProfile, RoadFrame to, SectionProfile toProfile)
+        public void AddSpan(RoadFrame from, StripProfile fromProfile, RoadFrame to, StripProfile toProfile)
         {
             int count = fromProfile.Strips.Count;
             if (_lastSurfaces.Length != count)
@@ -61,13 +69,13 @@ namespace RoadGenerator.Core
 
         /// <summary>断面の切り口をふさぐ。</summary>
         /// <param name="isForward">進む向きを表にするか。</param>
-        public void AddCap(RoadFrame frame, SectionProfile profile, bool isForward)
+        public void AddCap(RoadFrame frame, StripProfile profile, bool isForward)
         {
             RoadMeshPartBuilder part = _parts[(int)SurfaceKind.Side];
             double sign = isForward ? 1 : -1;
             var normal = new Vec3(frame.Direction * sign, 0);
-            double left = profile.Layout.LeftWidth;
-            double width = left + profile.Layout.RightWidth;
+            double left = profile.LeftOffset;
+            double width = left - profile.RightOffset;
             foreach (SectionStrip strip in profile.Strips)
             {
                 if (strip.LeftOffset - strip.RightOffset <= Tolerance)
@@ -104,12 +112,39 @@ namespace RoadGenerator.Core
                 part.AddVertex(frame.At(offset, height), normal, offset, height);
         }
 
+        /// <summary>三角形に分けた路面を足す。向きは頂点でならす。</summary>
+        public void AddRoadSurface(IReadOnlyList<Vec3> points, IReadOnlyList<int> triangles)
+        {
+            var normals = new Vec3[points.Count];
+            for (int i = 0; i < triangles.Count; i += 3)
+            {
+                Vec3 a = points[triangles[i]];
+                Vec3 normal = Vec3.Cross(points[triangles[i + 1]] - a, points[triangles[i + 2]] - a);
+                for (int k = 0; k < 3; k++)
+                {
+                    normals[triangles[i + k]] += normal;
+                }
+            }
+
+            RoadMeshPartBuilder part = _parts[(int)SurfaceKind.Asphalt];
+            int[] ids = points.Select((point, i) =>
+            {
+                double length = normals[i].Length;
+                Vec3 normal = length > 0 ? normals[i] * (1 / length) : new Vec3(0, 1, 0);
+                return part.AddVertex(point, normal, point.X, point.Z);
+            }).ToArray();
+            for (int i = 0; i < triangles.Count; i += 3)
+            {
+                part.AddTriangle(ids[triangles[i]], ids[triangles[i + 1]], ids[triangles[i + 2]]);
+            }
+        }
+
         public IReadOnlyList<RoadMeshPart> Build() =>
             _parts.Select(part => part.Build()).Where(part => part != null).ToArray();
 
         /// <summary>切り口の縦の辺を、下から上へ足す。同じ位置にある段差の角も、点として入れる。</summary>
         private static void AddSide(
-            List<(double Offset, double Height)> outline, SectionProfile profile,
+            List<(double Offset, double Height)> outline, StripProfile profile,
             double offset, double bottom, double top)
         {
             var heights = new List<double> { bottom, top };
@@ -141,10 +176,13 @@ namespace RoadGenerator.Core
             double rightU = isUpright
                 ? strip.LeftOffset - Math.Abs(strip.LeftHeight - strip.RightHeight)
                 : strip.RightOffset;
-            _lastVertices[index * 2] = part.AddVertex(
-                frame.At(strip.LeftOffset, strip.LeftHeight), normal, strip.LeftOffset, frame.Distance);
-            _lastVertices[index * 2 + 1] = part.AddVertex(
-                frame.At(strip.RightOffset, strip.RightHeight), normal, rightU, frame.Distance);
+            _lastVertices[index * 2] = Add(frame.At(strip.LeftOffset, strip.LeftHeight), strip.LeftOffset);
+            _lastVertices[index * 2 + 1] = Add(frame.At(strip.RightOffset, strip.RightHeight), rightU);
+
+            int Add(Vec3 position, double u) =>
+                _isPlanar && (strip.Surface == SurfaceKind.Asphalt || strip.Surface == SurfaceKind.Sidewalk)
+                    ? part.AddVertex(position, normal, position.X, position.Z)
+                    : part.AddVertex(position, normal, u, frame.Distance);
         }
     }
 }

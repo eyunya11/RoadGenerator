@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEditor.EditorTools;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace RoadGenerator.UnityEditorTools.Tests
 {
@@ -73,6 +74,16 @@ namespace RoadGenerator.UnityEditorTools.Tests
         {
             Pull(from, to, modifiers);
             Input.Release(to, modifiers);
+        }
+
+        /// <summary>画面に並び終わっていないボタンも押せる。</summary>
+        protected static void Click(Button button)
+        {
+            using (var submit = NavigationSubmitEvent.GetPooled())
+            {
+                submit.target = button;
+                button.SendEvent(submit);
+            }
         }
 
         protected int PreviewCount() =>

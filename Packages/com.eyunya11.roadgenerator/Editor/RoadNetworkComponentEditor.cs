@@ -30,6 +30,14 @@ namespace RoadGenerator.UnityEditorTools
             PrefabUtility.RecordPrefabInstancePropertyModifications(component);
         }
 
+        /// <summary>前からあった重なりを、すべて交差点にする。Ctrl+Zで戻せる。</summary>
+        public static void AddCrossings(RoadNetworkComponent component)
+        {
+            Undo.RecordObject(component, JunctionMenu.AddOverlaps);
+            component.Edit(editor => editor.AddCrossings(component.Network.Roads.Select(road => road.Id).ToArray()));
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+        }
+
         /// <summary>道路を引く道具に切り替える。</summary>
         public static void StartDrawing(RoadNetworkComponent component)
         {
@@ -54,6 +62,8 @@ namespace RoadGenerator.UnityEditorTools
             root.Add(draw);
             root.Add(count);
             root.Add(problems);
+            var overlaps = new HelpBox("", HelpBoxMessageType.Info) { name = "Overlaps" };
+            var addCrossings = new Button { text = "すべて交差点にする" };
             var noModels = new HelpBox(
                 "「置く物のモデル」が空なので、街路樹や街灯が出ません。", HelpBoxMessageType.Warning) { name = "NoModels" };
             noModels.Add(new Button(() =>
@@ -62,6 +72,13 @@ namespace RoadGenerator.UnityEditorTools
                 Refresh();
             }) { text = "付属のモデルを入れる" });
             root.Add(noModels);
+            addCrossings.clicked += () =>
+            {
+                AddCrossings(component);
+                Refresh();
+            };
+            overlaps.Add(addCrossings);
+            root.Add(overlaps);
             Refresh();
             root.schedule.Execute(Refresh).Every(RefreshInterval);
 
@@ -97,6 +114,10 @@ namespace RoadGenerator.UnityEditorTools
                 count.text = $"道路: {component.Network.Roads.Count} 本";
                 noModels.style.display = component.CanEdit && RoadNetworkMenu.LacksObjects(component, component.Network)
                     ? DisplayStyle.Flex : DisplayStyle.None;
+                int overlapCount = component.Index.Overlaps.Count;
+                overlaps.text = $"交差点になっていない重なりが {overlapCount}か所あります";
+                overlaps.style.display = overlapCount > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                addCrossings.SetEnabled(component.CanEdit && !EditorUtility.IsPersistent(component));
                 problems.text = string.Join("\n", component.Problems.Select(ProblemText.For));
                 problems.style.display = component.Problems.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }

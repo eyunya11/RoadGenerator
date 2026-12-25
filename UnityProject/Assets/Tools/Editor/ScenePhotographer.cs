@@ -32,6 +32,7 @@ namespace RoadGenerator.DevTools
             Take("15-tree-lined", new Vector3(190, 9, -16), new Vector3(190, 1, 40));
             Take("16-sidewalk", new Vector3(180.4f, 1.6f, 14), new Vector3(181.5f, 2.6f, 40));
             Take("17-tree-lined-far", new Vector3(90, 70, -60), new Vector3(210, 0, 130));
+            TakeJunctions();
             component.Quality = MeshQuality.Simple;
             TakeStreet("6-street-simple");
             component.Quality = MeshQuality.Realistic;
@@ -39,11 +40,53 @@ namespace RoadGenerator.DevTools
             TakeDrawing(component, "8-parallel", true);
             TakeEditing(component, "9-editing");
             TakeTidying(component, "10-tidying");
+            TakeCrossing(component, "28-crossing");
             component.EndPreview();
+            TakeOverlaps(component, "29-overlaps");
             TakeRanges(component);
             TakeOneSided(component, "11-one-sided");
             TakeWindow(component, "12-window-standard", "city-two-lane");
             TakeWindow(component, "13-window-median", "city-avenue");
+        }
+
+        /// <summary>交差点の見本を、上からと、歩道に立った目の高さから撮る。</summary>
+        private static void TakeJunctions()
+        {
+            string[] names = { "cross", "tee", "slanted", "five-ends", "overpass", "near", "rural" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                var center = new Vector3(i * SampleSceneBuilder.JunctionSpacing, 0, SampleSceneBuilder.JunctionLine);
+                Take($"{21 + i}-{names[i]}-top", center + new Vector3(0, 42, -4), center);
+                Take($"{21 + i}-{names[i]}-eye", center + new Vector3(-15, 1.6f, -17), center + new Vector3(2, 0, 2));
+            }
+        }
+
+        /// <summary>5本の道路を横切って引いている途中を撮る。</summary>
+        private static void TakeCrossing(RoadNetworkComponent component, string name)
+        {
+            var draft = new RoadDraft { TypeId = "city-two-lane" };
+            draft.Points.Add(new Vec3(-25, 0, 60));
+            DrawingPreview preview = RoadDrawing.Preview(
+                component.Network, component.TypeSource, draft, new Vec3(140, 0, 60));
+            component.ShowPreview(preview.Network, preview.ChangedRoadIds);
+            Take(name, new Vector3(60, 60, -5), new Vector3(60, 0, 62));
+        }
+
+        /// <summary>交わりを記録する前のデータで、重なりの印を撮る。</summary>
+        private static void TakeOverlaps(RoadNetworkComponent component, string name)
+        {
+            component.Network.Crossings.Clear();
+            component.RebuildAll();
+            var view = EditorWindow.GetWindow<SceneView>();
+            Selection.activeGameObject = component.gameObject;
+            ActiveEditorTracker.sharedTracker.ForceRebuild();
+            ToolManager.SetActiveTool<RoadDrawingTool>();
+            view.position = new Rect(50, 50, 1300, 860);
+            view.LookAt(
+                new Vector3(80, 0, SampleSceneBuilder.JunctionLine), Quaternion.Euler(60, 0, 0), 70, false, true);
+            TakePicture(view, name, 1300, 880);
+            ToolManager.RestorePreviousPersistentTool();
+            Selection.activeObject = null;
         }
 
         /// <summary>縁石なし、歩道なし、オレンジの中央線の範囲と、範囲を選んでいるときの画面を撮る。</summary>

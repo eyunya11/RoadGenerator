@@ -43,6 +43,18 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 Is.EqualTo("勾配 9.0 % は目安の 7 % より急"));
         }
 
+        [TestCase(RoadWarningKind.ManyMouths, 5, 4, "道路が5本集まっている（目安は4本まで）")]
+        [TestCase(RoadWarningKind.SharpCrossing, 45 * Math.PI / 180, Math.PI / 3,
+            "交わる角度 45度 は目安の60度より小さい")]
+        [TestCase(RoadWarningKind.TooSharpCrossing, 0, 15 * Math.PI / 180,
+            "交わる角度が15度より小さいので、交差点にしない")]
+        [TestCase(RoadWarningKind.SteepJunction, 0.04, 0.025, "交差点のそばの勾配 4.0 % は目安の2.5 % より急")]
+        [TestCase(RoadWarningKind.LowClearance, 3.2, 4.5, "上の道路との間が 3.2 m しかない（目安は4.5 m）")]
+        [TestCase(RoadWarningKind.ShortCorner, 0, 0, "道路が短く、角を小さくした")]
+        [TestCase(RoadWarningKind.HeightMismatch, 0.12, 0, "交わる道路の高さが 0.12 m ずれている")]
+        public void JunctionWarnings_ShowTheNumbers(RoadWarningKind kind, double value, double limit, string text) =>
+            Assert.That(DrawingText.Warning(new RoadWarning(kind, 0, value, limit)), Is.EqualTo(text));
+
         [Test]
         public void Label_ShowsWhatMatters()
         {

@@ -36,10 +36,9 @@ namespace RoadGenerator.Core
             preview.Error = Add(editor, draft, draft.Points.Append(aim).ToList()).Error;
             preview.ChangedRoadIds = editor.ChangedRoadIds;
 
-            var warnings = new List<PlacedWarning>();
-            foreach ((Road road, RoadShape shape) in RoadEditing.ShapesOf(preview.Network, types, editor.ChangedRoadIds))
+            var index = new RoadIndex(preview.Network, types);
+            foreach (RoadShape shape in editor.ChangedRoadIds.Select(index.Shape).Where(shape => shape != null))
             {
-                warnings.AddRange(PlacedWarning.Find(shape, types.Find(road.TypeId)));
                 if (draft.Points.Count > 0)
                 {
                     Vec2 last = draft.Points[draft.Points.Count - 1].Plan;
@@ -49,7 +48,7 @@ namespace RoadGenerator.Core
                 }
             }
 
-            preview.Warnings = warnings;
+            preview.Warnings = PlacedWarning.Find(index, editor.ChangedRoadIds);
             return preview;
         }
 

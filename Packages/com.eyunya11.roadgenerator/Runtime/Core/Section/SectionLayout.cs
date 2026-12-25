@@ -66,6 +66,8 @@ namespace RoadGenerator.Core
             }
 
             BandEdges = edges;
+            CarriagewayHalf = half;
+            Median = median < 0 ? ((double, double)?)null : (edges[median], edges[median + 1]);
             LeftWidth = edges[from];
             RightWidth = -edges[to + 1];
             int leftWalk = bands.FindLastIndex(first, first - from + 1, band => band.Kind == BandKind.Sidewalk);
@@ -109,6 +111,12 @@ namespace RoadGenerator.Core
 
         /// <summary>中心線から、右の歩道の車道側の端までの幅。歩道がなければ <see cref="RightWidth"/>。</summary>
         internal double RightWalkEdge { get; }
+
+        /// <summary>路肩と分離帯を含む、車道の幅の半分。</summary>
+        internal double CarriagewayHalf { get; }
+
+        /// <summary>中央分離帯の、左と右の端の位置。</summary>
+        internal (double Left, double Right)? Median { get; }
 
         /// <summary>帯の境目の位置。左から順に、帯の数より1つ多い。</summary>
         public IReadOnlyList<double> BandEdges { get; }

@@ -18,10 +18,16 @@ namespace RoadGenerator.Core
         /// <param name="curveError">道路の端と、分けたあとの直線との離れの上限。</param>
         /// <param name="required">必ず分ける距離。道路の外にあるものは使わない。</param>
         public static double[] Sample(
-            RoadShape shape, double curveError, double leftWidth, double rightWidth, IReadOnlyList<double> required)
+            RoadShape shape, double curveError, double leftWidth, double rightWidth, IReadOnlyList<double> required) =>
+            Sample(shape, curveError, leftWidth, rightWidth, required, 0, shape.Length);
+
+        /// <summary>道路の一部だけを分ける。</summary>
+        internal static double[] Sample(
+            RoadShape shape, double curveError, double leftWidth, double rightWidth, IReadOnlyList<double> required,
+            double from, double to)
         {
             double error = curveError >= SmallestError ? curveError : SmallestError;
-            var keys = new List<double> { 0, shape.Length };
+            var keys = new List<double> { from, to };
             keys.AddRange(required);
             keys.AddRange(shape.Heights.KeyDistances);
             foreach (PlanSegment segment in shape.Plan.Segments)
@@ -29,14 +35,14 @@ namespace RoadGenerator.Core
                 keys.Add(segment.StartDistance);
             }
 
-            keys.RemoveAll(key => !(key >= 0 && key <= shape.Length));
+            keys.RemoveAll(key => !(key >= from && key <= to));
             keys.Sort();
 
-            var distances = new List<double> { 0 };
+            var distances = new List<double> { from };
             foreach (double key in keys)
             {
                 double last = distances[distances.Count - 1];
-                if (key - last > SameDistance && (shape.Length - key > SameDistance || key == shape.Length))
+                if (key - last > SameDistance && (to - key > SameDistance || key == to))
                 {
                     Split(shape, error, leftWidth, rightWidth, last, key, 0, distances);
                     distances.Add(key);

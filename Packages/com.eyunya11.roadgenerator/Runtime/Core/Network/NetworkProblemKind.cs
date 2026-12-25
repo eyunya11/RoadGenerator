@@ -20,5 +20,11 @@ namespace RoadGenerator.Core
 
         /// <summary>点が付いている道路がない。</summary>
         MissingHostRoad,
+
+        /// <summary>交わる道路がない。その交わりは使わない。</summary>
+        MissingCrossingRoad,
+
+        /// <summary>交わりの場所が、道路の外にある。その交わりは使わない。</summary>
+        CrossingOffRoad,
     }
 }

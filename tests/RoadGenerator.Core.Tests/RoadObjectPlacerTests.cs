@@ -39,6 +39,19 @@ namespace RoadGenerator.Core.Tests
             Assert.That((trees[5].ToRoad - new Vec2(0, 1)).Length, Is.LessThan(1e-9));
         }
 
+        [TestCase(40, 60, 10, 30, 70, 90)]
+        [TestCase(32.1, 47.9, 10, 30, 50, 70, 90)]
+        [TestCase(31.9, 48.1, 10, 70, 90)]
+        [TestCase(0, 9, 30, 50, 70, 90)]
+        public void Trees_StayAwayFromTheMouths(double start, double end, params double[] expected)
+        {
+            IReadOnlyList<PlacedObject> trees = RoadObjectPlacer.Place(
+                TestRoads.Shape(_type, new Vec3(0, 0, 0), new Vec3(100, 0, 0)), _type, Array.Empty<RoadRange>(),
+                MeshQuality.Realistic, new[] { new RoadGap(start, end) });
+            AssertDistances(trees, RoadSide.Left, expected);
+            AssertDistances(trees, RoadSide.Right, expected);
+        }
+
         [Test]
         public void Lights_KeepAwayFromTheTrees()
         {

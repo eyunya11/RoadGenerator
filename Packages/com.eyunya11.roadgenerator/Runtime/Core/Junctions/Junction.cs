@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+
+namespace RoadGenerator.Core
+{
+    /// <summary>交差点。保存はせず、道路と交わりから毎回求める。</summary>
+    public sealed class Junction
+    {
+        internal Junction(
+            JunctionOutline outline, IReadOnlyList<int> placeIds, IReadOnlyList<int> roadIds,
+            IReadOnlyList<JunctionMouth> mouths, IReadOnlyList<JunctionCorner> corners,
+            IReadOnlyList<(int RoadId, RoadGap Gap)> gaps, Vec3 position, bool cutsMedian)
+        {
+            Outline = outline;
+            PlaceIds = placeIds;
+            RoadIds = roadIds;
+            Mouths = mouths;
+            Corners = corners;
+            Gaps = gaps;
+            Position = position;
+            CutsMedian = cutsMedian;
+        }
+
+        /// <summary>含まれる点と交わりの、いちばん小さい番号。</summary>
+        public int Id => PlaceIds[0];
+
+        /// <summary>含まれる点と交わりの番号。小さい順。</summary>
+        public IReadOnlyList<int> PlaceIds { get; }
+
+        /// <summary>関わる道路の番号。中にすっかり入った道路も含む。小さい順。</summary>
+        public IReadOnlyList<int> RoadIds { get; }
+
+        /// <summary>上から見て時計回り。</summary>
+        public IReadOnlyList<JunctionMouth> Mouths { get; }
+
+        /// <summary>同じ番号の口と、次の口の間。</summary>
+        public IReadOnlyList<JunctionCorner> Corners { get; }
+
+        /// <summary>道路のメッシュを切る区間。</summary>
+        public IReadOnlyList<(int RoadId, RoadGap Gap)> Gaps { get; }
+
+        /// <summary><see cref="Id"/> の点か交わりの位置。</summary>
+        public Vec3 Position { get; }
+
+        /// <summary>中央分離帯を、交差点の中で切るか。</summary>
+        public bool CutsMedian { get; }
+
+        /// <summary>車道の外周。</summary>
+        internal JunctionOutline Outline { get; }
+    }
+}

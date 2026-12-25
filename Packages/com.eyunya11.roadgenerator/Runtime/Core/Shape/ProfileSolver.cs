@@ -13,7 +13,13 @@ namespace RoadGenerator.Core
 
         public static HeightProfile Solve(
             PlanCurve plan, double startHeight, IReadOnlyList<RoadCorner> corners,
-            IReadOnlyList<RoadHeight> heights, double endHeight, DesignStandard standard)
+            IReadOnlyList<RoadHeight> heights, double endHeight, DesignStandard standard) =>
+            Solve(PointsOf(plan, startHeight, corners, heights, endHeight), standard);
+
+        /// <returns>距離の順。両端を含む。</returns>
+        internal static List<(double Distance, double Height)> PointsOf(
+            PlanCurve plan, double startHeight, IReadOnlyList<RoadCorner> corners,
+            IReadOnlyList<RoadHeight> heights, double endHeight)
         {
             var points = new List<(double Distance, double Height)> { (0, startHeight) };
             points.AddRange(plan.Corners.Select(
@@ -29,18 +35,22 @@ namespace RoadGenerator.Core
                 }
             }
 
-            return Solve(points, standard);
+            return points;
         }
 
         /// <param name="points">距離の順。両端を含む。</param>
-        internal static HeightProfile Solve(List<(double Distance, double Height)> points, DesignStandard standard)
+        /// <param name="fixedDistances">勾配が変わらなくても外さない点。なければ null。</param>
+        internal static HeightProfile Solve(
+            List<(double Distance, double Height)> points, DesignStandard standard,
+            ISet<double> fixedDistances = null)
         {
-            RemoveUnbent(points);
+            RemoveUnbent(points, fixedDistances);
             return Round(points, standard);
         }
 
         /// <summary>勾配が変わらない点を外す。残すと、隣の点を丸める長さが足りなくなる。</summary>
-        private static void RemoveUnbent(List<(double Distance, double Height)> points)
+        private static void RemoveUnbent(
+            List<(double Distance, double Height)> points, ISet<double> fixedDistances)
         {
             for (int i = 1; i < points.Count - 1;)
             {
@@ -49,7 +59,7 @@ namespace RoadGenerator.Core
                 bool isUnbent = before > ShortestLeg && after > ShortestLeg
                     && Math.Abs((points[i + 1].Height - points[i].Height) / after
                         - (points[i].Height - points[i - 1].Height) / before) < SameGrade;
-                if (isUnbent)
+                if (isUnbent && fixedDistances?.Contains(points[i].Distance) != true)
                 {
                     points.RemoveAt(i);
                 }

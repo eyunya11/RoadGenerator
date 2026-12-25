@@ -34,6 +34,22 @@ namespace RoadGenerator.Core
             return new Vec3(_position.Plan + Direction.Left() * inside, _position.Y + height);
         }
 
+        /// <summary>断面の上の点を、位置0にした場所。</summary>
+        /// <param name="side">逆を向くなら-1。</param>
+        public RoadFrame MoveTo(double offset, double height, int side)
+        {
+            double left = Math.Max(0, _leftLimit - offset);
+            double right = Math.Max(0, _rightLimit + offset);
+            return new RoadFrame(
+                Distance, At(offset, height), Direction * side, Grade * side,
+                side > 0 ? left : right, side > 0 ? right : left);
+        }
+
+        public RoadFrame WithDistance(double distance) =>
+            new RoadFrame(distance, _position, Direction, Grade, _leftLimit, _rightLimit);
+
+        public Vec3 Position => _position;
+
         /// <summary>断面の左の点から右の点へ張る面の、表の向き。</summary>
         public Vec3 Normal(double leftOffset, double leftHeight, double rightOffset, double rightHeight)
         {

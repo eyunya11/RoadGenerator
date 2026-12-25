@@ -22,12 +22,25 @@ namespace RoadGenerator.UnityEditorTools
                 formatListItemCallback = id => DrawingText.InMenu(NameOf(id)), formatSelectedValueCallback = NameOf,
             };
             var corners = new VisualElement();
+            var overlaps = new Button { name = "Overlaps" };
             var radius = new DoubleField("半径（m）") { isDelayed = true };
             corners.Add(radius);
             corners.Add(new Button(() => SetRadius(null)) { text = "半径をいつも最大にする" });
             root.Add(summary);
             root.Add(types);
             root.Add(corners);
+            overlaps.clicked += () =>
+            {
+                RoadDrawingTool tool = Tool();
+                if (tool != null)
+                {
+                    int[] roads = tool.Selection.RoadIds.ToArray();
+                    tool.Commit(JunctionMenu.AddOverlaps, editor => editor.AddCrossings(roads));
+                    tool.Refresh();
+                    Show();
+                }
+            };
+            root.Add(overlaps);
 
             types.RegisterValueChangedCallback(change =>
             {
@@ -92,6 +105,13 @@ namespace RoadGenerator.UnityEditorTools
                 types.choices = choices.Prepend("").ToList();
                 types.SetValueWithoutNotify("");
                 types.style.display = Display(choices.Count > 1);
+
+                int count = tool.Component.Index.Overlaps.Count(overlap =>
+                    tool.Selection.RoadIds.Contains(overlap.FirstRoadId)
+                    || tool.Selection.RoadIds.Contains(overlap.SecondRoadId));
+                overlaps.text = $"{JunctionMenu.AddOverlaps}（{count}か所）";
+                overlaps.SetEnabled(count > 0);
+                overlaps.style.display = Display(tool.Selection.RoadIds.Count > 0);
 
                 RoadCorner[] selected = CornersOf(tool)
                     .Select(point => tool.Component.Network.FindRoad(point.RoadId).Corners[point.CornerIndex]).ToArray();
