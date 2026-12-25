@@ -8,13 +8,17 @@ using UnityEngine.SceneManagement;
 
 namespace RoadGenerator.DevTools
 {
-    /// <summary>5種類の道路と並木道を並べた、見た目を確かめるためのシーンを作る。</summary>
+    /// <summary>5種類の道路、並木道、交差点を並べた、見た目を確かめるためのシーンを作る。</summary>
     public static class SampleSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/RoadTypes.unity";
 
         private static readonly float[] Positions = { 0, 40, 75, 100, 125, 150 };
         private const float TreeLinedPosition = 190;
+
+        /// <summary>交差点の見本の、並ぶ線と間隔（m）。</summary>
+        public const float JunctionLine = -150;
+        public const float JunctionSpacing = 80;
 
         public static void Build()
         {
@@ -41,6 +45,7 @@ namespace RoadGenerator.DevTools
                     treeLined, new RoadRange { End = 1000, Kind = RangeKind.Objects, Object = kind, IsOn = true }));
             }
 
+            AddJunctions(component);
             component.RebuildAll();
 
             GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
@@ -59,6 +64,41 @@ namespace RoadGenerator.DevTools
             {
                 new Vector3(x, 0, 0), new Vector3(x, 0, 120), new Vector3(x + 60, 0, 220), new Vector3(x + 60, 6, 360),
             }).RoadId;
+        }
+
+        /// <summary>十字、丁字、斜め、5本の端、立体交差、近い2か所、歩道のない十字。</summary>
+        private static void AddJunctions(RoadNetworkComponent component)
+        {
+            Cross(0, "city-avenue", "city-two-lane", 90);
+            Add(1, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
+            Add(1, "residential", Vector3.zero, new Vector3(0, 0, -35));
+            Cross(2, "city-two-lane", "city-two-lane", 60);
+            for (int i = 0; i < 5; i++)
+            {
+                // 同じ種類の端が2つだけ集まると、1本の道路になる。
+                Add(3, i % 2 == 0 ? "city-two-lane" : "residential", Vector3.zero, Direction(i * 72) * 35);
+            }
+
+            Add(4, "city-two-lane", new Vector3(0, 0, -35), new Vector3(0, 0, 35));
+            Add(4, "city-two-lane", new Vector3(-35, 6, 0), new Vector3(35, 6, 0));
+            Add(5, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
+            Add(5, "residential", new Vector3(-6, 0, 0), new Vector3(-6, 0, -35));
+            Add(5, "residential", new Vector3(6, 0, 0), new Vector3(6, 0, -35));
+            Cross(6, "rural-two-lane", "rural-narrow", 90);
+
+            void Cross(int place, string first, string second, float degrees)
+            {
+                Add(place, first, new Vector3(0, 0, -35), new Vector3(0, 0, 35));
+                Add(place, second, Direction(degrees) * -35, Direction(degrees) * 35);
+            }
+
+            void Add(int place, string type, Vector3 start, Vector3 end)
+            {
+                var center = new Vector3(place * JunctionSpacing, 0, JunctionLine);
+                component.AddRoad(type, new[] { center + start, center + end });
+            }
+
+            Vector3 Direction(float degrees) => Quaternion.Euler(0, degrees, 0) * Vector3.forward;
         }
     }
 }
