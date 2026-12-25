@@ -10,6 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using Object = UnityEngine.Object;
 
 namespace RoadGenerator.UnityEditorTools.Tests
@@ -20,7 +21,6 @@ namespace RoadGenerator.UnityEditorTools.Tests
         private const string Residential = "residential";
         private const string ScenePath = "Assets/EquipmentDisplayTests.unity";
         private const string PrefabPath = "Assets/EquipmentDisplayTests.prefab";
-        private const string Sign = "StopSign";
 
         private RoadObjectSet _models;
         private RoadNetworkComponent _component;
@@ -70,6 +70,45 @@ namespace RoadGenerator.UnityEditorTools.Tests
                 Assert.That(Vector3.Dot(signs[i].forward, facing), Is.GreaterThan(0.9999f));
                 Assert.That(signs[i].gameObject.hideFlags.HasFlag(HideFlags.DontSaveInEditor));
             }
+        }
+
+        [Test]
+        public void SignStyle_ChoosesTheModel_AndIsUndone()
+        {
+            var fields = new SerializedObject(_models);
+            fields.FindProperty("_stopSignEnglish").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<RoadObjectSet>(
+                    "Packages/com.eyunya11.roadgenerator/Runtime/Unity/Standard/RoadObjectSet.asset")
+                    .For(RoadObjectKind.StreetLight);
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            Editor editor = Editor.CreateEditor(_component);
+            try
+            {
+                var field = editor.CreateInspectorGUI().Q<PopupField<StopSignStyle>>("StopSigns");
+                Assert.That(field.text, Is.EqualTo("2種類を混ぜる"));
+
+                RoadNetworkComponentEditor.SetStopSigns(_component, StopSignStyle.English);
+                Assert.That(Signs("StopSignEnglish"), Has.Length.EqualTo(2));
+                Assert.That(Signs("StopSignEnglish")[0].GetComponentInChildren<LODGroup>(), Is.Not.Null);
+                Undo.IncrementCurrentGroup();
+                RoadNetworkComponentEditor.SetStopSigns(_component, StopSignStyle.Japanese);
+                Assert.That(Signs("StopSignEnglish"), Is.Empty);
+                Assert.That(Signs("StopSign"), Has.Length.EqualTo(2));
+                Undo.PerformUndo();
+                Assert.That(_component.StopSigns, Is.EqualTo(StopSignStyle.English));
+            }
+            finally
+            {
+                Object.DestroyImmediate(editor);
+            }
+        }
+
+        [TestCase(StopSignStyle.Japanese)]
+        [TestCase(StopSignStyle.English)]
+        public void WithOnlyOneModel_ItIsUsedForBoth(StopSignStyle style)
+        {
+            _component.StopSigns = style;
+            Assert.That(Signs(), Has.Length.EqualTo(2));
         }
 
         [Test]
@@ -261,8 +300,10 @@ namespace RoadGenerator.UnityEditorTools.Tests
         private IReadOnlyList<Junction> Find() =>
             JunctionFinder.Find(_component.Index, _component.Network.Roads.Select(road => road.Id));
 
-        private Transform[] Signs() => _component.GetComponentsInChildren<Transform>(true)
-            .Where(part => part.name == Sign).ToArray();
+        private Transform[] Signs() => Signs("StopSign").Concat(Signs("StopSignEnglish")).ToArray();
+
+        private Transform[] Signs(string kind) => _component.GetComponentsInChildren<Transform>(true)
+            .Where(part => part.name == kind).ToArray();
 
         /// <summary>いちばん細かい形の、白い線の面積（m²）。</summary>
         private static float WhiteArea(Transform view)

@@ -20,6 +20,13 @@ namespace RoadGenerator.UnityEditorTools
             _ => "止まれ",
         };
 
+        public static string SignStyle(StopSignStyle style) => style switch
+        {
+            StopSignStyle.Mixed => "2種類を混ぜる",
+            StopSignStyle.Japanese => "日本語だけ",
+            _ => "英語入りだけ",
+        };
+
         public static string Choice(EquipmentChoice choice) => choice switch
         {
             EquipmentChoice.Auto => "自動",

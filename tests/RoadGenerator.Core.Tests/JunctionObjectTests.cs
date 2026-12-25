@@ -23,7 +23,7 @@ namespace RoadGenerator.Core.Tests
                 // 住宅街は南北。北から来る車は南を向くので、左は東。
                 int north = Math.Sign(sign.Position.Z);
                 double mouth = junction.Mouths.Where(item => !item.IsMain).Select(FromOrigin).First();
-                Assert.That(sign.Kind, Is.EqualTo(JunctionObjectKind.StopSign));
+                Assert.That(sign.Kind, Is.EqualTo(signs[0].Kind));
                 Assert.That(sign.Position.X, Is.EqualTo(north * (2 + Post)).Within(1e-6));
                 Assert.That(sign.Position.Z, Is.EqualTo(north * mouth).Within(1e-6));
                 Assert.That((sign.Facing - new Vec2(0, north)).Length, Is.LessThan(1e-9));
@@ -70,6 +70,25 @@ namespace RoadGenerator.Core.Tests
             Assert.That(JunctionObjects.Place(FindOne(), new MeshQuality { Objects = false }), Is.Empty);
         }
 
+        [TestCase(StopSignStyle.Japanese, JunctionObjectKind.StopSign)]
+        [TestCase(StopSignStyle.English, JunctionObjectKind.StopSignEnglish)]
+        public void SignStyle_IsUsedEverywhere(StopSignStyle style, JunctionObjectKind expected) =>
+            Assert.That(KindsAlongARoad(style), Is.All.EqualTo(new[] { expected, expected }));
+
+        [Test]
+        public void MixedSigns_AreAboutHalfAndHalf_AndTheSameWithinAJunction()
+        {
+            JunctionObjectKind[][] kinds = KindsAlongARoad(StopSignStyle.Mixed);
+            Assert.That(kinds.Select(pair => pair.Distinct().Count()), Is.All.EqualTo(1));
+            Assert.That(
+                kinds.Count(pair => pair[0] == JunctionObjectKind.StopSignEnglish), Is.InRange(20, 40), "60か所のうち");
+            Assert.That(KindsAlongARoad(StopSignStyle.Mixed), Is.EqualTo(kinds), "作り直しても変わらない");
+
+            // 1つおきのように、決まった並びには見えない。
+            Assert.That(
+                Enumerable.Range(1, kinds.Length - 1).Count(i => kinds[i][0] == kinds[i - 1][0]), Is.InRange(18, 41));
+        }
+
         [Test]
         public void SameShape_IsTheSameOnlyWithTheSameEquipment()
         {
@@ -105,6 +124,20 @@ namespace RoadGenerator.Core.Tests
                 Assert.That(
                     sign.Position.Y, Is.EqualTo(Index.Shape(Network.Roads[1].Id).PointAt(road).Position.Y).Within(0.1));
             }
+        }
+
+        /// <summary>1本の道路に、住宅街の道路が60本交わるときの、交差点ごとの標識。</summary>
+        private JunctionObjectKind[][] KindsAlongARoad(StopSignStyle style)
+        {
+            Use(new RoadNetwork());
+            Add(City, (0, 0, 0), (3050, 0, 0));
+            for (int i = 1; i <= 60; i++)
+            {
+                Add(Residential, (i * 50, 0, -40), (i * 50, 0, 40));
+            }
+
+            return FindAll().OrderBy(junction => junction.Position.X).Select(junction => JunctionObjects.Place(
+                junction, MeshQuality.Realistic, style).Select(sign => sign.Kind).ToArray()).ToArray();
         }
 
         private static IReadOnlyList<JunctionObject> Place(Junction junction) =>

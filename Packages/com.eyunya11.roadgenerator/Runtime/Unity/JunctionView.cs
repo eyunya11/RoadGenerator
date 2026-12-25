@@ -17,7 +17,7 @@ namespace RoadGenerator.UnityRuntime
         /// <param name="modelFor">置く物のモデルを選ぶ。null なら、何も置かない。</param>
         /// <param name="isPreview">仮の表示なら、すばやく作れるように、細かい形だけにする。</param>
         public static void Create(
-            Transform parent, RoadIndex index, Junction junction, MeshQuality quality,
+            Transform parent, RoadIndex index, Junction junction, MeshQuality quality, StopSignStyle signs,
             Func<SurfaceKind, Material> materialFor, Func<JunctionObjectKind, GameObject> modelFor,
             bool hasCollider, bool isPreview)
         {
@@ -30,7 +30,7 @@ namespace RoadGenerator.UnityRuntime
                 return;
             }
 
-            foreach (JunctionObject item in JunctionObjects.Place(junction, quality))
+            foreach (JunctionObject item in JunctionObjects.Place(junction, quality, signs))
             {
                 GameObject model = modelFor(item.Kind);
                 if (model != null)

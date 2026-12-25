@@ -25,6 +25,7 @@ namespace RoadGenerator.UnityRuntime
         [SerializeField] private RoadTypeCatalog _types;
         [SerializeField] private RoadMaterialSet _materials;
         [SerializeField] private RoadObjectSet _objects;
+        [SerializeField] private StopSignStyle _stopSigns;
         [SerializeField] private MeshQuality _quality = new MeshQuality();
 
         [SerializeField] private bool _hasColliders = true;
@@ -83,6 +84,17 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
+        /// <summary>「止まれ」の標識の種類。</summary>
+        public StopSignStyle StopSigns
+        {
+            get => _stopSigns;
+            set
+            {
+                _stopSigns = value;
+                RebuildAll();
+            }
+        }
+
         /// <summary>形の細かさ。中の項目を直接変えたら、<see cref="RebuildAll"/> を呼ぶ。</summary>
         public MeshQuality Quality
         {
@@ -121,7 +133,7 @@ namespace RoadGenerator.UnityRuntime
         // 部品を作ることは、種類、材質、モデルのアセットのほかは、この値だけで決まる。
         // 空の欄は、元に戻したあとに null とは別の値になるので、番号で比べる。
         private object Settings =>
-            (IdOf(_types), IdOf(_materials), IdOf(_objects), JsonUtility.ToJson(_quality), _hasColliders,
+            (IdOf(_types), IdOf(_materials), IdOf(_objects), _stopSigns, JsonUtility.ToJson(_quality), _hasColliders,
                 gameObject.layer, _network.Version);
 
         /// <summary>Unityが、元に戻す操作かやり直しの途中か。</summary>
@@ -425,7 +437,7 @@ namespace RoadGenerator.UnityRuntime
                 Road[] roads = junction.RoadIds.Select(index.Network.FindRoad).ToArray();
                 bool isMissing = roads.All(IsMissing);
                 JunctionView.Create(
-                    transform, index, junction, _quality, MaterialFor(isMissing),
+                    transform, index, junction, _quality, _stopSigns, MaterialFor(isMissing),
                     _objects == null || isMissing ? (Func<JunctionObjectKind, GameObject>)null : _objects.For,
                     !isPreview && _hasColliders && roads.Any(road => road.HasCollider), isPreview);
             }
