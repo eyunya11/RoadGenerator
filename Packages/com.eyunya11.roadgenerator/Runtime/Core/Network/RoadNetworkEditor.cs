@@ -281,8 +281,10 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.TooShort);
             }
 
+            // 交差点に合わせた高さは、分けたあとに決め直す。道路の高さの点にしてしまうと、交わりがなくなっても残る。
+            RoadShape unmatched = RoadShapeBuilder.Build(_network, road, _types, false);
             bool isSplit = RoadSplitter.TrySplit(
-                road, shape, _network.FindNode(road.StartNodeId).Position.Plan,
+                road, unmatched, _network.FindNode(road.StartNodeId).Position.Plan,
                 _network.FindNode(road.EndNodeId).Position.Plan, distance, _types.Find(road.TypeId),
                 out Road first, out Road second);
             if (!isSplit)
@@ -376,7 +378,7 @@ namespace RoadGenerator.Core
             IReadOnlyList<RoadOverlap> overlaps = OverlapFinder.Find(index, roadIds);
             foreach (RoadOverlap overlap in overlaps)
             {
-                _crossings.Add(overlap, index, TakeId());
+                _crossings.Add(overlap, TakeId());
             }
 
             return overlaps.Count == 0

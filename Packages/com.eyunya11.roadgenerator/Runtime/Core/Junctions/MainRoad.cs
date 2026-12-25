@@ -26,7 +26,7 @@ namespace RoadGenerator.Core
         public static double WidthOf(RoadType type) =>
             type.SectionFor(RoadForm.Auto).Bands.Where(SectionLayout.IsCarriageway).Sum(band => band.Width);
 
-        private static double WidthOf(RoadNetwork network, int roadId, IRoadTypeSource types) =>
+        public static double WidthOf(RoadNetwork network, int roadId, IRoadTypeSource types) =>
             WidthOf(StandardRoadTypes.OrMissing(types.Find(network.FindRoad(roadId).TypeId)));
     }
 }
