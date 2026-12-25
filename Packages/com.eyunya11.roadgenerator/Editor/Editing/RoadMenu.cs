@@ -57,6 +57,8 @@ namespace RoadGenerator.UnityEditorTools
                     "場所ごとの変更/"));
             }
 
+            items.AddRange(JunctionMenu.Items(component.Index, road.Id, place, (name, edit) => Run(tool, name, edit)));
+
             // 左右が同じ道路は、入れ替えても見た目が変わらない。
             int[] uneven = roads.Where(id =>
                 component.TypeSource.Find(network.FindRoad(id).TypeId)?.IsSymmetric == false).ToArray();

@@ -130,6 +130,39 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void OneOverlap_BecomesACrossing()
+        {
+            int line = Add(City, (-100, 0, 0), (100, 0, 0));
+            Add(City, (-50, 0, -50), (-50, 0, 60), (50, 0, 60), (50, 0, -50));
+            ForgetCrossings();
+            RoadOverlap right = Overlaps(line).Single(overlap => overlap.Meeting.Position.X > 0);
+
+            Assert.That(Editor.AddCrossing(right).Success);
+            AssertNear(Network.Crossings.Single().Position, new Vec3(50, 0, 0), 1e-3);
+            AssertRefused(EditError.NotFound, () => Editor.AddCrossing(right));
+        }
+
+        [Test]
+        public void Index_RemembersTheOverlapsThatCanBeJunctions()
+        {
+            int line = Add(City, (-100, 0, 0), (100, 0, 0));
+            int[] roads = new[] { (0.0, 0), (30, 0), (60, 3) }
+                .Select(item => Add(City, (item.Item1, item.Item2, -50), (item.Item1, item.Item2, 50))).ToArray();
+            ForgetCrossings();
+            var index = new RoadIndex(Network, Types);
+            Assert.That(index.Overlaps.Select(overlap => overlap.SecondRoadId), Is.EqualTo(new[] { roads[0], roads[1] }));
+            RoadOverlap kept = index.Overlaps[1];
+
+            Editor.AddCrossing(index.Overlaps[0]);
+            index.Refresh(new[] { roads[0] });
+            Assert.That(index.Overlaps, Is.EqualTo(new[] { kept }));
+
+            Editor.RemoveRoad(line);
+            index.Refresh(new[] { line });
+            Assert.That(index.Overlaps, Is.Empty);
+        }
+
+        [Test]
         public void EarlierOverlap_StaysAfterSplit()
         {
             (int first, int second) = AddCross();

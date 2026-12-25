@@ -12,6 +12,9 @@ namespace RoadGenerator.UnityEditorTools
         private const double SmallestGrade = 0.001;
         private const double SamePoint = 0.01;
 
+        /// <summary>交差点になっていない重なりの印に、マウスを近づけたとき。</summary>
+        public const string Overlap = "重なり（右クリックで交差点にできる）";
+
         /// <summary>メニューや一覧に出す名前。Unityは半角の「/」を階層の区切りとして扱うので、全角にする。</summary>
         public static string InMenu(string name) => name?.Replace('/', '／');
 

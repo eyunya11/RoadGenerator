@@ -15,6 +15,12 @@ namespace RoadGenerator.Core
         private readonly IRoadTypeSource _types;
         private readonly Dictionary<int, Entry> _entries = new Dictionary<int, Entry>();
 
+        // 重なりを調べ直す道路。
+        private readonly HashSet<int> _staleOverlaps = new HashSet<int>();
+
+        // 一度も調べていなければ null。
+        private IReadOnlyList<RoadOverlap> _overlaps;
+
         // 端と角を囲む四角。形を計算する前に、遠い道路を除くために使う。
         private Dictionary<int, (Vec2 Min, Vec2 Max)> _boxes;
 
@@ -37,6 +43,28 @@ namespace RoadGenerator.Core
         /// <summary>中心線から端までの幅。左右で違えば広いほう。形を作れなければ0。</summary>
         public double HalfWidth(int roadId) => Find(roadId)?.HalfWidth ?? 0;
 
+        /// <summary>
+        /// 前からあった重なりのうち、交差点にできる所。道路の番号の順。高さが違う所と、角度が小さすぎる所は入らない。
+        /// </summary>
+        public IReadOnlyList<RoadOverlap> Overlaps
+        {
+            get
+            {
+                if (_overlaps == null || _staleOverlaps.Count > 0)
+                {
+                    IEnumerable<RoadOverlap> kept = (_overlaps ?? Array.Empty<RoadOverlap>()).Where(overlap =>
+                        !_staleOverlaps.Contains(overlap.FirstRoadId) && !_staleOverlaps.Contains(overlap.SecondRoadId));
+                    IEnumerable<int> remaining = _overlaps == null ? RoadIds() : _staleOverlaps;
+                    _overlaps = OverlapFinder.Find(this, remaining).Where(CanBeJunction).Concat(kept)
+                        .OrderBy(overlap => overlap.FirstRoadId).ThenBy(overlap => overlap.SecondRoadId)
+                        .ThenBy(overlap => overlap.Meeting.FirstDistance).ToArray();
+                    _staleOverlaps.Clear();
+                }
+
+                return _overlaps;
+            }
+        }
+
         /// <summary>この道路に関わる交差点。番号の順。</summary>
         public IReadOnlyList<Junction> JunctionsOf(int roadId) => JunctionCache.On(roadId);
 
@@ -51,6 +79,7 @@ namespace RoadGenerator.Core
             int[] ids = changedRoadIds.ToArray();
             JunctionCache.Refresh(ids);
             _boxes = null;
+            _staleOverlaps.UnionWith(ids);
             foreach (int id in ids)
             {
                 _entries.Remove(id);
@@ -95,6 +124,11 @@ namespace RoadGenerator.Core
 
         /// <summary>中心線を細かく分けた距離。となり合う距離の間では、ほぼまっすぐ。</summary>
         internal IReadOnlyList<double> Samples(int roadId) => Find(roadId)?.Distances ?? Array.Empty<double>();
+
+        private bool CanBeJunction(RoadOverlap overlap) => CrossingUpdater.KindOf(
+            overlap.Meeting.Angle,
+            Shape(overlap.FirstRoadId).Heights.HeightAt(overlap.Meeting.FirstDistance)
+                - Shape(overlap.SecondRoadId).Heights.HeightAt(overlap.Meeting.SecondDistance)) == CrossingKind.Junction;
 
         private IEnumerable<int> RoadIds() => Network.Roads.Select(road => road.Id).Distinct();
 

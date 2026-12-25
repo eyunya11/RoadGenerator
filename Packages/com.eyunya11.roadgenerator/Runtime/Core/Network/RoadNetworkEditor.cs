@@ -372,10 +372,19 @@ namespace RoadGenerator.Core
 
         /// <summary>指定した道路の、前からあった重なりを、交わりにする。</summary>
         /// <returns>重なりがなければ <see cref="EditError.NotFound"/>。</returns>
-        public EditResult AddCrossings(IEnumerable<int> roadIds)
+        public EditResult AddCrossings(IEnumerable<int> roadIds) =>
+            AddCrossings(OverlapFinder.Find(new RoadIndex(_network, _types), roadIds));
+
+        /// <summary>前からあった重なりを1か所だけ、交わりにする。</summary>
+        /// <returns>もう重なっていなければ <see cref="EditError.NotFound"/>。</returns>
+        public EditResult AddCrossing(RoadOverlap overlap) => AddCrossings(
+            OverlapFinder.Find(new RoadIndex(_network, _types), new[] { overlap.FirstRoadId })
+                .Where(found => found.IsSamePair(overlap.FirstRoadId, overlap.SecondRoadId)
+                    && (found.Meeting.Position - overlap.Meeting.Position).Length <= SamePoint)
+                .Take(1).ToArray());
+
+        private EditResult AddCrossings(IReadOnlyList<RoadOverlap> overlaps)
         {
-            var index = new RoadIndex(_network, _types);
-            IReadOnlyList<RoadOverlap> overlaps = OverlapFinder.Find(index, roadIds);
             foreach (RoadOverlap overlap in overlaps)
             {
                 _crossings.Add(overlap, TakeId());

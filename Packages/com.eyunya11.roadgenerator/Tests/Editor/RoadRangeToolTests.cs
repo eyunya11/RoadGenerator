@@ -510,15 +510,6 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
         private static bool IsShown(VisualElement element) => element.style.display.value != DisplayStyle.None;
 
-        private static void Click(Button button)
-        {
-            using (var submit = NavigationSubmitEvent.GetPooled())
-            {
-                submit.target = button;
-                button.SendEvent(submit);
-            }
-        }
-
         /// <summary>Sceneに出ている本物の欄の部品が、並び終わるまで待つ。AddPanel で足した欄は見ない。</summary>
         private IEnumerator WaitForOverlay(string name, System.Action<VisualElement> use)
         {

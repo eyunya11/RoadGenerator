@@ -71,9 +71,25 @@ namespace RoadGenerator.UnityEditorTools
                     DrawText(hover.Position.ToVector3(), hint, Color.white, used);
                 }
 
+                DrawOverlaps(tool, component, used);
                 if (tool.Preview != null)
                 {
                     DrawWarnings(tool.Preview.Warnings, used);
+                }
+            }
+        }
+
+        /// <summary>交差点になっていない重なりに、印を付ける。</summary>
+        private static void DrawOverlaps(RoadDrawingTool tool, RoadNetworkComponent component, List<Rect> used)
+        {
+            foreach (RoadOverlap overlap in component.Index.Overlaps)
+            {
+                Vec3 position = component.Index.Shape(overlap.FirstRoadId).PointAt(overlap.Meeting.FirstDistance).Position;
+                Handles.color = WarningColor;
+                DrawDot(position.ToVector3());
+                if (tool.Points.Count == 0 && SceneAim.IsOn(component, position, Event.current.mousePosition))
+                {
+                    DrawText(position.ToVector3(), DrawingText.Overlap, WarningColor, used);
                 }
             }
         }

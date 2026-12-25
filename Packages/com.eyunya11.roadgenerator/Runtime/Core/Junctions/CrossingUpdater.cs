@@ -68,6 +68,13 @@ namespace RoadGenerator.Core
             return changed;
         }
 
+        /// <param name="angle">交わる角度のうち、小さいほう。</param>
+        /// <param name="gap">2本の道路の、高さの差。</param>
+        public static CrossingKind KindOf(double angle, double gap) =>
+            angle < SharpestAngle ? CrossingKind.TooSharp
+            : Math.Abs(gap) >= SeparateHeight - Rounding ? CrossingKind.Separate
+            : CrossingKind.Junction;
+
         public void Add(RoadOverlap overlap, int id)
         {
             var crossing = new RoadCrossing { Id = id };
@@ -182,9 +189,7 @@ namespace RoadGenerator.Core
             crossing.SecondDistance = meeting.SecondDistance;
             double first = HeightOf(crossing.FirstRoadId, meeting.FirstDistance);
             double second = HeightOf(crossing.SecondRoadId, meeting.SecondDistance);
-            crossing.Kind = meeting.Angle < SharpestAngle ? CrossingKind.TooSharp
-                : Math.Abs(first - second) >= SeparateHeight - Rounding ? CrossingKind.Separate
-                : CrossingKind.Junction;
+            crossing.Kind = KindOf(meeting.Angle, first - second);
 
             // 前からの交わりの高さは、変わったかどうかを、あとで比べる。
             bool isNew = _network.FindCrossing(crossing.Id) == null;
