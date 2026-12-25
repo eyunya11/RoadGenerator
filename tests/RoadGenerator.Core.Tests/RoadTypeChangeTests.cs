@@ -105,6 +105,20 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void MainRoadMadeNarrower_FollowsTheOther()
+        {
+            int first = Add("residential", (-100, 0, 0), (100, 0, 0));
+            int second = Add(City, (0, 0.8, -100), (0, 0.8, 100));
+            Use(Network);
+            Assert.That(Height(first, 100), Is.EqualTo(0.8).Within(1e-3));
+
+            EditResult result = Change(type => type.Ground.Bands.ForEach(band => band.Width *= 0.2));
+            Assert.That(Height(first, 100), Is.EqualTo(0).Within(1e-3));
+            Assert.That(Height(second, 100), Is.EqualTo(0).Within(1e-3));
+            Assert.That(result.ChangedRoadIds, Is.EqualTo(new[] { first, second }));
+        }
+
+        [Test]
         public void Ranges_Stay()
         {
             int road = Add(City, (0, 0, 0), (100, 0, 0));

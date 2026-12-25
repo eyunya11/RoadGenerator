@@ -24,17 +24,23 @@ namespace RoadGenerator.Core
                 .ToArray();
         }
 
-        /// <returns>足した交わり、消えた交わり、変わった交わりの、道路の番号。</returns>
+        /// <returns>
+        /// 足した交わり、消えた交わり、変わった交わりの、道路の番号。種類が変わると、主の道路が入れ替わることがあるので、
+        /// その道路の交わりも、変わったとみなす。
+        /// </returns>
         internal static HashSet<int> ChangedByCrossings(RoadNetwork before, RoadNetwork after)
         {
             Dictionary<int, RoadCrossing> old = FirstCrossings(before);
             Dictionary<int, RoadCrossing> current = FirstCrossings(after);
+            Dictionary<int, Road> oldRoads = FirstRoads(before);
+            Dictionary<int, Road> newRoads = FirstRoads(after);
             var changed = new HashSet<int>();
             foreach (int id in old.Keys.Union(current.Keys))
             {
                 old.TryGetValue(id, out RoadCrossing a);
                 current.TryGetValue(id, out RoadCrossing b);
-                if (a == null || b == null || !HasSameValues(a, b))
+                if (a == null || b == null || !HasSameValues(a, b)
+                    || HasNewType(a.FirstRoadId) || HasNewType(a.SecondRoadId))
                 {
                     foreach (RoadCrossing crossing in new[] { a, b }.Where(crossing => crossing != null))
                     {
@@ -45,6 +51,10 @@ namespace RoadGenerator.Core
             }
 
             return changed;
+
+            bool HasNewType(int roadId) =>
+                oldRoads.TryGetValue(roadId, out Road old) && newRoads.TryGetValue(roadId, out Road current)
+                && old.TypeId != current.TypeId;
         }
 
         // 同じ番号が2つ以上あれば、表示と同じように、先のものだけを使う。

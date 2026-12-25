@@ -15,6 +15,9 @@ namespace RoadGenerator.Core
 
         private const double SamePlace = 0.1;
         private const double SmallStep = 1e-9;
+
+        /// <summary>向きの差がこれ以下の線は、平行とみなす（rad）。計算の誤差で、交わって見えることがある。</summary>
+        private const double Parallel = 1e-6;
         private const int Steps = 12;
 
         /// <param name="secondRoadId"><paramref name="firstRoadId"/> と同じなら、自分自身との交わりを探す。</param>
@@ -72,8 +75,7 @@ namespace RoadGenerator.Core
             a = Vec2.Cross(otherStart - start, other) / scale;
             b = Vec2.Cross(otherStart - start, line) / scale;
 
-            // 平行なら scale は0になり、どの比較も false になる。
-            return a >= 0 && a <= 1 && b >= 0 && b <= 1;
+            return Math.Abs(scale) > Parallel * line.Length * other.Length && a >= 0 && a <= 1 && b >= 0 && b <= 1;
         }
 
         /// <summary>折れ線で見つけた交点を、本当の中心線の交点へ寄せる。</summary>

@@ -67,6 +67,25 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void StraightSlope_DoesNotMeetItself()
+        {
+            int road = Add(City, (-100, 0.5, 59.4), (100, 0.5, -19.4));
+            for (int i = 0; i < 40; i++)
+            {
+                SetHeights(road, (60 + i, 1.5), (120 + 0.7 * i, -0.3));
+                Assert.That(Find(road, road), Is.Empty, $"{i}");
+            }
+        }
+
+        [Test]
+        public void SameLine_IsNotAMeeting()
+        {
+            int first = Add(City, (-100, 0, 59.4), (100, 0, -19.4));
+            int second = Add(Rural, (-60, 0, 43.64), (60, 0, -3.64));
+            Assert.That(Find(first, second), Is.Empty);
+        }
+
+        [Test]
         public void ConnectedEnds_AreNotMeetings()
         {
             int host = Add(City, (0, 0, 0), (100, 0, 0));

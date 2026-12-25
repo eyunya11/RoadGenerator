@@ -20,6 +20,7 @@ namespace RoadGenerator.Core
 
         private readonly RoadNetwork _network;
         private readonly IRoadTypeSource _types;
+        private readonly Dictionary<int, int> _merged = new Dictionary<int, int>();
         private RoadNetwork _before;
 
         public CrossingUpdater(RoadNetwork network, IRoadTypeSource types)
@@ -28,6 +29,9 @@ namespace RoadGenerator.Core
             _types = types;
             _before = network.Clone();
         }
+
+        /// <summary>2本を1本にまとめたことを伝える。前からの重なりを、残った道路のものとして見分けるため。</summary>
+        public void Merged(int removedId, int keptId) => _merged[removedId] = keptId;
 
         /// <param name="takeId">新しい交わりの番号を決める。</param>
         /// <returns>変わった道路と、交わりが変わった相手の道路。</returns>
@@ -65,6 +69,7 @@ namespace RoadGenerator.Core
             changed.UnionWith(crossed);
             changed.UnionWith(MatchHeights(changed, crossed));
             _before = _network.Clone();
+            _merged.Clear();
             return changed;
         }
 
@@ -159,8 +164,21 @@ namespace RoadGenerator.Core
 
             // 分けたりまとめたりすると、同じ場所の重なりでも、道路の番号が変わる。
             Remove((a, b) => (a.Meeting.Position - b.Meeting.Position).Length <= SamePlace);
-            Remove((a, b) => a.IsSamePair(b.FirstRoadId, b.SecondRoadId));
+            Remove((a, b) => b.IsSamePair(Current(a.FirstRoadId), Current(a.SecondRoadId)));
+
+            // 端でつながった道路の、つなぎ目を越えて動いた重なり。
+            Remove((a, b) => IsNextPair(Current(a.FirstRoadId), Current(a.SecondRoadId), b));
             return added;
+
+            int Current(int id)
+            {
+                while (_merged.TryGetValue(id, out int kept))
+                {
+                    id = kept;
+                }
+
+                return id;
+            }
 
             void Remove(Func<RoadOverlap, RoadOverlap, bool> isSame)
             {
@@ -178,6 +196,21 @@ namespace RoadGenerator.Core
                     }
                 }
             }
+        }
+
+        /// <summary>片方の道路が同じで、もう片方が、端でつながった隣の道路か。</summary>
+        private bool IsNextPair(int first, int second, RoadOverlap overlap) =>
+            (first == overlap.FirstRoadId && SharesEnd(second, overlap.SecondRoadId))
+            || (first == overlap.SecondRoadId && SharesEnd(second, overlap.FirstRoadId))
+            || (second == overlap.FirstRoadId && SharesEnd(first, overlap.SecondRoadId))
+            || (second == overlap.SecondRoadId && SharesEnd(first, overlap.FirstRoadId));
+
+        private bool SharesEnd(int firstId, int secondId)
+        {
+            Road first = _network.FindRoad(firstId);
+            Road second = _network.FindRoad(secondId);
+            return first != null && second != null
+                && (first.Uses(second.StartNodeId) || first.Uses(second.EndNodeId));
         }
 
         private void Place(RoadCrossing crossing, RoadOverlap overlap)

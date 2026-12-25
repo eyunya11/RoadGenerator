@@ -36,7 +36,6 @@ namespace RoadGenerator.Core
         /// <param name="links">中に入った道路。始点側の場所で表す。</param>
         public SolvedJunction Solve(IReadOnlyCollection<JunctionPlace> places, IReadOnlyCollection<JunctionPass> links)
         {
-            // 場所は Refresh のたびに作り直すので、番号と隣の様子で見分ける。
             string key = string.Join(";", places.OrderBy(place => place.Ids[0]).Select(KeyOf));
             if (!_solved.TryGetValue(key, out SolvedJunction solved))
             {
@@ -56,17 +55,13 @@ namespace RoadGenerator.Core
         /// <summary>場所の並びはいつも調べ直す。ほかの道路を足しただけでも、変わることがあるため。</summary>
         public void Refresh(ICollection<int> changedRoadIds)
         {
+            // 計算した結果は場所を指しているので、一緒に忘れる。残すと、まとまる相手を見つけられない。
             _places = null;
+            _solved.Clear();
             _junctions.Clear();
             foreach (int id in changedRoadIds)
             {
                 _roads.Remove(id);
-            }
-
-            foreach (string key in _solved.Where(item => item.Value.RoadIds.Any(changedRoadIds.Contains))
-                .Select(item => item.Key).ToArray())
-            {
-                _solved.Remove(key);
             }
         }
 

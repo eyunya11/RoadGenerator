@@ -158,7 +158,12 @@ namespace RoadGenerator.Core
             int[] ids = _network.Roads.Where(road => road.TypeId == before.Id).Select(road => road.Id).ToArray();
             var propagation = new RoadPropagation(_network, _types);
             propagation.Remember(ids, oldTypes: new RoadTypeLibrary(new[] { before }));
-            return Done(0, propagation.Run(ids));
+
+            // 幅が変わると、主の道路が入れ替わることがあるので、交わる相手も入れる。
+            IEnumerable<int> crossed = _network.Crossings.Where(crossing => ids.Any(crossing.Uses))
+                .SelectMany(crossing => new[] { crossing.FirstRoadId, crossing.SecondRoadId })
+                .Where(id => _network.FindRoad(id) != null);
+            return Done(0, propagation.Run(ids).Union(crossed));
         }
 
         /// <summary>点を動かす。道路の途中に付いている点は、その道路に沿って動く。</summary>
@@ -292,6 +297,12 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(EditError.NotFound);
             }
 
+            Road other = _network.FindRoad(crossing?.FirstRoadId == roadId ? crossing.SecondRoadId : crossing?.FirstRoadId ?? 0);
+            if (other != null && other != road)
+            {
+                JointHeights.Keep(_network, crossing, other, _types);
+            }
+
             RoadNode joint = AddNode(shape.PointAt(distance).Position);
             road.Corners = first.Corners;
             road.Heights = first.Heights;
@@ -415,6 +426,12 @@ namespace RoadGenerator.Core
             RoadNode node = _network.FindNode(nodeId);
             var removed = new List<int>();
             Road joined = MergeAt(node, _network.Roads.First(road => road.Uses(nodeId)), removed, isAsked: true);
+            Road host = _network.FindRoad(node.OnRoadId);
+            if (host != null && JointHeights.Release(_network, joined, host, node, _types))
+            {
+                removed.Add(host.Id);
+            }
+
             var changed = new SortedSet<int>(Propagate(joined.Id).Concat(removed));
             int joint = joined.Corners.FindIndex(corner => corner.Position.Equals(node.Position));
             if (IsNeedless(joined, joint))
@@ -986,6 +1003,7 @@ namespace RoadGenerator.Core
             _network.Roads.Remove(other);
             _network.Nodes.Remove(node);
             removed.Add(other.Id);
+            _crossings.Merged(other.Id, kept.Id);
             RoadShape shape = RoadShapeBuilder.Build(_network, kept, _types);
             bool otherKeepsStart = other.StartNodeId == farNodeId;
             var keptMapper = new DistanceMapper(keptShape, shape, false, isAfter, !isAfter);

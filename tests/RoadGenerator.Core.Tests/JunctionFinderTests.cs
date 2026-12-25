@@ -209,6 +209,27 @@ namespace RoadGenerator.Core.Tests
             Assert.That(index.JunctionsOf(third), Has.Count.EqualTo(2));
         }
 
+        [TestCase("type")]
+        [TestCase("range")]
+        [TestCase("other")]
+        public void Refresh_KeepsMergedJunctionsTogether(string edit)
+        {
+            int main = Add(City, (-100, 0, 0), (100, 0, 0));
+            Add(City, (-8, 0, -60), (-8, 0, 60));
+            int side = Add(City, (8, 0, -60), (8, 0, 60));
+            var index = new RoadIndex(Network, Types);
+            Assert.That(index.JunctionsOf(main), Has.Count.EqualTo(1));
+
+            EditResult result = edit == "type" ? Editor.SetType(side, Residential)
+                : edit == "range" ? Editor.AddRange(side, new RoadRange { Start = 0, End = 10, Kind = RangeKind.NoSidewalk })
+                : Editor.AddRoad(City, new[] { new Vec3(500, 0, 0), new Vec3(600, 0, 0) });
+            index.Refresh(result.ChangedRoadIds);
+
+            Assert.That(result.Success, result.Error.ToString());
+            Assert.That(index.JunctionsOf(main).Select(junction => junction.PlaceIds), Is.EqualTo(
+                new RoadIndex(Network, Types).JunctionsOf(main).Select(junction => junction.PlaceIds)));
+        }
+
         [Test]
         public void RowOfCloseCrossings_IsOneJunctionFromEveryRoad()
         {

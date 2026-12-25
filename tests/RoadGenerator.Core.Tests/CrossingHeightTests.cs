@@ -7,6 +7,7 @@ namespace RoadGenerator.Core.Tests
     public class CrossingHeightTests : NetworkFixture
     {
         private const string Avenue = "city-avenue";
+        private const string Residential = "residential";
 
         [Test]
         public void SmallerRoad_MeetsTheAvenue_AndReturns()
@@ -153,6 +154,45 @@ namespace RoadGenerator.Core.Tests
             Assert.That(HeightAt(half, 70), Is.EqualTo(0).Within(1e-3));
             Editor.RemoveRoad(avenue);
             Assert.That(HeightAt(half, 70), Is.EqualTo(0.8).Within(1e-9));
+        }
+
+        [Test]
+        public void MainRoadMadeNarrower_FollowsTheOther()
+        {
+            int first = Add(Avenue, (0, 0.8, -100), (0, 0.8, 100));
+            int second = Add(City, (-100, 0, 0), (100, 0, 0));
+            Use(Network);
+            EditResult result = Editor.SetType(first, Residential);
+
+            Assert.That(HeightAt(first, 100), Is.EqualTo(0).Within(1e-3));
+            Assert.That(result.ChangedRoadIds, Is.EquivalentTo(new[] { first, second }));
+            AssertMatched();
+        }
+
+        [Test]
+        public void MainRoadSplitAtTheCrossing_StaysFlat_AndJoinRestoresBoth()
+        {
+            int main = Add(Avenue, (0, 0.8, -100), (0, 0.8, 100));
+            int side = Add(City, (-100, 0, 0), (100, 0, 0));
+            SetHeights(side, (20, 0.1));
+            double[] places = { 10, 30, 60, 75, 100, 125, 140, 170 };
+            double[] before = places.Select(distance => HeightAt(side, distance)).ToArray();
+            int half = Editor.Split(main, 100).RoadId;
+
+            foreach (double distance in new[] { 0.0, 50, 95, 100 })
+            {
+                Assert.That(HeightAt(main, distance), Is.EqualTo(0.8).Within(1e-3));
+                Assert.That(HeightAt(half, 100 - distance), Is.EqualTo(0.8).Within(1e-3));
+            }
+
+            Assert.That(places.Select(distance => HeightAt(side, distance)), Is.EqualTo(before).Within(1e-3));
+            Editor.Join(End(main).Id);
+
+            Assert.That(Road(main).Corners, Is.Empty);
+            Assert.That(Road(side).Heights.Select(height => height.Distance), Is.EqualTo(new[] { 20.0 }));
+            Assert.That(HeightAt(main, 100), Is.EqualTo(0.8).Within(1e-3));
+            Assert.That(Network.Crossings.Single().Position.Y, Is.EqualTo(0.8).Within(1e-3));
+            AssertMatched();
         }
 
         private double HeightAt(int road, double distance) => Shape(road).Heights.HeightAt(distance);

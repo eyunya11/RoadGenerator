@@ -173,6 +173,37 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void EarlierOverlap_StaysAfterPassingAJoint()
+        {
+            int first = Add(City, (-100, 0, 0), (0, 0, 0));
+            int next = Add(Rural, (0, 0, 0), (100, 0, 0));
+            int across = Add(City, (-0.7, 0, -50), (-0.7, 0, 50));
+            ForgetCrossings();
+            Move(across, new Vec3(1.5, 0, 0));
+
+            Assert.That(Overlaps(across).Single().FirstRoadId, Is.EqualTo(next));
+            Assert.That(Network.Crossings, Is.Empty);
+            Move(across, new Vec3(-1.5, 0, 0));
+            Assert.That(Overlaps(across).Single().FirstRoadId, Is.EqualTo(first));
+            Assert.That(Network.Crossings, Is.Empty);
+        }
+
+        [Test]
+        public void EarlierOverlap_StaysAfterJoiningAtACorner()
+        {
+            int first = Add(City, (0, 0, 100), (0, 0, 0));
+            int second = Add(Rural, (0, 0, 0), (100, 0, 0));
+            int across = Add(City, (80, 0, -30), (80, 0, 40));
+            Road(second).TypeId = City;
+            ForgetCrossings();
+            EditResult result = Editor.Join(End(first).Id);
+
+            Assert.That(result.Success, result.Error.ToString());
+            Assert.That(Overlaps(across), Has.Count.EqualTo(1));
+            Assert.That(Network.Crossings, Is.Empty);
+        }
+
+        [Test]
         public void Split_MovesTheCrossingToTheNewRoad()
         {
             (int first, int second) = AddCross();
