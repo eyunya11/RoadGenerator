@@ -12,6 +12,8 @@ namespace RoadGenerator.Core
         private readonly JunctionEdgePiece[] _pieces;
         private readonly JunctionStretch[] _stretches;
 
+        private JunctionSurface _surface;
+
         public JunctionParts(Junction junction, MeshQuality quality)
         {
             Outline = junction.Outline;
@@ -26,7 +28,6 @@ namespace RoadGenerator.Core
                 side, piece => Find(piece.Road, (piece.Start + piece.End) / 2),
                 new[] { side.Start, side.End }.Distinct().Select(CrosswalkOn).Where(crosswalk => crosswalk != null).ToArray(),
                 quality)).ToArray();
-            Surface = new JunctionSurface(this, Outline.Places.Select(place => place.Position - Origin).ToArray());
         }
 
         public JunctionOutline Outline { get; }
@@ -38,7 +39,9 @@ namespace RoadGenerator.Core
         /// <summary>口の順の縁。</summary>
         public IReadOnlyList<JunctionEdge> Edges { get; }
 
-        public JunctionSurface Surface { get; }
+        /// <summary>縁だけを使うときに手間を掛けないよう、使うときに求める。</summary>
+        public JunctionSurface Surface => _surface ??= new JunctionSurface(
+            this, Outline.Places.Select(place => place.Position - Origin).ToArray());
 
         /// <summary>口のある区間。</summary>
         public JunctionStretch StretchOf(JunctionArm mouth) => Find(mouth.Road, Outline.MouthDistance(mouth));

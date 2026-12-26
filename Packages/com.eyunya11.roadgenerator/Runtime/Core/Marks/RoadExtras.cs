@@ -46,7 +46,8 @@ namespace RoadGenerator.Core
         public bool Equals(RoadExtras other) =>
             other != null && Gaps.SequenceEqual(other.Gaps) && ShortDashes.SequenceEqual(other.ShortDashes)
             && AreSame(Crosswalks, other.Crosswalks, (a, b) =>
-                a.Id == b.Id && a.Start == b.Start && a.End == b.End && a.IsVisible == b.IsVisible)
+                a.Id == b.Id && a.Start == b.Start && a.End == b.End && a.IsVisible == b.IsVisible
+                && a.HasButton == b.HasButton)
             && AreSame(Marks, other.Marks, IsSame) && AreSame(Texts, other.Texts, IsSame);
 
         public override bool Equals(object other) => Equals(other as RoadExtras);

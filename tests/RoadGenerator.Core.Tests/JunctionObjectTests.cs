@@ -37,7 +37,7 @@ namespace RoadGenerator.Core.Tests
         {
             AddThrough(City, 90);
             AddThrough(City, 0);
-            Assert.That(Place(FindOne()), Is.Empty);
+            Assert.That(SignsOf(FindOne()), Is.Empty);
 
             Assert.That(Editor.SetJunctionControl(FindOne().Id, JunctionControl.Stop).Success);
             Junction junction = FindOne();
@@ -58,7 +58,7 @@ namespace RoadGenerator.Core.Tests
             AddThrough(Residential, 0);
             Assert.That(Editor.SetJunctionControl(FindOne().Id, control).Success);
 
-            Assert.That(Place(FindOne()), Is.Empty);
+            Assert.That(SignsOf(FindOne()), Is.Empty);
         }
 
         [Test]
@@ -139,6 +139,9 @@ namespace RoadGenerator.Core.Tests
             return FindAll().OrderBy(junction => junction.Position.X).Select(junction => JunctionObjects.Place(
                 junction, MeshQuality.Realistic, style).Select(sign => sign.Kind).ToArray()).ToArray();
         }
+
+        private static IEnumerable<JunctionObject> SignsOf(Junction junction) => Place(junction).Where(
+            item => item.Kind == JunctionObjectKind.StopSign || item.Kind == JunctionObjectKind.StopSignEnglish);
 
         private static IReadOnlyList<JunctionObject> Place(Junction junction) =>
             JunctionObjects.Place(junction, MeshQuality.Realistic);

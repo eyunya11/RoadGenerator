@@ -51,6 +51,20 @@ namespace RoadGenerator.Core
             return Finish(mouths.Select(mouth => mouth.PlaceId));
         }
 
+        public EditResult SetSignal(int placeId, SignalEdit signal)
+        {
+            EditError error = _network.HasPlace(placeId) ? signal.Check() : EditError.NotFound;
+            if (error != EditError.None)
+            {
+                return EditResult.Failed(error);
+            }
+
+            JunctionEdit edit = FindOrAdd(placeId);
+            bool hasSameHeads = edit.Signal.HasSameHeads(signal);
+            edit.Signal = signal.Clone();
+            return Finish(hasSameHeads ? Array.Empty<int>() : new[] { placeId });
+        }
+
         public EditResult Clear(IEnumerable<int> placeIds)
         {
             int[] ids = placeIds.ToArray();
@@ -94,6 +108,18 @@ namespace RoadGenerator.Core
             }
 
             _network.Crosswalks.Remove(crosswalk);
+            return _done(crosswalk.RoadId, new[] { crosswalk.RoadId });
+        }
+
+        public EditResult SetCrosswalkButton(int crosswalkId, bool hasButton)
+        {
+            RoadCrosswalk crosswalk = _network.FindCrosswalk(crosswalkId);
+            if (crosswalk == null)
+            {
+                return EditResult.Failed(EditError.NotFound);
+            }
+
+            crosswalk.HasButton = hasButton;
             return _done(crosswalk.RoadId, new[] { crosswalk.RoadId });
         }
 

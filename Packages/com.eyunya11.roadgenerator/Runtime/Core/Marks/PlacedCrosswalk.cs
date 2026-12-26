@@ -7,12 +7,13 @@ namespace RoadGenerator.Core
     /// <summary>道路の途中の横断歩道の、場所を決めたもの。距離は、道路の始点から中心線に沿って測る。</summary>
     public sealed class PlacedCrosswalk
     {
-        private PlacedCrosswalk(int id, double start, double end, bool isVisible)
+        private PlacedCrosswalk(int id, double start, double end, bool isVisible, bool hasButton)
         {
             Id = id;
             Start = start;
             End = end;
             IsVisible = isVisible;
+            HasButton = hasButton;
         }
 
         public int Id { get; }
@@ -32,6 +33,9 @@ namespace RoadGenerator.Core
         /// <summary>描くか。交差点の中や道路の端にかかるなら、描かない。</summary>
         public bool IsVisible { get; }
 
+        /// <summary>押しボタン式の信号を付けるか。</summary>
+        public bool HasButton { get; }
+
         /// <summary>この道路の横断歩道。始点から順。</summary>
         internal static IReadOnlyList<PlacedCrosswalk> FindOn(
             RoadNetwork network, JunctionRoad road, IReadOnlyCollection<RoadGap> gaps) =>
@@ -44,7 +48,7 @@ namespace RoadGenerator.Core
                     double margin = MarkSizes.StopLineGap + MarkSizes.StopLine;
                     bool isVisible = start - margin >= 0 && end + margin <= road.Shape.Length
                         && gaps.All(gap => end + margin <= gap.Start || start - margin >= gap.End);
-                    return new PlacedCrosswalk(crosswalk.Id, start, end, isVisible);
+                    return new PlacedCrosswalk(crosswalk.Id, start, end, isVisible, crosswalk.HasButton);
                 }).ToArray();
 
         /// <summary>縞と、両側の停止線。</summary>

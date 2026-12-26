@@ -11,6 +11,8 @@ namespace RoadGenerator.UnityEditorTools
         public const string AddOverlaps = "重なりを交差点にする";
         private const string AddCrosswalk = "横断歩道を付ける";
         private const string RemoveCrosswalk = "横断歩道を消す";
+        private const string AddButton = "押しボタン式の信号を付ける";
+        private const string RemoveButton = "押しボタン式の信号を外す";
 
         /// <param name="roadId">右クリックした道路。</param>
         /// <param name="place">右クリックした、路面の上の位置。</param>
@@ -68,7 +70,7 @@ namespace RoadGenerator.UnityEditorTools
                     index.Shape(id)?.Plan.Nearest(place.Plan).Gap <= index.HalfWidth(id));
         }
 
-        /// <summary>途中の横断歩道を、付けるか消す項目。交差点の中では空。</summary>
+        /// <summary>途中の横断歩道と、その押しボタン式の信号を、付けるか消す項目。交差点の中では空。</summary>
         /// <param name="distance">右クリックした所の、道路の始点からの距離。</param>
         public static IEnumerable<RoadMenuItem> CrosswalkItems(
             RoadIndex index, int roadId, double distance, Action<string, Func<RoadNetworkEditor, EditResult>> run)
@@ -79,6 +81,10 @@ namespace RoadGenerator.UnityEditorTools
             {
                 yield return new RoadMenuItem(
                     RemoveCrosswalk, () => run(RemoveCrosswalk, editor => editor.RemoveCrosswalk(pointed.Id)));
+                string button = pointed.HasButton ? RemoveButton : AddButton;
+                yield return new RoadMenuItem(
+                    button,
+                    () => run(button, editor => editor.SetCrosswalkButton(pointed.Id, !pointed.HasButton)));
             }
             else if (FindJunction(index, roadId, distance) == null)
             {

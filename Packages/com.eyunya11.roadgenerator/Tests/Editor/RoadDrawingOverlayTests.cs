@@ -104,6 +104,19 @@ namespace RoadGenerator.UnityEditorTools.Tests
         public void ClosedNetwork_DoesNotBreakThePanel() =>
             Assert.That(() => RoadDrawingOverlay.CreatePanel(() => null), Throws.Nothing);
 
+        /// <summary>焦点をSceneへ返す欄だと、押しても文字を打てない。</summary>
+        [Test]
+        public void EveryTextInput_KeepsTheKeys()
+        {
+            VisualElement panel = new RoadDrawingOverlay().CreatePanelContent();
+            VisualElement[] inputs = panel.Query<TextField>().ToList().Cast<VisualElement>()
+                .Concat(panel.Query<DoubleField>().ToList()).ToArray();
+            Assert.That(inputs.OfType<TextField>(), Is.Not.Empty);
+            Assert.That(inputs.OfType<DoubleField>(), Is.Not.Empty);
+            Assert.That(inputs.Where(input => !RoadDrawingOverlay.TakesText(input)).Select(input => input.name), Is.Empty);
+            Assert.That(RoadDrawingOverlay.TakesText(panel.Q<Button>()), Is.False);
+        }
+
         /// <summary>欄でオンになっている吸い付き。</summary>
         private string[] OnSnaps() => RoadDrawingOverlay.CreatePanel(() => _component).Q<Foldout>().contentContainer
             .Query<Toggle>().ToList().Where(toggle => toggle.value).Select(toggle => toggle.label).ToArray();

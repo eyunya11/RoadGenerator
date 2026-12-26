@@ -16,3 +16,12 @@ MonoBehaviour:
   _streetLight: {fileID: 5329780791541977404, guid: b29151f05c660154a995de9eb788893f, type: 3}
   _stopSign: {fileID: 2576491979746639758, guid: 1da3736a3b116ef4ead207c3bbc56c7b, type: 3}
   _stopSignEnglish: {fileID: 5276167756726093083, guid: 351696d7c1c3e1042862a9e2cb3c6c39, type: 3}
+  _tallPost: {fileID: 2727085971342103769, guid: 5dda31ff537cf9a4cb37b6bf298a0344, type: 3}
+  _shortPost: {fileID: 7547158529110472266, guid: 9cfffe58e9635194996ab14f665ddafe, type: 3}
+  _pushButton: {fileID: 2280123023530193219, guid: 06389af5c1380d84cb7604d44b7fc011, type: 3}
+  _carSignal: {fileID: 111763177619173068, guid: 11fc945752dd2ea46b463343a72551b5, type: 3}
+  _carSignalVertical: {fileID: 7222953083237751660, guid: af6611b5066f9ad4ea9d50d3399613f4, type: 3}
+  _walkSignal: {fileID: 3093181315806697655, guid: 448ef26b17292554aac2518adffe7df5, type: 3}
+  _oldCarSignal: {fileID: 4088176917937854294, guid: e1a7194ef07bc5345863f3de69eee216, type: 3}
+  _oldCarSignalVertical: {fileID: 7805936195393421462, guid: 2286064a4b7d592429cbbe88e5e5d87f, type: 3}
+  _oldWalkSignal: {fileID: 8523866872062744795, guid: 1671392032396f44584f4ddaa255b1e4, type: 3}

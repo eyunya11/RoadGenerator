@@ -31,6 +31,15 @@ namespace RoadGenerator.UnityEditorTools
             PrefabUtility.RecordPrefabInstancePropertyModifications(component);
         }
 
+        /// <summary>信号の灯器の新旧を変える。Ctrl+Zで戻せる。</summary>
+        public static void SetSignalAges(RoadNetworkComponent component, SignalAge ages)
+        {
+            Undo.RecordObject(component, "信号機の新旧を変える");
+            component.SignalAges = ages;
+            EditorUtility.SetDirty(component);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+        }
+
         /// <summary>置く物のモデルの組が空なら、付属の組を入れる。Ctrl+Zで戻せる。</summary>
         public static void FillObjects(RoadNetworkComponent component)
         {
@@ -75,10 +84,13 @@ namespace RoadGenerator.UnityEditorTools
                 "StopSigns", "「止まれ」の標識", EquipmentText.SignStyle);
             signs.AddToClassList(PopupField<StopSignStyle>.alignedFieldUssClassName);
             signs.RegisterValueChangedCallback(input => SetStopSigns(component, input.newValue));
+            PopupField<SignalAge> ages = BandPanel.Choices<SignalAge>("SignalAges", "信号機の新旧", SignalText.Ages);
+            ages.AddToClassList(PopupField<SignalAge>.alignedFieldUssClassName);
+            ages.RegisterValueChangedCallback(input => SetSignalAges(component, input.newValue));
             var overlaps = new HelpBox("", HelpBoxMessageType.Info) { name = "Overlaps" };
             var addCrossings = new Button { text = "すべて交差点にする" };
             var noModels = new HelpBox(
-                "「置く物のモデル」が空なので、街路樹や街灯が出ません。", HelpBoxMessageType.Warning) { name = "NoModels" };
+                "「置く物のモデル」が空なので、街路樹、街灯、標識、信号が出ません。", HelpBoxMessageType.Warning) { name = "NoModels" };
             noModels.Add(new Button(() =>
             {
                 FillObjects(component);
@@ -99,6 +111,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(root, "_materials", "材質");
             AddField(root, "_objects", "置く物のモデル");
             root.Add(signs);
+            root.Add(ages);
             AddField(root, "_hasColliders", "当たり判定");
 
             var quality = new Foldout { text = "画質" };
@@ -112,7 +125,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
             AddField(quality, "_quality.RoadText", "「止まれ」の文字");
-            AddField(quality, "_quality.Objects", "街路樹、街灯、標識");
+            AddField(quality, "_quality.Objects", "街路樹、街灯、標識、信号");
             AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
             return root;
@@ -127,6 +140,7 @@ namespace RoadGenerator.UnityEditorTools
                 // Projectにあるプレハブそのものには、引く画面がない。
                 draw.SetEnabled(component.CanEdit && !EditorUtility.IsPersistent(component));
                 signs.SetValueWithoutNotify(component.StopSigns);
+                ages.SetValueWithoutNotify(component.SignalAges);
                 count.text = $"道路: {component.Network.Roads.Count} 本";
                 noModels.style.display = component.CanEdit && RoadNetworkMenu.LacksObjects(component, component.Network)
                     ? DisplayStyle.Flex : DisplayStyle.None;

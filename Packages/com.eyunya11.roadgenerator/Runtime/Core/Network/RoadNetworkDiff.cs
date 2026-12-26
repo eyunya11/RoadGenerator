@@ -26,6 +26,12 @@ namespace RoadGenerator.Core
                 .ToArray();
         }
 
+        /// <summary>
+        /// 交差点の設備の、手で変えた所が同じか。信号の秒数だけが違うときは、<see cref="ChangedRoadIds"/> には出ない。
+        /// </summary>
+        public static bool HasSameJunctionEdits(RoadNetwork before, RoadNetwork after) =>
+            !Changes(before.JunctionEdits, after.JunctionEdits, HasSameValues).Any();
+
         /// <returns>
         /// 足した交わり、消えた交わり、変わった交わりの、道路の番号。種類が変わると、主の道路が入れ替わることがあるので、
         /// その道路の交わりも、変わったとみなす。
@@ -59,13 +65,13 @@ namespace RoadGenerator.Core
                 && old.TypeId != current.TypeId;
         }
 
-        /// <returns>途中の横断歩道か、手で変えた設備が変わった道路。</returns>
+        /// <returns>途中の横断歩道か、手で変えた設備が変わった道路。信号の秒数は、形に関わらないので除く。</returns>
         internal static HashSet<int> ChangedByEquipment(RoadNetwork before, RoadNetwork after)
         {
             var changed = new HashSet<int>();
             changed.UnionWith(Changes(before.Crosswalks, after.Crosswalks, HasSameValues)
                 .Select(crosswalk => crosswalk.RoadId));
-            foreach (int placeId in Changes(before.JunctionEdits, after.JunctionEdits, HasSameValues)
+            foreach (int placeId in Changes(ShapesOf(before), ShapesOf(after), HasSameValues)
                 .SelectMany(edit => edit.PlaceIds))
             {
                 changed.UnionWith(before.RoadsAt(placeId));
@@ -74,6 +80,14 @@ namespace RoadGenerator.Core
 
             return changed;
         }
+
+        /// <summary>手で変えた設備のうち、道路や交差点の形に関わる所。</summary>
+        private static List<JunctionEdit> ShapesOf(RoadNetwork network) => network.JunctionEdits.Select(edit =>
+        {
+            JunctionEdit shape = edit.Clone();
+            shape.Signal = new SignalEdit { Style = edit.Signal.Style, Age = edit.Signal.Age };
+            return shape;
+        }).Where(edit => !edit.IsEmpty || edit.Mouths.Count > 0).ToList();
 
         /// <summary>どちらか片方にだけあるもの。</summary>
         private static IEnumerable<T> Changes<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>
@@ -111,10 +125,10 @@ namespace RoadGenerator.Core
             && a.Position.Equals(b.Position) && a.Kind == b.Kind && a.IsIgnored == b.IsIgnored;
 
         private static bool HasSameValues(RoadCrosswalk a, RoadCrosswalk b) =>
-            a.Id == b.Id && a.RoadId == b.RoadId && a.Distance.Equals(b.Distance);
+            a.Id == b.Id && a.RoadId == b.RoadId && a.Distance.Equals(b.Distance) && a.HasButton == b.HasButton;
 
         private static bool HasSameValues(JunctionEdit a, JunctionEdit b) =>
-            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Control == b.Control
+            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Control == b.Control && a.Signal.IsSame(b.Signal)
             && HasSameItems(a.Mouths, b.Mouths, HasSameValues);
 
         private static bool HasSameValues(MouthEdit a, MouthEdit b) =>

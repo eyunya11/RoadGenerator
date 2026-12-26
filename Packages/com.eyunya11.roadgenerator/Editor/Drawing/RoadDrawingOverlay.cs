@@ -61,10 +61,10 @@ namespace RoadGenerator.UnityEditorTools
             return root;
 
             // 欄を押すと焦点がSceneから外れ、Escなどのキーが道具に届かなくなる。
-            // 数字の欄だけは、続けて打てるように残す。
+            // 文字や数字を打つ欄だけは、続けて打てるように残す。
             void ReturnKeys()
             {
-                if (!(root.focusController?.focusedElement is DoubleField))
+                if (!TakesText(root.focusController?.focusedElement))
                 {
                     containerWindow?.rootVisualElement.Q<IMGUIContainer>(SceneName)?.Focus();
                 }
@@ -78,6 +78,9 @@ namespace RoadGenerator.UnityEditorTools
                     ? DisplayStyle.Flex : DisplayStyle.None;
             }
         }
+
+        /// <summary>キーで文字や数字を打つ欄か。</summary>
+        public static bool TakesText(Focusable focused) => focused is TextField || focused is DoubleField;
 
         /// <param name="findComponent">今引いている道路網を返す。なければ null。</param>
         public static VisualElement CreatePanel(Func<RoadNetworkComponent> findComponent)

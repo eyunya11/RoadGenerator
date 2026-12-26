@@ -44,6 +44,9 @@ namespace RoadGenerator.Core
             LowerKerbs(side);
         }
 
+        /// <summary>車道の縁の点と、進む向き。左が外。進む順。</summary>
+        public IEnumerable<RoadFrame> Frames => _stations.Select(station => station.Frame);
+
         /// <summary>車道の縁の点。進む順。</summary>
         public IEnumerable<Vec3> Points => _stations.Select(station => station.Frame.At(0, 0));
 

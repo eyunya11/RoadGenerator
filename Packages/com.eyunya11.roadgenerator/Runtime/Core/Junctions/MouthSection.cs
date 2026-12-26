@@ -17,11 +17,20 @@ namespace RoadGenerator.Core
         public MouthSection(JunctionRoad road, double distance, int sign)
         {
             _layout = road.LayoutAt(distance);
-            EntryLanes = FindEntryLanes(road.SectionAt(distance).Bands, _layout, sign);
+            List<SectionBand> bands = road.SectionAt(distance).Bands;
+            EntryLanes = FindLanes(bands, _layout, sign < 0);
+            ExitLanes = FindLanes(bands, _layout, sign > 0);
+            if (sign < 0)
+            {
+                ExitLanes = ExitLanes.Reverse().ToArray();
+            }
         }
 
         /// <summary>交差点に入る車線の、左と右の端の位置。左から順。</summary>
         public IReadOnlyList<(double Left, double Right)> EntryLanes { get; }
+
+        /// <summary>交差点から出る車線の、左と右の端の位置。出ていく向きに見て、左から順。</summary>
+        public IReadOnlyList<(double Left, double Right)> ExitLanes { get; }
 
         public double CrosswalkWidth => MarkSizes.CrosswalkWidthOn(_layout);
 
@@ -39,14 +48,17 @@ namespace RoadGenerator.Core
             };
         }
 
-        private static IReadOnlyList<(double Left, double Right)> FindEntryLanes(
-            List<SectionBand> bands, SectionLayout layout, int sign)
+        /// <param name="isForward">始点から終点へ進む車線を探すか。</param>
+        /// <returns>左から順。</returns>
+        internal static IReadOnlyList<(double Left, double Right)> FindLanes(
+            List<SectionBand> bands, SectionLayout layout, bool isForward)
         {
-            LaneDirection entering = sign > 0 ? LaneDirection.Backward : LaneDirection.Forward;
+            LaneDirection wanted = isForward ? LaneDirection.Forward : LaneDirection.Backward;
             var lanes = new List<(double Left, double Right)>();
             for (int i = 0; i < bands.Count; i++)
             {
-                if (bands[i].Kind != BandKind.Lane || (bands[i].Direction != entering && bands[i].Direction != LaneDirection.Both))
+                if (bands[i].Kind != BandKind.Lane
+                    || (bands[i].Direction != wanted && bands[i].Direction != LaneDirection.Both))
                 {
                     continue;
                 }
@@ -54,9 +66,9 @@ namespace RoadGenerator.Core
                 (double left, double right) = (layout.BandEdges[i], layout.BandEdges[i + 1]);
                 if (bands[i].Direction == LaneDirection.Both && 2 * layout.CarriagewayHalf >= NarrowRoad - Tolerance)
                 {
-                    // 入ってくる車から見て左の半分。
+                    // 進む車から見て左の半分。
                     double middle = (left + right) / 2;
-                    (left, right) = sign > 0 ? (middle, right) : (left, middle);
+                    (left, right) = isForward ? (left, middle) : (middle, right);
                 }
 
                 lanes.Add((left, right));

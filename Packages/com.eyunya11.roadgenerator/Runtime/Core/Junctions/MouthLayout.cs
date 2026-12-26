@@ -18,7 +18,8 @@ namespace RoadGenerator.Core
         /// <param name="stopLineStart">停止線の、交差点側の端。</param>
         internal MouthLayout(
             MouthEquipment equipment, bool isReduced, int sign, double crosswalkWidth, double crosswalkMiddle,
-            double crosswalkSlant, double stopLineStart, IReadOnlyList<(double Left, double Right)> entryLanes)
+            double crosswalkSlant, double stopLineStart, IReadOnlyList<(double Left, double Right)> entryLanes,
+            IReadOnlyList<(double Left, double Right)> exitLanes)
         {
             Equipment = equipment;
             IsReduced = isReduced;
@@ -28,6 +29,7 @@ namespace RoadGenerator.Core
             _crosswalkSlant = crosswalkSlant;
             StopLineStart = stopLineStart;
             EntryLanes = entryLanes;
+            ExitLanes = exitLanes;
             if (equipment.HasStopSign)
             {
                 TextStart = StopLineEnd + sign * MarkSizes.TextGap;
@@ -50,6 +52,9 @@ namespace RoadGenerator.Core
 
         /// <summary>交差点に入る車線の、左と右の端の位置。左から順。</summary>
         public IReadOnlyList<(double Left, double Right)> EntryLanes { get; }
+
+        /// <summary>交差点から出る車線の、左と右の端の位置。出ていく向きに見て、左から順。</summary>
+        public IReadOnlyList<(double Left, double Right)> ExitLanes { get; }
 
         /// <summary>「止まれ」の文字の、交差点側の端。書かなければ null。</summary>
         public double? TextStart { get; private set; }

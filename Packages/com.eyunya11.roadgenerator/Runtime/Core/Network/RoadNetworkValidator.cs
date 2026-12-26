@@ -89,6 +89,12 @@ namespace RoadGenerator.Core
                 problems.Add(new NetworkProblem(NetworkProblemKind.MissingJunctionPlace, 0, 0, placeId));
             }
 
+            foreach (JunctionEdit edit in network.JunctionEdits.Where(edit => edit.Signal.Check() != EditError.None))
+            {
+                problems.Add(new NetworkProblem(
+                    NetworkProblemKind.InvalidNumber, 0, 0, edit.PlaceIds.DefaultIfEmpty().First()));
+            }
+
             return problems;
         }
 

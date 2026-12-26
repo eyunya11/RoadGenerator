@@ -28,5 +28,8 @@ namespace RoadGenerator.Core
 
         /// <summary>道路の端、交差点、ほかの横断歩道に近すぎる。</summary>
         NoRoom,
+
+        /// <summary>信号に使えない秒数か時刻がある。</summary>
+        OutOfRange,
     }
 }

@@ -389,6 +389,12 @@ namespace RoadGenerator.Core
         /// <summary>口の設備を手で決める。同じ口の前の変更と入れ替える。</summary>
         public EditResult SetMouths(IReadOnlyList<(int PlaceId, MouthEdit Edit)> mouths) => _equipment.SetMouths(mouths);
 
+        /// <summary>信号の形と秒数を手で決める。前の変更と入れ替える。</summary>
+        /// <param name="placeId">点か交わりの番号。まとまった交差点では、いちばん小さい番号。</param>
+        /// <param name="signal">空なら、自動に戻す。</param>
+        /// <returns>使えない数字があれば <see cref="EditError.OutOfRange"/>。</returns>
+        public EditResult SetSignal(int placeId, SignalEdit signal) => _equipment.SetSignal(placeId, signal);
+
         /// <summary>手で変えた設備を、すべて自動に戻す。</summary>
         public EditResult ClearJunctionEdits(IEnumerable<int> placeIds) => _equipment.Clear(placeIds);
 
@@ -401,6 +407,10 @@ namespace RoadGenerator.Core
             _equipment.MoveCrosswalk(crosswalkId, distance);
 
         public EditResult RemoveCrosswalk(int crosswalkId) => _equipment.RemoveCrosswalk(crosswalkId);
+
+        /// <summary>道路の途中の横断歩道に、押しボタン式の信号を付けるか外す。</summary>
+        public EditResult SetCrosswalkButton(int crosswalkId, bool hasButton) =>
+            _equipment.SetCrosswalkButton(crosswalkId, hasButton);
 
         /// <summary>「交差点にしない」と決めるか、その印を外す。</summary>
         public EditResult SetCrossingIgnored(int crossingId, bool isIgnored)
@@ -822,6 +832,12 @@ namespace RoadGenerator.Core
             if (_network.JunctionEdits.Count > 0 || _network.Crosswalks.Count > 0)
             {
                 _network.Version = Math.Max(_network.Version, RoadNetwork.EquipmentVersion);
+            }
+
+            if (_network.JunctionEdits.Any(edit => !edit.Signal.IsEmpty)
+                || _network.Crosswalks.Any(crosswalk => crosswalk.HasButton))
+            {
+                _network.Version = Math.Max(_network.Version, RoadNetwork.SignalsVersion);
             }
 
             EditResult result = EditResult.Done(roadId, changedRoadIds);
