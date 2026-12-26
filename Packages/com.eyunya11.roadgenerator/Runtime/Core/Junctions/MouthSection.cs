@@ -49,7 +49,8 @@ namespace RoadGenerator.Core
         }
 
         /// <param name="isForward">始点から終点へ進む車線を探すか。</param>
-        private static IReadOnlyList<(double Left, double Right)> FindLanes(
+        /// <returns>左から順。</returns>
+        internal static IReadOnlyList<(double Left, double Right)> FindLanes(
             List<SectionBand> bands, SectionLayout layout, bool isForward)
         {
             LaneDirection wanted = isForward ? LaneDirection.Forward : LaneDirection.Backward;

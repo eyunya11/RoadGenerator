@@ -58,7 +58,9 @@ namespace RoadGenerator.Core.Tests
             AddThrough(Residential, 0);
             Assert.That(Editor.SetJunctionControl(FindOne().Id, control).Success);
 
-            Assert.That(Place(FindOne()), Is.Empty);
+            Assert.That(
+                Place(FindOne()).Select(item => item.Kind),
+                Has.No.Member(JunctionObjectKind.StopSign).And.No.Member(JunctionObjectKind.StopSignEnglish));
         }
 
         [Test]

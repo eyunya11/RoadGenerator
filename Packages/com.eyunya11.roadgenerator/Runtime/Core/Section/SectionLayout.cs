@@ -134,9 +134,12 @@ namespace RoadGenerator.Core
             new SectionLayout(section, options);
 
         /// <summary>表面の高さ。道路の外では、近いほうの端の高さ。</summary>
-        internal double HeightAt(double offset)
+        internal double HeightAt(double offset) => HeightOn(_strips, offset);
+
+        /// <param name="strips">左から順の帯。</param>
+        internal static double HeightOn(IReadOnlyList<SectionStrip> strips, double offset)
         {
-            foreach (SectionStrip strip in _strips)
+            foreach (SectionStrip strip in strips)
             {
                 if (offset >= strip.LeftOffset)
                 {
@@ -150,7 +153,7 @@ namespace RoadGenerator.Core
                 }
             }
 
-            return _strips[_strips.Count - 1].RightHeight;
+            return strips[strips.Count - 1].RightHeight;
         }
 
         internal static bool IsCarriageway(SectionBand band) =>

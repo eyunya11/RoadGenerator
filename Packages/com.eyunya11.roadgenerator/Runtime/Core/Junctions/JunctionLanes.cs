@@ -18,7 +18,7 @@ namespace RoadGenerator.Core
             List<int[]> groups = MouthGroups.Find(outline);
             bool keepsMedian = !junction.CutsMedian
                 && groups[0].All(mouth => arms[mouth].Road.LayoutAt(outline.MouthDistance(arms[mouth])).Median != null);
-            var ground = new JunctionGround(junction);
+            var ground = JunctionGround.OfRoadway(new JunctionParts(junction, MeshQuality.Collision));
             var links = new List<LaneLink>();
             for (int from = 0; from < arms.Count; from++)
             {

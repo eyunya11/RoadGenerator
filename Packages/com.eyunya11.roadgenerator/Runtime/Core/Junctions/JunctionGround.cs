@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace RoadGenerator.Core
 {
-    /// <summary>交差点の車道の高さを調べる。</summary>
+    /// <summary>交差点の面の高さを調べる。</summary>
     internal sealed class JunctionGround
     {
         // 面の境目の上の点も、どちらかの面に入るようにする。
@@ -15,13 +15,10 @@ namespace RoadGenerator.Core
         private readonly List<(Vec3 A, Vec3 AB, Vec3 AC, double Area)> _triangles =
             new List<(Vec3 A, Vec3 AB, Vec3 AC, double Area)>();
 
-        public JunctionGround(Junction junction)
+        private JunctionGround(Vec3 origin, IEnumerable<RoadMeshPart> meshes)
         {
-            var parts = new JunctionParts(junction, MeshQuality.Collision);
-            var chunk = new RoadMeshChunkBuilder(true);
-            parts.Surface.AddTo(chunk);
-            _origin = parts.Origin;
-            foreach (RoadMeshPart part in chunk.Build().Where(part => part.Surface == SurfaceKind.Asphalt))
+            _origin = origin;
+            foreach (RoadMeshPart part in meshes)
             {
                 for (int i = 0; i < part.Indices.Length; i += 3)
                 {
@@ -37,8 +34,29 @@ namespace RoadGenerator.Core
             }
         }
 
-        /// <summary>高さを路面に合わせる。車道の外では変えない。</summary>
-        /// <returns>点と、車道の外にある点の数。</returns>
+        /// <summary>車道だけ。</summary>
+        public static JunctionGround OfRoadway(JunctionParts parts)
+        {
+            var chunk = new RoadMeshChunkBuilder(true);
+            parts.Surface.AddTo(chunk);
+            return new JunctionGround(
+                parts.Origin, chunk.Build().Where(part => part.Surface == SurfaceKind.Asphalt));
+        }
+
+        /// <summary>縁石と歩道。</summary>
+        public static JunctionGround OfWalks(JunctionParts parts)
+        {
+            var chunk = new RoadMeshChunkBuilder(true);
+            foreach (JunctionEdge edge in parts.Edges)
+            {
+                edge.AddTo(chunk);
+            }
+
+            return new JunctionGround(parts.Origin, chunk.Build());
+        }
+
+        /// <summary>高さを面に合わせる。面の外では変えない。</summary>
+        /// <returns>点と、面の外にある点の数。</returns>
         public (IReadOnlyList<Vec3> Points, int Outside) Drop(IReadOnlyList<Vec3> points)
         {
             int outside = 0;
@@ -51,9 +69,11 @@ namespace RoadGenerator.Core
             return (dropped, outside);
         }
 
-        private Vec3? Find(Vec3 point)
+        /// <returns>いちばん上の面の上の点。面の外なら null。</returns>
+        public Vec3? Find(Vec3 point)
         {
             Vec2 position = (point - _origin).Plan;
+            double? highest = null;
             foreach ((Vec3 a, Vec3 ab, Vec3 ac, double area) in _triangles)
             {
                 Vec2 gap = position - a.Plan;
@@ -61,11 +81,11 @@ namespace RoadGenerator.Core
                 double v = Vec2.Cross(ab.Plan, gap) / area;
                 if (u >= -Edge && v >= -Edge && u + v <= 1 + Edge)
                 {
-                    return new Vec3(point.Plan, _origin.Y + a.Y + u * ab.Y + v * ac.Y);
+                    highest = Math.Max(highest ?? double.NegativeInfinity, a.Y + u * ab.Y + v * ac.Y);
                 }
             }
 
-            return null;
+            return highest == null ? (Vec3?)null : new Vec3(point.Plan, _origin.Y + highest.Value);
         }
 
         private static Vec3 PointAt(RoadMeshPart part, int index) => new Vec3(
