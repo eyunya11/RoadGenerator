@@ -14,12 +14,18 @@ namespace RoadGenerator.Core.Tests
         /// <summary>車道の幅が26 mの道路。</summary>
         protected const string Wide = "wide";
 
+        /// <summary>始点から終点へ2車線、反対へ1車線の道路。</summary>
+        protected const string Uneven = "uneven";
+
         [SetUp]
         public void AddTypes()
         {
             Types = new RoadTypeLibrary(StandardRoadTypes.All.Concat(new[]
             {
                 Create(OneWay, Lane(3.5, LaneDirection.Forward)),
+                Create(
+                    Uneven, Lane(3, LaneDirection.Forward), Lane(3, LaneDirection.Forward),
+                    Lane(3, LaneDirection.Backward)),
                 Create(
                     Wide, Lane(6.25, LaneDirection.Forward), Lane(6.25, LaneDirection.Forward),
                     Lane(6.25, LaneDirection.Backward), Lane(6.25, LaneDirection.Backward)),

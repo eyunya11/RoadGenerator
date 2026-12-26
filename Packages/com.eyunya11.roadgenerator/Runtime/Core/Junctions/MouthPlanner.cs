@@ -140,7 +140,8 @@ namespace RoadGenerator.Core
                     : middle + Math.Abs(slant) * half;
                 return new MouthLayout(
                     items, isReduced, mouth.Sign, width, mouth.Distance + mouth.Sign * start, mouth.Sign * lean,
-                    mouth.Distance + mouth.Sign * (front + MarkSizes.StopLineGap), section.EntryLanes);
+                    mouth.Distance + mouth.Sign * (front + MarkSizes.StopLineGap), section.EntryLanes,
+                    section.ExitLanes);
             }
         }
 
