@@ -40,12 +40,10 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Assert.That(IsVisible);
             Assert.That(RoadDrawingTool.Active.Selection.IsEmpty, "道路の欄と重ならない");
             Assert.That(Control.text, Is.EqualTo("自動（信号）"));
-            Assert.That(Note("Control"), Does.Contain("信号機は、次の更新で付きます"));
             string before = Json;
 
             Control.value = JunctionControl.Stop;
             Assert.That(Junction().Control, Is.EqualTo(JunctionControl.Stop));
-            Assert.That(Note("Control"), Is.Empty);
             Assert.That(Component.Objects, Is.Not.Null, "標識のモデルの組が入る");
             Undo.PerformUndo();
             Assert.That(Json, Is.EqualTo(before));

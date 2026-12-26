@@ -21,6 +21,7 @@ namespace RoadGenerator.Core
             Flash = crosswalks.Count == 0 ? 0 : SignalTiming.FlashFor(longest);
             ShortestGreen = crosswalks.Count == 0 ? 0 : SignalTiming.ShortestGreenFor(longest);
             Green = Math.Max(green, ShortestGreen);
+            IsExtended = _mouths.Length > 0 && green < ShortestGreen;
         }
 
         /// <summary>車が青になる口の番号。歩行者だけの番では空。</summary>
@@ -34,6 +35,9 @@ namespace RoadGenerator.Core
 
         /// <summary>青の秒数。歩行者が渡りきれるように、延ばしてある。</summary>
         public double Green { get; }
+
+        /// <summary>歩行者が渡りきれるように、車の青を延ばしたか。</summary>
+        public bool IsExtended { get; }
 
         /// <summary>歩行者が渡りきるのに要る、青の秒数。横断歩道がなければ0。</summary>
         public double ShortestGreen { get; }

@@ -26,6 +26,12 @@ namespace RoadGenerator.Core
                 .ToArray();
         }
 
+        /// <summary>
+        /// 交差点の設備の、手で変えた所が同じか。信号の秒数だけが違うときは、<see cref="ChangedRoadIds"/> には出ない。
+        /// </summary>
+        public static bool HasSameJunctionEdits(RoadNetwork before, RoadNetwork after) =>
+            !Changes(before.JunctionEdits, after.JunctionEdits, HasSameValues).Any();
+
         /// <returns>
         /// 足した交わり、消えた交わり、変わった交わりの、道路の番号。種類が変わると、主の道路が入れ替わることがあるので、
         /// その道路の交わりも、変わったとみなす。

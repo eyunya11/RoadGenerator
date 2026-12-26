@@ -238,6 +238,24 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [TestCase(SignalAge.Auto)]
+        [TestCase(SignalAge.New)]
+        [TestCase(SignalAge.Old)]
+        public void AutomaticAge_IsWhatIsPlaced(SignalAge ages)
+        {
+            for (int id = 1; id < 30; id++)
+            {
+                Use(new RoadNetwork { NextId = id });
+                AddThrough(City, 90);
+                AddThrough(City, 0);
+                Junction junction = Signal();
+                bool isOld = JunctionObjects.Place(junction, MeshQuality.Realistic, ages: ages)
+                    .Any(item => item.Kind == JunctionObjectKind.OldCarSignal);
+                Assert.That(
+                    JunctionObjects.AutomaticAge(junction, ages), Is.EqualTo(isOld ? SignalAge.Old : SignalAge.New));
+            }
+        }
+
         [Test]
         public void MixedAges_DoNotFollowTheStopSigns()
         {

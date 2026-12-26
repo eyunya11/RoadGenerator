@@ -102,7 +102,7 @@ namespace RoadGenerator.Core
             }
         }
 
-        private static bool IsOld(int id, SignalAge age) => age == SignalAge.Old
+        internal static bool IsOld(int id, SignalAge age) => age == SignalAge.Old
             || (age == SignalAge.Auto && Scrambler.Choose(id, AgePurpose, OldOneIn) == 0);
 
         /// <summary>左から順に並ぶ車線の、全体の真ん中。</summary>

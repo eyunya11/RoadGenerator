@@ -37,7 +37,9 @@ namespace RoadGenerator.Core.Tests
         public void OnlyStyleAndAge_ChangeTheRoads()
         {
             RoadNetwork before = Network.Clone();
+            Assert.That(RoadNetworkDiff.HasSameJunctionEdits(before, Network));
             Assert.That(Set(new SignalEdit { MainGreen = 50 }), Is.Empty);
+            Assert.That(RoadNetworkDiff.HasSameJunctionEdits(before, Network), Is.False);
             Assert.That(Set(new SignalEdit { MainGreen = 50, Night = EquipmentChoice.On, NightStart = 22 }), Is.Empty);
             Assert.That(
                 Set(new SignalEdit { MainGreen = 50, Style = SignalStyle.Vertical }),

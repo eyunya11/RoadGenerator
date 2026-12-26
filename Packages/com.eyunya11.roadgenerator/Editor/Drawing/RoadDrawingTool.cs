@@ -272,7 +272,8 @@ namespace RoadGenerator.UnityEditorTools
                 return false;
             }
 
-            if (preview.ChangedRoadIds.Count == 0)
+            if (preview.ChangedRoadIds.Count == 0
+                && RoadNetworkDiff.HasSameJunctionEdits(_component.Network, preview.Network))
             {
                 return true;
             }

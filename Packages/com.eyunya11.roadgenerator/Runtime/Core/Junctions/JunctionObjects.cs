@@ -61,6 +61,11 @@ namespace RoadGenerator.Core
                 ? SignalPlacer.PlaceAt(crosswalk, shape, type, ranges, quality, ages)
                 : Array.Empty<JunctionObject>();
 
+        /// <summary>交差点で新旧を決めていないときに使う、灯器の新旧。</summary>
+        /// <param name="ages">道路網の全体の設定。</param>
+        public static SignalAge AutomaticAge(Junction junction, SignalAge ages) =>
+            SignalPlacer.IsOld(junction.Id, ages) ? SignalAge.Old : SignalAge.New;
+
         /// <summary>混ぜるときは、番号だけで決める。作り直しても、ほかの所を直しても変わらない。</summary>
         private static JunctionObjectKind KindFor(int junctionId, StopSignStyle signs)
         {

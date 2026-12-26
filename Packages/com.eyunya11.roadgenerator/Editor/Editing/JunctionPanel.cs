@@ -17,11 +17,12 @@ namespace RoadGenerator.UnityEditorTools
         public static VisualElement Create(Func<RoadDrawingTool> findTool)
         {
             Junction shown = null;
+            SignalPanel signal = null;
             var root = new VisualElement { style = { marginBottom = 6, width = 260 } };
             root.Add(new Label("交差点の設備"));
 
             PopupField<JunctionControl> control = BandPanel.Choices<JunctionControl>("Control", "種類", NameOfControl);
-            Label controlNote = AddRow(control);
+            AddRow(control);
             var mouth = new PopupField<int>("口", new List<int> { 0 }, 0, NameOfMouth, NameOfMouth) { name = "Mouth" };
             root.Add(mouth);
 
@@ -36,6 +37,15 @@ namespace RoadGenerator.UnityEditorTools
                 items.Add((kind, field, AddRow(field)));
             }
 
+            signal = new SignalPanel((target, edit) =>
+            {
+                // 入力の途中で、ほかの交差点が選ばれていたら、そちらは変えない。
+                if (FindJunction(Tool())?.PlaceIds.Intersect(target.PlaceIds).Any() == true)
+                {
+                    Commit(edit);
+                }
+            });
+            root.Add(signal);
             root.Add(reset);
             reset.clicked += () => Commit((editor, junction) => editor.ClearJunctionEdits(junction.PlaceIds));
             control.RegisterValueChangedCallback(input => Commit(
@@ -112,7 +122,6 @@ namespace RoadGenerator.UnityEditorTools
                 }
 
                 control.SetValueWithoutNotify(shown.ChosenControl);
-                controlNote.text = shown.Control == JunctionControl.Signal ? "信号機は、次の更新で付きます" : "";
                 mouth.choices = Enumerable.Range(0, shown.Mouths.Count + 1).ToList();
                 mouth.SetValueWithoutNotify(tool.SelectedJunction.MouthOf(shown));
 
@@ -132,6 +141,7 @@ namespace RoadGenerator.UnityEditorTools
                             ? "場所が足りず、文字は入りません" : "";
                 }
 
+                signal.Show(tool.Component.Index, shown, tool.Component.SignalAges);
                 reset.SetEnabled(tool.Component.Network.JunctionEdits.Any(
                     edit => edit.PlaceIds.Any(shown.PlaceIds.Contains)));
             }

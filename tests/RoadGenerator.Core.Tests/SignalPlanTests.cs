@@ -198,12 +198,18 @@ namespace RoadGenerator.Core.Tests
 
             Junction junction = FindOne();
             Assert.That(SignalPlan.Create(junction).Phases[1].ShortestGreen, Is.EqualTo(28));
+            Assert.That(IsExtended(junction), Is.EqualTo(new[] { false, true }));
+            Assert.That(IsExtended(Signal(new SignalEdit { OtherGreen = 28 })), Is.All.False);
+            Signal(new SignalEdit { OtherGreen = 10 });
             RoadEditing.SetEquipment(
                 Editor, MouthsOn(junction, main).Select(mouth => junction.Mouths[mouth]), EquipmentKind.Crosswalk,
                 EquipmentChoice.Off);
 
             Assert.That(OtherGreen(FindOne()), Is.EqualTo(10));
             Assert.That(SignalPlan.Create(FindOne()).Phases[1].ShortestGreen, Is.Zero);
+
+            bool[] IsExtended(Junction item) =>
+                SignalPlan.Create(item).Phases.Select(phase => phase.IsExtended).ToArray();
 
             double OtherGreen(Junction item) => SignalPlan.Create(item).Phases[1].Green;
         }
