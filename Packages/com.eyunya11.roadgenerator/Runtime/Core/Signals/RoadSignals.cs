@@ -12,8 +12,8 @@ namespace RoadGenerator.Core
         private const double FullDay = 86400;
         private const double Noon = FullDay / 2;
 
-        /// <summary>これより小さく戻った時刻は、計算の誤差とみなす（秒）。</summary>
-        private const double Jitter = 0.001;
+        /// <summary>ここまでの戻りは、ゲームの時計の合わせ直しとみなす（秒）。</summary>
+        private const double SmallStepBack = 5;
 
         private readonly Dictionary<int, Hold> _holds = new Dictionary<int, Hold>();
         private readonly Dictionary<int, PushButtonCycle> _pressed = new Dictionary<int, PushButtonCycle>();
@@ -90,7 +90,7 @@ namespace RoadGenerator.Core
             double passed = Math.IEEERemainder(seconds - Seconds, FullDay);
             _hasTime = true;
             Seconds = seconds;
-            if (passed < -Jitter)
+            if (passed < -SmallStepBack)
             {
                 _pressed.Clear();
             }

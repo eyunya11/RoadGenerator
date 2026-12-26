@@ -151,6 +151,24 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void MergedPlaces_ChangeTogether()
+        {
+            // 前の変更が、まとまった交差点の、番号の大きいほうの場所にだけ残っている。
+            Add(City, (8, 0, 0), (8, 0, 100));
+            Junction merged = FindOne();
+            Assert.That(merged.PlaceIds, Has.Count.GreaterThan(1));
+            Editor.SetSignal(merged.PlaceIds.Last(), new SignalEdit { Style = SignalStyle.Vertical, MainGreen = 50 });
+            Assert.That(FindOne().Signal.Style, Is.EqualTo(SignalStyle.Vertical));
+
+            RoadNetwork before = Network.Clone();
+            Assert.That(RoadEditing.SetSignal(Editor, FindOne(), new SignalEdit { MainGreen = 50 }).Success);
+
+            Assert.That(FindOne().Signal.Style, Is.EqualTo(SignalStyle.Horizontal));
+            Assert.That(RoadNetworkDiff.ChangedRoadIds(before, Network), Is.Not.Empty, "灯器を作り直す");
+            Assert.That(Network.JunctionEdits.Count(edit => !edit.Signal.IsEmpty), Is.EqualTo(1));
+        }
+
+        [Test]
         public void SplitAndJoined_KeepsTheSignal()
         {
             Editor.SetSignal(Place, new SignalEdit { MainGreen = 50 });

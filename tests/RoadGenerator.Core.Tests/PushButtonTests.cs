@@ -104,6 +104,19 @@ namespace RoadGenerator.Core.Tests
             AssertRuns(Noon + jump, OneTurn);
         }
 
+        [TestCase(-0.05)]
+        [TestCase(-3)]
+        public void SmallStepBack_KeepsTheCrossingOpen(double step)
+        {
+            _signals.Press(_button);
+            Move(Noon, 16);
+            _signals.SetTimeOfDay(Noon + 16 + step);
+            Assert.That(_signals.CarAtCrosswalk(_button), Is.EqualTo(Red));
+            Assert.That(_signals.WalkAtCrosswalk(_button), Is.EqualTo(Green));
+
+            AssertRuns(Noon + 16 + step, (Red, Green, 4), (Red, Flashing, 4), (Red, Red, 2), (Green, Red, 100));
+        }
+
         [Test]
         public void PausedTime_HoldsTheLights()
         {
