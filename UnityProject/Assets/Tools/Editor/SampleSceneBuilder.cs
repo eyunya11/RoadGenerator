@@ -71,14 +71,14 @@ namespace RoadGenerator.DevTools
             }).RoadId;
         }
 
-        /// <summary>十字、丁字、斜め、5本の端、立体交差、近い2か所、歩道のない十字、歩道のない2車線どうし、
-        /// 途中の横断歩道、手で「止まれ」に変えた十字。</summary>
+        /// <summary>十字、信号に変えた丁字、斜め、5本の端、立体交差、信号に変えた近い2か所、歩道のない十字、歩道のない2車線どうし、
+        /// 途中の押しボタン式の横断歩道、手で「止まれ」に変えた十字、古い型の信号の十字（横型、縦型）。</summary>
         private static void AddJunctions(RoadNetworkComponent component)
         {
             Cross(0, "city-avenue", "city-two-lane", 90);
-            Add(1, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
+            int tee = Add(1, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
             Add(1, "residential", Vector3.zero, new Vector3(0, 0, -35));
-            Cross(2, "city-two-lane", "city-two-lane", 60);
+            int slanted = Cross(2, "city-two-lane", "city-two-lane", 60);
             for (int i = 0; i < 5; i++)
             {
                 // 同じ種類の端が2つだけ集まると、1本の道路になる。
@@ -87,16 +87,35 @@ namespace RoadGenerator.DevTools
 
             Add(4, "city-two-lane", new Vector3(0, 0, -35), new Vector3(0, 0, 35));
             Add(4, "city-two-lane", new Vector3(-35, 6, 0), new Vector3(35, 6, 0));
-            Add(5, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
+            int near = Add(5, "city-two-lane", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
             Add(5, "residential", new Vector3(-6, 0, 0), new Vector3(-6, 0, -35));
             Add(5, "residential", new Vector3(6, 0, 0), new Vector3(6, 0, -35));
             Cross(6, "rural-two-lane", "rural-narrow", 90);
             Cross(7, "rural-two-lane", "rural-two-lane", 90);
             int avenue = Add(8, "city-avenue", new Vector3(-35, 0, 0), new Vector3(35, 0, 0));
             component.Edit(editor => editor.AddCrosswalk(avenue, 35));
+            component.Edit(editor => editor.SetCrosswalkButton(component.Network.Crosswalks.Single().Id, true));
+            int oldHorizontal = Cross(10, "city-two-lane", "city-two-lane", 90);
+            int oldVertical = Cross(11, "city-two-lane", "city-two-lane", 90);
             int street = Cross(9, "city-two-lane", "city-two-lane", 90);
-            Junction stop = component.Index.JunctionsOf(street).Single();
-            component.Edit(editor => editor.SetJunctionControl(stop.Id, JunctionControl.Stop));
+            SetControl(street, JunctionControl.Stop);
+            SetControl(tee, JunctionControl.Signal);
+            SetControl(near, JunctionControl.Signal);
+            SetSignal(slanted, SignalStyle.Vertical, SignalAge.New);
+            SetSignal(oldHorizontal, SignalStyle.Horizontal, SignalAge.Old);
+            SetSignal(oldVertical, SignalStyle.Vertical, SignalAge.Old);
+
+            void SetControl(int road, JunctionControl control)
+            {
+                int junction = component.Index.JunctionsOf(road).Single().Id;
+                component.Edit(editor => editor.SetJunctionControl(junction, control));
+            }
+
+            void SetSignal(int road, SignalStyle style, SignalAge age)
+            {
+                int junction = component.Index.JunctionsOf(road).First().Id;
+                component.Edit(editor => editor.SetSignal(junction, new SignalEdit { Style = style, Age = age }));
+            }
 
             int Cross(int place, string first, string second, float degrees)
             {

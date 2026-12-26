@@ -24,6 +24,9 @@ namespace RoadGenerator.DevTools
             var component = Object.FindFirstObjectByType<RoadNetworkComponent>();
             Directory.CreateDirectory(Folder);
 
+            // 起動して最初の1枚は、光る面が写らない。
+            Take("0-unused", Camera.main.transform.position, new Vector3(95, 0, 110));
+            File.Delete($"{Folder}/0-unused.png");
             Take("1-overview", Camera.main.transform.position, new Vector3(95, 0, 110));
             Take("2-avenue", new Vector3(-9.5f, 1.6f, 20), new Vector3(-3, 0.5f, 45));
             TakeStreet("3-street");
@@ -33,6 +36,7 @@ namespace RoadGenerator.DevTools
             Take("16-sidewalk", new Vector3(180.4f, 1.6f, 14), new Vector3(181.5f, 2.6f, 40));
             Take("17-tree-lined-far", new Vector3(90, 70, -60), new Vector3(210, 0, 130));
             TakeJunctions();
+            TakeSignals(component);
             component.Quality = MeshQuality.Simple;
             TakeStreet("6-street-simple");
             component.Quality = MeshQuality.Realistic;
@@ -42,7 +46,8 @@ namespace RoadGenerator.DevTools
             TakeTidying(component, "10-tidying");
             TakeCrossing(component, "28-crossing");
             component.EndPreview();
-            TakeEquipment(component, "33-equipment-panel");
+            TakeEquipment(component, "33-equipment-panel", 9);
+            TakeEquipment(component, "38-signal-panel", 11);
             TakeOverlaps(component, "29-overlaps");
             TakeRanges(component);
             TakeOneSided(component, "11-one-sided");
@@ -56,7 +61,7 @@ namespace RoadGenerator.DevTools
             string[] names =
             {
                 "21-cross", "22-tee", "23-slanted", "24-five-ends", "25-overpass", "26-near", "27-rural",
-                "30-rural-cross", "31-crosswalk", "32-stop",
+                "30-rural-cross", "31-crosswalk", "32-stop", "34-old-signals", "35-old-vertical",
             };
             for (int i = 0; i < names.Length; i++)
             {
@@ -68,6 +73,37 @@ namespace RoadGenerator.DevTools
                 Take(
                     $"{names[i]}-driver", center + new Vector3(-28, 1.2f, 1.75f), center + new Vector3(-4, 0.4f, 1.75f));
             }
+        }
+
+        /// <summary>停止線の運転席と、横断歩道の手前の歩道から見た信号と、夜の点滅を撮る。</summary>
+        private static void TakeSignals(RoadNetworkComponent component)
+        {
+            foreach ((int place, string name) in new[]
+            {
+                (0, "avenue"), (1, "tee"), (2, "slanted"), (3, "five-ends"), (5, "near"), (8, "button"),
+                (10, "old"), (11, "old-vertical"),
+            })
+            {
+                Vector3 center = SampleSceneBuilder.JunctionCenter(place);
+                TakeFromStopLine($"36-signal-{name}-stop-line", center);
+                Take($"36-signal-{name}-walk", center + new Vector3(-9, 1.6f, -9), center + new Vector3(-7, 2.4f, 9));
+            }
+
+            // 時刻に合わせて色を変えるのは再生中だけなので、内部の処理を呼ぶ。点滅は0.5秒ごとに変わる。
+            MethodInfo show = typeof(RoadNetworkComponent).GetMethod(
+                "ShowSignals", BindingFlags.Instance | BindingFlags.NonPublic);
+            const double threeAtNight = 3 * 60 * 60;
+            foreach ((double seconds, string name) in new[] { (0.1, "on"), (0.6, "off") })
+            {
+                component.Signals.SetTimeOfDay(threeAtNight + seconds);
+                show.Invoke(component, null);
+                TakeFromStopLine($"37-night-{name}", SampleSceneBuilder.JunctionCenter(10));
+            }
+
+            component.RebuildAll();
+
+            void TakeFromStopLine(string name, Vector3 center) =>
+                Take(name, center + new Vector3(-16, 1.2f, 1.75f), center + new Vector3(8, 4, 3));
         }
 
         /// <summary>5本の道路を横切って引いている途中を撮る。</summary>
@@ -99,13 +135,13 @@ namespace RoadGenerator.DevTools
         }
 
         /// <summary>交差点の設備を変える欄と、口の番号を撮る。</summary>
-        private static void TakeEquipment(RoadNetworkComponent component, string name)
+        private static void TakeEquipment(RoadNetworkComponent component, string name, int place)
         {
             var view = EditorWindow.GetWindow<SceneView>();
             Selection.activeGameObject = component.gameObject;
             ActiveEditorTracker.sharedTracker.ForceRebuild();
             ToolManager.SetActiveTool<RoadDrawingTool>();
-            Vector3 center = SampleSceneBuilder.JunctionCenter(9);
+            Vector3 center = SampleSceneBuilder.JunctionCenter(place);
             RoadDrawingTool.Active.SelectedJunction.Select(component.Network.Crossings
                 .OrderBy(crossing => (crossing.Position.ToVector3() - center).sqrMagnitude).First().Id);
             view.position = new Rect(50, 50, 1300, 860);
