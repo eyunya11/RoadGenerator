@@ -90,10 +90,102 @@ namespace RoadGenerator.UnityEditorTools.Tests
                     Assert.That(bounds.size.x, Is.EqualTo(0.73f).Within(0.01f), "角を丸めた、一辺80 cmの板");
                 }
             }
-
-            static int Triangles(LOD level) =>
-                level.renderers.Sum(part => part.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3);
         }
+
+        [TestCase(JunctionObjectKind.TallPost, 600, 0, 7.5f)]
+        [TestCase(JunctionObjectKind.ShortPost, 600, 0, 4f)]
+        [TestCase(JunctionObjectKind.PushButton, 600, 0, 0)]
+        [TestCase(JunctionObjectKind.CarSignal, 3000, 3, 0)]
+        [TestCase(JunctionObjectKind.CarSignalVertical, 3000, 3, 0)]
+        [TestCase(JunctionObjectKind.WalkSignal, 2000, 2, 0)]
+        [TestCase(JunctionObjectKind.OldCarSignal, 3000, 3, 0)]
+        [TestCase(JunctionObjectKind.OldCarSignalVertical, 3000, 3, 0)]
+        [TestCase(JunctionObjectKind.OldWalkSignal, 2000, 2, 0)]
+        public void StandardSignals_AreCompleteAndFit(
+            JunctionObjectKind kind, int triangles, int lights, float height)
+        {
+            GameObject model = Signal(kind);
+            LOD[] levels = model.GetComponent<LODGroup>().GetLODs();
+            Assert.That(levels, Has.Length.EqualTo(2));
+            Assert.That(Triangles(levels[0]), Is.LessThanOrEqualTo(triangles));
+            Assert.That(Triangles(levels[1]), Is.LessThanOrEqualTo(150));
+            Assert.That(model.GetComponentsInChildren<Collider>(), Has.Length.EqualTo(1));
+            Renderer[] parts = model.GetComponentsInChildren<Renderer>();
+            Assert.That(parts.SelectMany(part => part.sharedMaterials), Has.All.Not.Null);
+            if (height > 0)
+            {
+                Assert.That(parts[0].bounds.max.y, Is.EqualTo(height).Within(0.02f));
+            }
+
+            GameObject copy = UnityEngine.Object.Instantiate(model);
+            try
+            {
+                Assert.That(copy.GetComponent<SignalHead>() != null, Is.EqualTo(lights > 0));
+                foreach (LOD level in copy.GetComponent<LODGroup>().GetLODs())
+                {
+                    Assert.That(LightsOf(copy, level.renderers.Single()), Is.EqualTo(lights), "色ごとに違う灯りがつく");
+                }
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(copy);
+            }
+
+            static int LightsOf(GameObject copy, Renderer part)
+            {
+                var lit = new HashSet<int>();
+                foreach (SignalLight light in new[] { SignalLight.Green, SignalLight.Yellow, SignalLight.Red })
+                {
+                    if (copy.TryGetComponent(out SignalHead head))
+                    {
+                        head.Show(light, true);
+                    }
+
+                    int index = Array.FindIndex(part.sharedMaterials, item => item.IsKeywordEnabled("_EMISSION"));
+                    if (index >= 0)
+                    {
+                        // どちらの印もないと、URPが材質を読み込み直したときに、光る設定を外す。
+                        Assert.That(
+                            part.sharedMaterials[index].globalIlluminationFlags
+                                & MaterialGlobalIlluminationFlags.AnyEmissive,
+                            Is.Not.EqualTo(MaterialGlobalIlluminationFlags.None));
+                        lit.Add(index);
+                    }
+                }
+
+                return lit.Count;
+            }
+        }
+
+        [Test]
+        public void StandardSignals_AreAllDifferent()
+        {
+            GameObject[] models = Enum.GetValues(typeof(JunctionObjectKind)).Cast<JunctionObjectKind>()
+                .Select(Signal).ToArray();
+            Assert.That(models, Has.All.Not.Null);
+            Assert.That(models, Is.Unique);
+        }
+
+        /// <summary>歩道の上は2.5 mまで、車道の上は4.5 mまで空ける（道路構造令12条）。</summary>
+        [TestCase(JunctionObjectKind.CarSignal, 4.5f)]
+        [TestCase(JunctionObjectKind.OldCarSignal, 4.5f)]
+        [TestCase(JunctionObjectKind.CarSignalVertical, 4.5f)]
+        [TestCase(JunctionObjectKind.OldCarSignalVertical, 4.5f)]
+        [TestCase(JunctionObjectKind.WalkSignal, 2.5f)]
+        [TestCase(JunctionObjectKind.OldWalkSignal, 2.5f)]
+        public void StandardSignals_AreHighEnough(JunctionObjectKind kind, float height)
+        {
+            foreach (Renderer part in Signal(kind).GetComponentsInChildren<Renderer>())
+            {
+                Assert.That(part.bounds.min.y, Is.GreaterThanOrEqualTo(height));
+            }
+        }
+
+        private static GameObject Signal(JunctionObjectKind kind) =>
+            AssetDatabase.LoadAssetAtPath<RoadObjectSet>(Standard + "RoadObjectSet.asset").For(kind);
+
+        private static int Triangles(LOD level) =>
+            level.renderers.Sum(part => part.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3);
 
         [Test]
         public void Find_SkipsEmptySlots_AndPrefersTheFirst()

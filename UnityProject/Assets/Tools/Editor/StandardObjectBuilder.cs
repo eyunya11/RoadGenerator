@@ -10,7 +10,7 @@ using Random = System.Random;
 
 namespace RoadGenerator.DevTools
 {
-    /// <summary>パッケージに付ける、街路樹と街灯の簡単なモデルと、標識のプレハブを作る。</summary>
+    /// <summary>パッケージに付ける、街路樹と街灯の簡単なモデルと、標識と信号のプレハブを作る。</summary>
     internal static class StandardObjectBuilder
     {
         private const string Folder = StandardAssetBuilder.Root + "/Objects/";
@@ -24,6 +24,30 @@ namespace RoadGenerator.DevTools
         /// <summary>標識を、粗い形に替えるときの、画面の高さに占める割合。</summary>
         private const float RoughSignOnScreen = 0.12f;
 
+        /// <summary>灯器と押しボタンでは、もっと小さくなるまで描く。遠くの信号の色が見えるように。</summary>
+        private const float SmallestHeadOnScreen = 0.003f;
+        private const float RoughHeadOnScreen = 0.04f;
+
+        /// <summary>灯りのつく材質。つけた色、消した色、古い型の消した色。</summary>
+        private static readonly Dictionary<string, (string Lit, string Unlit, string OldUnlit)> LampColors =
+            new Dictionary<string, (string Lit, string Unlit, string OldUnlit)>
+            {
+                ["LampGreen"] = ("#00C896", "#14211E", "#1E4F44"),
+                ["LampYellow"] = ("#FFB000", "#25200F", "#6B5014"),
+                ["LampRed"] = ("#F02020", "#271312", "#661C1A"),
+                ["WalkGreen"] = ("#00C896", "#2C3634", "#1B3B34"),
+                ["WalkRed"] = ("#F02020", "#3A2C2B", "#4A1716"),
+                ["WalkFigureGreen"] = ("#FFEDCC", null, "#8A8F8A"),
+                ["WalkFigureRed"] = ("#FFEDCC", null, "#8F8A88"),
+            };
+
+        private static readonly Dictionary<string, string> Colors = new Dictionary<string, string>
+        {
+            ["SignRed"] = "#C8161D", ["SignWhite"] = "#F2F2F0", ["SignGray"] = "#A3A8AB",
+            ["SignalBody"] = "#B9BDBE", ["OldSignalBody"] = "#8F9A93", ["SignalPost"] = "#A9ADAF",
+            ["SignalBlack"] = "#101112", ["ButtonBox"] = "#F0B400", ["ButtonRed"] = "#C81414",
+        };
+
         public static void Build()
         {
             var set = StandardAssetBuilder.Load(
@@ -33,6 +57,15 @@ namespace RoadGenerator.DevTools
             fields.FindProperty("_streetLight").objectReferenceValue = BuildLight();
             fields.FindProperty("_stopSign").objectReferenceValue = BuildSign("StopSign");
             fields.FindProperty("_stopSignEnglish").objectReferenceValue = BuildSign("StopSignEnglish");
+            fields.FindProperty("_tallPost").objectReferenceValue = BuildPost("SignalTallPost", 0.095f);
+            fields.FindProperty("_shortPost").objectReferenceValue = BuildPost("SignalShortPost", 0.055f);
+            fields.FindProperty("_pushButton").objectReferenceValue = BuildHead("PushButton");
+            fields.FindProperty("_carSignal").objectReferenceValue = BuildHead("CarSignal");
+            fields.FindProperty("_carSignalVertical").objectReferenceValue = BuildHead("CarSignalVertical");
+            fields.FindProperty("_walkSignal").objectReferenceValue = BuildHead("WalkSignal");
+            fields.FindProperty("_oldCarSignal").objectReferenceValue = BuildHead("OldCarSignal");
+            fields.FindProperty("_oldCarSignalVertical").objectReferenceValue = BuildHead("OldCarSignalVertical");
+            fields.FindProperty("_oldWalkSignal").objectReferenceValue = BuildHead("OldWalkSignal");
             fields.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -60,41 +93,138 @@ namespace RoadGenerator.DevTools
             return Save("StreetLight", 0.09f, 8, ("Pole", "#9DA3A6", pole), ("Lamp", "#F4F1DE", lamp));
         }
 
+        private static GameObject BuildSign(string name) =>
+            BuildModel(name, RoughSignOnScreen, SmallestOnScreen, model => AddPole(model, 0.03f));
+
+        private static GameObject BuildPost(string name, float radius) =>
+            BuildModel(name, RoughSignOnScreen, SmallestOnScreen, model => AddPole(model, radius));
+
+        /// <summary>灯器か押しボタン。灯りがあれば、色を替える部品を付ける。</summary>
+        private static GameObject BuildHead(string name) =>
+            BuildModel(name, RoughHeadOnScreen, SmallestHeadOnScreen, model =>
+            {
+                Bounds bounds = model.GetComponentsInChildren<Renderer>()[0].bounds;
+                var box = model.AddComponent<BoxCollider>();
+                box.center = bounds.center;
+                box.size = bounds.size;
+                AddLamps(model, name.StartsWith("Old"));
+            });
+
+        private static void AddPole(GameObject model, float radius)
+        {
+            float top = model.GetComponentsInChildren<Renderer>()[0].bounds.max.y;
+            var pole = model.AddComponent<CapsuleCollider>();
+            pole.radius = radius;
+            pole.height = top;
+            pole.center = new Vector3(0, top / 2, 0);
+        }
+
+        private static void AddLamps(GameObject model, bool isOld)
+        {
+            (Renderer Renderer, int Index, string Name)[] lamps = model.GetComponentsInChildren<Renderer>()
+                .SelectMany(part => part.sharedMaterials.Select((item, i) => (part, i, item.name.Replace("Old", ""))))
+                .Where(lamp => LampColors.ContainsKey(lamp.Item3)).ToArray();
+            if (lamps.Length == 0)
+            {
+                return;
+            }
+
+            var fields = new SerializedObject(model.AddComponent<SignalHead>());
+            foreach (string color in new[] { "Green", "Yellow", "Red" })
+            {
+                (Renderer Renderer, int Index, string Name)[] group =
+                    lamps.Where(lamp => lamp.Name.EndsWith(color)).ToArray();
+                SerializedProperty list = fields.FindProperty("_" + color.ToLowerInvariant());
+                list.arraySize = group.Length;
+                for (int i = 0; i < group.Length; i++)
+                {
+                    SerializedProperty lamp = list.GetArrayElementAtIndex(i);
+                    lamp.FindPropertyRelative("Renderer").objectReferenceValue = group[i].Renderer;
+                    lamp.FindPropertyRelative("Index").intValue = group[i].Index;
+                    lamp.FindPropertyRelative("Lit").objectReferenceValue = LoadLitMaterial(group[i].Name, isOld);
+                    lamp.FindPropertyRelative("Unlit").objectReferenceValue =
+                        group[i].Renderer.sharedMaterials[group[i].Index];
+                }
+            }
+
+            fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        /// <summary>光る材質。書き出したアプリでも光るように、アセットとして保存する。</summary>
+        private static Material LoadLitMaterial(string name, bool isOld)
+        {
+            bool hasDots = !isOld && HasDots(name);
+            string prefix = isOld ? "Old" : "";
+            Material material = StandardAssetBuilder.LoadMaterial(
+                $"{Folder}{prefix}{name}Lit.mat", LampColors[name].Lit);
+            Color color = material.GetColor("_BaseColor");
+            material.SetColor("_BaseColor", new Color(color.r * 0.3f, color.g * 0.3f, color.b * 0.3f));
+            material.EnableKeyword("_EMISSION");
+            // この印がないと、URPが材質を読み込み直したときに、光る設定を外す。
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.BakedEmissive;
+            material.SetColor("_EmissionColor", color.linear * (hasDots ? 1.5f : 1.3f));
+            if (hasDots)
+            {
+                material.SetTexture("_EmissionMap", LoadDots());
+            }
+
+            return material;
+        }
+
+        /// <summary>灯りは、消した色にする。</summary>
+        private static Material LoadPartMaterial(string name, bool isOld)
+        {
+            if (!LampColors.TryGetValue(name, out (string Lit, string Unlit, string OldUnlit) lamp))
+            {
+                return StandardAssetBuilder.LoadMaterial($"{Folder}{name}.mat", Colors[name]);
+            }
+
+            Material material = StandardAssetBuilder.LoadMaterial(
+                $"{Folder}{(isOld ? "Old" : "")}{name}.mat", isOld ? lamp.OldUnlit : lamp.Unlit);
+            if (!isOld && HasDots(name))
+            {
+                material.SetTexture("_BaseMap", LoadDots());
+            }
+
+            return material;
+        }
+
+        /// <summary>LEDの粒が見える灯りか。</summary>
+        private static bool HasDots(string name) => name.StartsWith("Lamp");
+
+        private static Texture LoadDots() => AssetDatabase.LoadAssetAtPath<Texture>(
+            StandardAssetBuilder.Root + "/Models/SignalLed.png");
+
         /// <summary>
         /// tools/models のスクリプトで作った形に、材質、当たり判定、遠くで粗くする設定を付ける。
         /// </summary>
-        private static GameObject BuildSign(string name)
+        /// <param name="rough">粗い形に替えるときの、画面の高さに占める割合。</param>
+        /// <param name="smallest">これより小さくなったら描かない割合。</param>
+        /// <param name="complete">形を入れたあとで、当たり判定などを付ける。</param>
+        private static GameObject BuildModel(string name, float rough, float smallest, Action<GameObject> complete)
         {
-            var colors = new Dictionary<string, string>
-            {
-                ["SignRed"] = "#C8161D", ["SignWhite"] = "#F2F2F0", ["SignGray"] = "#A3A8AB",
-            };
             var source = AssetDatabase.LoadAssetAtPath<GameObject>($"{StandardAssetBuilder.Root}/Models/{name}.fbx");
             var model = new GameObject(name);
             try
             {
                 var lods = new List<LOD>();
-                foreach (float onScreen in new[] { RoughSignOnScreen, SmallestOnScreen })
+                foreach (float onScreen in new[] { rough, smallest })
                 {
-                    string part = $"StopSign_LOD{lods.Count}";
-                    MeshFilter filter = source.GetComponentsInChildren<MeshFilter>().Single(item => item.name == part);
-                    var child = new GameObject(part);
+                    string part = $"_LOD{lods.Count}";
+                    MeshFilter filter = source.GetComponentsInChildren<MeshFilter>()
+                        .Single(item => item.name.EndsWith(part));
+                    var child = new GameObject(filter.name);
                     child.transform.SetParent(model.transform, false);
                     child.transform.SetLocalPositionAndRotation(filter.transform.position, filter.transform.rotation);
                     child.transform.localScale = filter.transform.lossyScale;
                     child.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
                     var renderer = child.AddComponent<MeshRenderer>();
                     renderer.sharedMaterials = filter.GetComponent<Renderer>().sharedMaterials
-                        .Select(item => StandardAssetBuilder.LoadMaterial(
-                            $"{Folder}{item.name}.mat", colors[item.name])).ToArray();
+                        .Select(item => LoadPartMaterial(item.name, name.StartsWith("Old"))).ToArray();
                     lods.Add(new LOD(onScreen, new Renderer[] { renderer }));
                 }
 
-                Bounds bounds = model.GetComponentsInChildren<Renderer>()[0].bounds;
-                var post = model.AddComponent<CapsuleCollider>();
-                post.radius = 0.03f;
-                post.height = bounds.max.y;
-                post.center = new Vector3(0, bounds.max.y / 2, 0);
+                complete(model);
                 var group = model.AddComponent<LODGroup>();
                 group.SetLODs(lods.ToArray());
                 group.RecalculateBounds();
