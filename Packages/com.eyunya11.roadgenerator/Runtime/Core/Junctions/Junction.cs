@@ -54,6 +54,9 @@ namespace RoadGenerator.Core
         /// <summary>手で選んだ、優先の決め方。選んでいなければ <see cref="JunctionControl.Auto"/>。</summary>
         public JunctionControl ChosenControl { get; }
 
+        /// <summary>手で変えた、信号の形と秒数。変えていなければ空。書き換えても、道路網には入らない。</summary>
+        public SignalEdit Signal => Outline.Equipment.Signal.Clone();
+
         /// <summary>通る道路の形が同じとき、交差点の形、線、置く物も同じか。</summary>
         public bool HasSameShape(Junction other) =>
             Control == other.Control && PlaceIds.SequenceEqual(other.PlaceIds) && Gaps.SequenceEqual(other.Gaps)

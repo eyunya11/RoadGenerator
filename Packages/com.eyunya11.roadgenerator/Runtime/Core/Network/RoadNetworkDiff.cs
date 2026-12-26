@@ -111,10 +111,10 @@ namespace RoadGenerator.Core
             && a.Position.Equals(b.Position) && a.Kind == b.Kind && a.IsIgnored == b.IsIgnored;
 
         private static bool HasSameValues(RoadCrosswalk a, RoadCrosswalk b) =>
-            a.Id == b.Id && a.RoadId == b.RoadId && a.Distance.Equals(b.Distance);
+            a.Id == b.Id && a.RoadId == b.RoadId && a.Distance.Equals(b.Distance) && a.HasButton == b.HasButton;
 
         private static bool HasSameValues(JunctionEdit a, JunctionEdit b) =>
-            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Control == b.Control
+            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Control == b.Control && a.Signal.IsSame(b.Signal)
             && HasSameItems(a.Mouths, b.Mouths, HasSameValues);
 
         private static bool HasSameValues(MouthEdit a, MouthEdit b) =>

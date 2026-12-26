@@ -43,6 +43,8 @@ namespace RoadGenerator.Core
             ChosenControl = placeIds
                 .Select(id => edits.FirstOrDefault(edit => edit.PlaceIds.Contains(id))?.Control ?? JunctionControl.Auto)
                 .FirstOrDefault(control => control != JunctionControl.Auto);
+            Signal = placeIds.Select(id => edits.FirstOrDefault(edit => edit.PlaceIds.Contains(id))?.Signal)
+                .FirstOrDefault(signal => signal?.IsEmpty == false) ?? new SignalEdit();
             AutomaticControl = EquipmentRules.ControlFor(traits);
             Control = ChosenControl == JunctionControl.Auto ? AutomaticControl : ChosenControl;
 
@@ -62,6 +64,9 @@ namespace RoadGenerator.Core
 
         /// <summary>手で選んだ、交差点の種類。</summary>
         public JunctionControl ChosenControl { get; }
+
+        /// <summary>手で変えた、信号の形と秒数。変えていなければ空。</summary>
+        public SignalEdit Signal { get; }
 
         public MouthLayout LayoutOf(JunctionArm mouth) => _layouts[mouth];
 

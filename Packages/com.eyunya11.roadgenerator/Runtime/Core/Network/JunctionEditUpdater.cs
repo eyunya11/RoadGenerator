@@ -85,6 +85,7 @@ namespace RoadGenerator.Core
             if (other != null && other != edit)
             {
                 other.Control = other.Control == JunctionControl.Auto ? edit.Control : other.Control;
+                other.Signal = other.Signal.IsEmpty ? edit.Signal.Clone() : other.Signal;
                 other.Mouths.AddRange(edit.Mouths.Where(mouth => !other.Mouths.Any(mouth.IsSameMouth))
                     .Select(mouth => mouth.Clone()).ToArray());
             }

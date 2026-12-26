@@ -130,6 +130,11 @@ namespace RoadGenerator.Core
                 control == JunctionControl.Auto ? junction.PlaceIds : new[] { junction.Id },
                 id => editor.SetJunctionControl(id, control));
 
+        /// <summary>信号の形と秒数を変える。空にするときは、まとまっている場所すべてを空にする。</summary>
+        public static EditResult SetSignal(RoadNetworkEditor editor, Junction junction, SignalEdit signal) =>
+            Each(
+                signal.IsEmpty ? junction.PlaceIds : new[] { junction.Id }, id => editor.SetSignal(id, signal));
+
         /// <summary>口の設備を1種類だけ変える。ほかの種類の変更は残す。</summary>
         public static EditResult SetEquipment(
             RoadNetworkEditor editor, IEnumerable<JunctionMouth> mouths, EquipmentKind kind, EquipmentChoice choice) =>

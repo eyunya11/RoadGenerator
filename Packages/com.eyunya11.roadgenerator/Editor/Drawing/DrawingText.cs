@@ -209,6 +209,7 @@ namespace RoadGenerator.UnityEditorTools
             EditError.AttachedEnd => "区間の中に、道路の途中に付いた端があります。その端を含まない所を選んでください",
             EditError.TooSharp => "ほぼ真後ろへ折り返すので、道路を作れません",
             EditError.NoRoom => "道路の端、交差点、ほかの横断歩道に近すぎます",
+            EditError.OutOfRange => "使えない秒数か時刻です",
             _ => "道路を作れません",
         };
 
