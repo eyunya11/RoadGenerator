@@ -45,19 +45,8 @@ namespace RoadGenerator.Core
         private static JunctionObjectKind KindFor(int junctionId, StopSignStyle signs)
         {
             bool isEnglish = signs == StopSignStyle.English
-                || (signs == StopSignStyle.Mixed && Scramble((uint)junctionId) >> 31 == 1);
+                || (signs == StopSignStyle.Mixed && Scrambler.Scramble((uint)junctionId) >> 31 == 1);
             return isEnglish ? JunctionObjectKind.StopSignEnglish : JunctionObjectKind.StopSign;
-        }
-
-        /// <summary>近い番号どうしでも、決まった並びにならない数にする（MurmurHash3の仕上げの計算）。</summary>
-        private static uint Scramble(uint value)
-        {
-            unchecked
-            {
-                value = (value ^ (value >> 16)) * 0x85ebca6b;
-                value = (value ^ (value >> 13)) * 0xc2b2ae35;
-                return value ^ (value >> 16);
-            }
         }
     }
 }
