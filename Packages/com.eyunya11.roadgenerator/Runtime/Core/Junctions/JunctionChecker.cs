@@ -33,6 +33,7 @@ namespace RoadGenerator.Core
                 .Concat(index.Network.Crossings
                     .Where(crossing => !crossing.IsIgnored && ids.Any(crossing.Uses))
                     .SelectMany(crossing => CheckCrossing(index, crossing)))
+                .Concat(ids.OrderBy(id => id).SelectMany(id => CheckCrosswalks(index, id)))
                 .ToArray();
         }
 
@@ -55,6 +56,12 @@ namespace RoadGenerator.Core
             if (grade > SteepestGrade + Rounding)
             {
                 yield return At(junction.Position, RoadWarningKind.SteepJunction, grade, SteepestGrade);
+            }
+
+            foreach (JunctionMouth mouth in junction.Mouths.Where(mouth => mouth.Layout.IsReduced))
+            {
+                Vec3 position = index.Shape(mouth.RoadId).PointAt(mouth.Distance).Position;
+                yield return At(position, RoadWarningKind.NoRoomForEquipment, 0, 0);
             }
 
             foreach (JunctionCorner corner in junction.Corners.Where(corner => corner.IsShortened))
@@ -94,6 +101,11 @@ namespace RoadGenerator.Core
                 }
             }
         }
+
+        private static IEnumerable<PlacedWarning> CheckCrosswalks(RoadIndex index, int roadId) =>
+            index.ExtrasOf(roadId).Crosswalks.Where(crosswalk => !crosswalk.IsVisible).Select(crosswalk => At(
+                index.Shape(roadId).PointAt((crosswalk.Start + crosswalk.End) / 2).Position,
+                RoadWarningKind.HiddenCrosswalk, 0, 0));
 
         private static PlacedWarning At(Vec3 position, RoadWarningKind kind, double value, double limit) =>
             new PlacedWarning(position, new RoadWarning(kind, 0, value, limit));

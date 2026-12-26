@@ -39,7 +39,7 @@ namespace RoadGenerator.Core
             string key = string.Join(";", places.OrderBy(place => place.Ids[0]).Select(KeyOf));
             if (!_solved.TryGetValue(key, out SolvedJunction solved))
             {
-                solved = new SolvedJunction(places, links, FindRoad);
+                solved = new SolvedJunction(places, links, FindRoad, _index.Network.JunctionEdits);
                 _solved[key] = solved;
             }
 
@@ -66,7 +66,7 @@ namespace RoadGenerator.Core
         }
 
         /// <returns>形を作れない道路なら null。</returns>
-        private JunctionRoad FindRoad(int roadId)
+        public JunctionRoad FindRoad(int roadId)
         {
             if (!_roads.TryGetValue(roadId, out JunctionRoad road))
             {

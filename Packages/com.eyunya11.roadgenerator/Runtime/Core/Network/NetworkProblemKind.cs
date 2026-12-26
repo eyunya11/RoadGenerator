@@ -26,5 +26,14 @@ namespace RoadGenerator.Core
 
         /// <summary>交わりの場所が、道路の外にある。その交わりは使わない。</summary>
         CrossingOffRoad,
+
+        /// <summary>横断歩道の道路がない。その横断歩道は使わない。</summary>
+        MissingCrosswalkRoad,
+
+        /// <summary>横断歩道の場所が、道路の外にある。その横断歩道は使わない。</summary>
+        CrosswalkOffRoad,
+
+        /// <summary>設備を手で変えた交差点の、点か交わりがない。その変更は使わない。</summary>
+        MissingJunctionPlace,
     }
 }

@@ -22,6 +22,15 @@ namespace RoadGenerator.UnityEditorTools
             EditorUtility.SetDirty(component);
         }
 
+        /// <summary>「止まれ」の標識の種類を変える。Ctrl+Zで戻せる。</summary>
+        public static void SetStopSigns(RoadNetworkComponent component, StopSignStyle style)
+        {
+            Undo.RecordObject(component, "標識の種類を変える");
+            component.StopSigns = style;
+            EditorUtility.SetDirty(component);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
+        }
+
         /// <summary>置く物のモデルの組が空なら、付属の組を入れる。Ctrl+Zで戻せる。</summary>
         public static void FillObjects(RoadNetworkComponent component)
         {
@@ -62,6 +71,10 @@ namespace RoadGenerator.UnityEditorTools
             root.Add(draw);
             root.Add(count);
             root.Add(problems);
+            PopupField<StopSignStyle> signs = BandPanel.Choices<StopSignStyle>(
+                "StopSigns", "「止まれ」の標識", EquipmentText.SignStyle);
+            signs.AddToClassList(PopupField<StopSignStyle>.alignedFieldUssClassName);
+            signs.RegisterValueChangedCallback(input => SetStopSigns(component, input.newValue));
             var overlaps = new HelpBox("", HelpBoxMessageType.Info) { name = "Overlaps" };
             var addCrossings = new Button { text = "すべて交差点にする" };
             var noModels = new HelpBox(
@@ -85,6 +98,7 @@ namespace RoadGenerator.UnityEditorTools
             AddField(root, "_types", "道路の種類");
             AddField(root, "_materials", "材質");
             AddField(root, "_objects", "置く物のモデル");
+            root.Add(signs);
             AddField(root, "_hasColliders", "当たり判定");
 
             var quality = new Foldout { text = "画質" };
@@ -97,7 +111,8 @@ namespace RoadGenerator.UnityEditorTools
             AddField(quality, "_quality.KerbShape", "縁石の段差");
             AddField(quality, "_quality.Lines", "線");
             AddField(quality, "_quality.DashedLines", "破線");
-            AddField(quality, "_quality.Objects", "街路樹と街灯");
+            AddField(quality, "_quality.RoadText", "「止まれ」の文字");
+            AddField(quality, "_quality.Objects", "街路樹、街灯、標識");
             AddNumber(quality, "_quality.ChunkLength", "区切る長さ（m、10以上）");
             root.Add(quality);
             return root;
@@ -111,6 +126,7 @@ namespace RoadGenerator.UnityEditorTools
 
                 // Projectにあるプレハブそのものには、引く画面がない。
                 draw.SetEnabled(component.CanEdit && !EditorUtility.IsPersistent(component));
+                signs.SetValueWithoutNotify(component.StopSigns);
                 count.text = $"道路: {component.Network.Roads.Count} 本";
                 noModels.style.display = component.CanEdit && RoadNetworkMenu.LacksObjects(component, component.Network)
                     ? DisplayStyle.Flex : DisplayStyle.None;

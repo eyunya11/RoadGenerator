@@ -10,14 +10,15 @@ namespace RoadGenerator.Core
         private readonly JunctionOutline _outline;
 
         /// <param name="links">中に入った道路。始点側の場所で表す。</param>
+        /// <param name="edits">手で変えた設備。</param>
         public SolvedJunction(
             IReadOnlyCollection<JunctionPlace> places, IReadOnlyCollection<JunctionPass> links,
-            Func<int, JunctionRoad> findRoad)
+            Func<int, JunctionRoad> findRoad, IReadOnlyList<JunctionEdit> edits)
         {
             List<JunctionArm> arms = ArmsOf(places, links, findRoad);
             RoadIds = places.SelectMany(place => place.Passes).Select(pass => pass.RoadId).Distinct()
                 .OrderBy(id => id).ToArray();
-            _outline = JunctionOutline.Find(arms);
+            _outline = JunctionOutline.Find(arms, edits);
             if (_outline != null)
             {
                 Junction = Create(places, links, findRoad);
@@ -32,6 +33,8 @@ namespace RoadGenerator.Core
         public IReadOnlyList<JunctionArm> Mouths => _outline?.Mouths ?? Array.Empty<JunctionArm>();
 
         public double MouthDistance(JunctionArm mouth) => _outline.MouthDistance(mouth);
+
+        public MouthLayout LayoutOf(JunctionArm mouth) => _outline.Equipment.LayoutOf(mouth);
 
         private static List<JunctionArm> ArmsOf(
             IEnumerable<JunctionPlace> places, IReadOnlyCollection<JunctionPass> links,
@@ -68,13 +71,16 @@ namespace RoadGenerator.Core
         {
             (JunctionArm First, JunctionArm Second)? main = _outline.Main;
             JunctionMouth[] mouths = Mouths.Select(arm => new JunctionMouth(
-                arm.Road.Id, arm.Pass.Place.Ids[0], arm.Sign > 0, MouthDistance(arm),
-                arm == main?.First || arm == main?.Second)).ToArray();
+                arm.Road.Id, arm.Pass.Place.IdsOn(arm.Road.Id), arm.Sign > 0, MouthDistance(arm),
+                arm == main?.First || arm == main?.Second, _outline.Equipment.LayoutOf(arm),
+                _outline.Equipment.AutomaticOf(arm), _outline.Equipment.WantedOf(arm),
+                _outline.Equipment.EditOf(arm))).ToArray();
             JunctionPlace first = places.OrderBy(place => place.Ids[0]).First();
             return new Junction(
                 _outline, places.SelectMany(place => place.Ids).OrderBy(id => id).ToArray(), RoadIds, mouths,
                 _outline.Sides.Select(CornerOf).ToArray(), GapsOf(places, links, findRoad), first.Position,
-                JunctionRules.CutsMedian(Mouths.Select(arm => arm.Road.Type).ToArray()));
+                _outline.Equipment.Control, _outline.Equipment.AutomaticControl,
+                _outline.Equipment.ChosenControl);
         }
 
         private static JunctionCorner CornerOf(JunctionSide side)

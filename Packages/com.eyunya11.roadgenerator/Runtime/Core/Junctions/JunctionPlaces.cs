@@ -8,7 +8,7 @@ namespace RoadGenerator.Core
     internal sealed class JunctionPlaces
     {
         /// <summary>これより近い場所は、1つにする（m）。</summary>
-        private const double SamePlace = 0.5;
+        internal const double SamePlace = 0.5;
 
         private const int FewestEnds = 3;
 
@@ -75,7 +75,7 @@ namespace RoadGenerator.Core
         private void Add(JunctionPlace place, int roadId, bool isEnd, double distance)
         {
             var pass = new JunctionPass(place, roadId, isEnd, distance);
-            place.Passes.Add(pass);
+            place.Add(pass);
             if (!_passes.TryGetValue(roadId, out List<JunctionPass> passes))
             {
                 _passes[roadId] = passes = new List<JunctionPass>();

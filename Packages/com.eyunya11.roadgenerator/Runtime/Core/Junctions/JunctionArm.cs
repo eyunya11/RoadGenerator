@@ -16,7 +16,7 @@ namespace RoadGenerator.Core
             Pass = pass;
             Sign = sign;
             Distance = DistanceOf(road, pass);
-            JunctionPass next = sign > 0 ? pass.Next : pass.Previous;
+            JunctionPass next = Next;
             Target = isInside ? next : null;
 
             double end = sign > 0 ? road.Shape.Length : 0;
@@ -44,6 +44,9 @@ namespace RoadGenerator.Core
 
         /// <summary>隣の場所までで、縁を調べる所の終わり。</summary>
         public double NearLimit { get; }
+
+        /// <summary>道路に沿った、隣の場所。なければ null。</summary>
+        public JunctionPass Next => Sign > 0 ? Pass.Next : Pass.Previous;
 
         /// <summary>中に入った道路の、反対側の場所。口になるなら null。</summary>
         public JunctionPass Target { get; }

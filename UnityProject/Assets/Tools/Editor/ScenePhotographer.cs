@@ -42,6 +42,7 @@ namespace RoadGenerator.DevTools
             TakeTidying(component, "10-tidying");
             TakeCrossing(component, "28-crossing");
             component.EndPreview();
+            TakeEquipment(component, "33-equipment-panel");
             TakeOverlaps(component, "29-overlaps");
             TakeRanges(component);
             TakeOneSided(component, "11-one-sided");
@@ -52,12 +53,20 @@ namespace RoadGenerator.DevTools
         /// <summary>交差点の見本を、上からと、歩道に立った目の高さから撮る。</summary>
         private static void TakeJunctions()
         {
-            string[] names = { "cross", "tee", "slanted", "five-ends", "overpass", "near", "rural" };
+            string[] names =
+            {
+                "21-cross", "22-tee", "23-slanted", "24-five-ends", "25-overpass", "26-near", "27-rural",
+                "30-rural-cross", "31-crosswalk", "32-stop",
+            };
             for (int i = 0; i < names.Length; i++)
             {
-                var center = new Vector3(i * SampleSceneBuilder.JunctionSpacing, 0, SampleSceneBuilder.JunctionLine);
-                Take($"{21 + i}-{names[i]}-top", center + new Vector3(0, 42, -4), center);
-                Take($"{21 + i}-{names[i]}-eye", center + new Vector3(-15, 1.6f, -17), center + new Vector3(2, 0, 2));
+                Vector3 center = SampleSceneBuilder.JunctionCenter(i);
+                Take($"{names[i]}-top", center + new Vector3(0, 42, -4), center);
+                Take($"{names[i]}-eye", center + new Vector3(-15, 1.6f, -17), center + new Vector3(2, 0, 2));
+
+                // 左側を走ってくる車の、運転席の高さ。
+                Take(
+                    $"{names[i]}-driver", center + new Vector3(-28, 1.2f, 1.75f), center + new Vector3(-4, 0.4f, 1.75f));
             }
         }
 
@@ -83,7 +92,24 @@ namespace RoadGenerator.DevTools
             ToolManager.SetActiveTool<RoadDrawingTool>();
             view.position = new Rect(50, 50, 1300, 860);
             view.LookAt(
-                new Vector3(80, 0, SampleSceneBuilder.JunctionLine), Quaternion.Euler(60, 0, 0), 70, false, true);
+                SampleSceneBuilder.JunctionCenter(1), Quaternion.Euler(60, 0, 0), 70, false, true);
+            TakePicture(view, name, 1300, 880);
+            ToolManager.RestorePreviousPersistentTool();
+            Selection.activeObject = null;
+        }
+
+        /// <summary>交差点の設備を変える欄と、口の番号を撮る。</summary>
+        private static void TakeEquipment(RoadNetworkComponent component, string name)
+        {
+            var view = EditorWindow.GetWindow<SceneView>();
+            Selection.activeGameObject = component.gameObject;
+            ActiveEditorTracker.sharedTracker.ForceRebuild();
+            ToolManager.SetActiveTool<RoadDrawingTool>();
+            Vector3 center = SampleSceneBuilder.JunctionCenter(9);
+            RoadDrawingTool.Active.SelectedJunction.Select(component.Network.Crossings
+                .OrderBy(crossing => (crossing.Position.ToVector3() - center).sqrMagnitude).First().Id);
+            view.position = new Rect(50, 50, 1300, 860);
+            view.LookAt(center, Quaternion.Euler(60, 0, 0), 25, false, true);
             TakePicture(view, name, 1300, 880);
             ToolManager.RestorePreviousPersistentTool();
             Selection.activeObject = null;

@@ -23,8 +23,8 @@ namespace RoadGenerator.UnityEditorTools
             + "Shift: 吸い付きを止める\nPageUp / PageDown: 高さ 1 m（Shiftで 5 m）";
 
         private const string EditingHelp =
-            "ドラッグ: 角、端、カーブ、まっすぐな所、範囲の両端を動かす（Ctrlでゆっくり）\n角をクリック: 選ぶ\n"
-            + "Shift + クリック / ドラッグ: 選ぶ、囲んで選ぶ\n右クリック: 種類や半径などのメニュー\n"
+            "ドラッグ: 角、端、カーブ、まっすぐな所、範囲の両端、横断歩道を動かす（Ctrlでゆっくり）\n角をクリック: 選ぶ\n"
+            + "Shift + クリック / ドラッグ: 選ぶ、囲んで選ぶ\n右クリック: 種類、半径、横断歩道、交差点の設備などのメニュー\n"
             + "Delete: 選んだものを消す\nPageUp / PageDown: 選んだものの高さ 0.1 m（Shiftで 1 m、Ctrlで 1 cm）";
 
         // 使う人から見て、1つの機能に見えるものをまとめる。
@@ -47,6 +47,7 @@ namespace RoadGenerator.UnityEditorTools
         public override VisualElement CreatePanelContent()
         {
             var root = new VisualElement();
+            root.Add(JunctionPanel.Create(() => RoadDrawingTool.Active));
             root.Add(SelectionPanel.Create(() => RoadDrawingTool.Active));
             root.Add(RangePanel.Create(() => RoadDrawingTool.Active));
             root.Add(TidyPanel.Create(() => RoadDrawingTool.Active));

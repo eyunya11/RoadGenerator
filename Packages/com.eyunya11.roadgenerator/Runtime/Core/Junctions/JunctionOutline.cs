@@ -40,13 +40,16 @@ namespace RoadGenerator.Core
         /// <summary>主の道路の、2つの口。通り抜ける道路がなければ null。</summary>
         public (JunctionArm First, JunctionArm Second)? Main { get; private set; }
 
+        /// <summary>交差点の種類と、口ごとの設備。</summary>
+        public MouthPlanner Equipment { get; private set; }
+
         private Dictionary<JunctionArm, double> Distances { get; } = new Dictionary<JunctionArm, double>();
 
         /// <summary>口の位置の、道路に沿った距離。</summary>
         public double MouthDistance(JunctionArm mouth) => Distances[mouth];
 
-        /// <returns>外周がつながらず、交差点にできないときは null。</returns>
-        public static JunctionOutline Find(IEnumerable<JunctionArm> arms)
+        /// <param name="edits">手で変えた設備。</param>
+        public static JunctionOutline Find(IEnumerable<JunctionArm> arms, IReadOnlyList<JunctionEdit> edits)
         {
             var outline = new JunctionOutline(arms);
             while (true)
@@ -60,7 +63,7 @@ namespace RoadGenerator.Core
                 JunctionArm stub = FindStub(sides);
                 if (stub == null)
                 {
-                    outline.Finish(sides);
+                    outline.Finish(sides, edits);
                     return outline;
                 }
 
@@ -68,7 +71,7 @@ namespace RoadGenerator.Core
             }
         }
 
-        private void Finish(List<JunctionSide> sides)
+        private void Finish(List<JunctionSide> sides, IReadOnlyList<JunctionEdit> edits)
         {
             Sides = sides;
             Mouths = sides.Select(side => side.Start).ToArray();
@@ -78,6 +81,8 @@ namespace RoadGenerator.Core
                 ShrinkBends(side);
             }
 
+            Main = FindMain();
+            var corners = new Dictionary<JunctionArm, double>();
             foreach (JunctionArm mouth in Mouths)
             {
                 JunctionSide leaving = sides.Single(side => side.Start == mouth);
@@ -95,6 +100,13 @@ namespace RoadGenerator.Core
                         reach, mouth.Outward(last.Start) + arriving.Bends[arriving.Bends.Count - 1].After);
                 }
 
+                corners[mouth] = reach;
+            }
+
+            Equipment = new MouthPlanner(this, corners, edits);
+            foreach (JunctionArm mouth in Mouths)
+            {
+                double reach = Math.Max(corners[mouth], Equipment.ReachOf(mouth));
                 Distances[mouth] = mouth.Distance + mouth.Sign * (mouth.IsRoadEnd ? Math.Min(reach, mouth.Room) : reach);
             }
 
@@ -102,8 +114,6 @@ namespace RoadGenerator.Core
             {
                 Trim(side);
             }
-
-            Main = FindMain();
         }
 
         /// <summary>すべての口から外周をたどり、時計回りの順に並べる。</summary>

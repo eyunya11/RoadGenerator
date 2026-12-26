@@ -93,6 +93,31 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
+        public void Crosswalks_ChangeTheirRoad()
+        {
+            _after.Crosswalks.Add(new RoadCrosswalk { Id = 91, RoadId = _first, Distance = 20 });
+            AssertChanged(_first);
+            _before.Crosswalks.Add(new RoadCrosswalk { Id = 91, RoadId = _first, Distance = 20 });
+            AssertChanged();
+            _after.Crosswalks[0].Distance = 21;
+            AssertChanged(_first);
+        }
+
+        [Test]
+        public void JunctionEdits_ChangeEveryRoadOfThePlace()
+        {
+            _before.JunctionEdits.Add(new JunctionEdit { PlaceIds = { 90 }, Mouths = { new MouthEdit { RoadId = _first } } });
+            AssertChanged(_first, _second);
+            _after.JunctionEdits.Add(_before.JunctionEdits[0].Clone());
+            AssertChanged();
+            _after.JunctionEdits[0].Control = JunctionControl.Stop;
+            AssertChanged(_first, _second);
+            _after.JunctionEdits[0].Control = JunctionControl.Auto;
+            _after.JunctionEdits[0].Mouths[0].StopLine = EquipmentChoice.Off;
+            AssertChanged(_first, _second);
+        }
+
+        [Test]
         public void AddedAndRemovedCrossings_ChangeBothRoads()
         {
             _after.Crossings.Clear();

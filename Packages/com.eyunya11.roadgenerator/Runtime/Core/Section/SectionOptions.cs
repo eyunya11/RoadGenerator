@@ -14,6 +14,9 @@ namespace RoadGenerator.Core
 
         public bool DashedLines = true;
 
+        /// <summary>中央分離帯を、車道の高さで埋めるか。</summary>
+        public bool CutsMedian;
+
         public SideOptions Left = new SideOptions();
 
         public SideOptions Right = new SideOptions();

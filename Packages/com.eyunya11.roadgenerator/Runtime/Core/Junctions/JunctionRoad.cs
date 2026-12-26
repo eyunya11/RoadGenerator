@@ -38,11 +38,16 @@ namespace RoadGenerator.Core
 
         public int Class { get; }
 
+        /// <summary>その場所の断面。場所ごとの変更も入る。</summary>
+        public SectionLayout LayoutAt(double distance) => _sections.PieceAt(distance).Middle.Layout;
+
+        public RoadSection SectionAt(double distance) => _sections.PieceAt(distance).Section;
+
         /// <summary>車道の外の、縁石を含む歩道の幅。歩道がなければ0。</summary>
         /// <param name="side">左なら1、右なら-1。</param>
         public double WalkWidth(int side, double distance)
         {
-            SectionLayout layout = _sections.PieceAt(distance).Middle.Layout;
+            SectionLayout layout = LayoutAt(distance);
             double outer = side > 0 ? layout.LeftWidth : layout.RightWidth;
             double walk = side > 0 ? layout.LeftWalkEdge : layout.RightWalkEdge;
             return walk < outer ? outer - Half : 0;

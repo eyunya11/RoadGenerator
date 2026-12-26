@@ -42,7 +42,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
 
             Assert.That(Selected.RoadIds, Is.EquivalentTo(new[] { Second.Id }));
             Assert.That(paths.Where(path => !path.StartsWith("種類/")), Is.EqualTo(
-                new[] { "左右を入れ替える", "ここで分ける", "道路を消す" }));
+                new[] { "横断歩道を付ける", "左右を入れ替える", "ここで分ける", "道路を消す" }));
             Assert.That(Item("左右を入れ替える").IsEnabled, Is.False);
             Assert.That(paths.Count(path => path.StartsWith("種類/")), Is.EqualTo(StandardRoadTypes.All.Count));
             Assert.That(
@@ -113,7 +113,7 @@ namespace RoadGenerator.UnityEditorTools.Tests
             string[] curve = Open(Middle()).Select(item => item.Path).ToArray();
             Assert.That(
                 curve.Except(corner).Where(path => !path.StartsWith("場所ごとの変更/")),
-                Is.EqualTo(new[] { "ここで分ける" }));
+                Is.EqualTo(new[] { "横断歩道を付ける", "ここで分ける" }));
             Assert.That(corner.Any(path => path.StartsWith("場所ごとの変更/")), Is.False);
             Assert.That(corner.Except(curve), Is.Empty);
         }

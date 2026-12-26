@@ -10,7 +10,7 @@ namespace RoadGenerator.Core
         /// <summary>とがる角の内側で、自分の道路にこれより近づく物は置かない（m）。</summary>
         private const double SmallestIntrusion = 0.01;
 
-        /// <summary>交差点の口に、これより近い所には置かない（m）。</summary>
+        /// <summary>交差点の口と、途中の横断歩道に、これより近い所には置かない（m）。</summary>
         private const double MouthMargin = 2;
 
         private static readonly RoadObjectKind[] Kinds = { RoadObjectKind.StreetTree, RoadObjectKind.StreetLight };
@@ -19,13 +19,13 @@ namespace RoadGenerator.Core
         /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
         public static IReadOnlyList<PlacedObject> Place(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality) =>
-            Place(shape, type, ranges, quality, Array.Empty<RoadGap>());
+            Place(shape, type, ranges, quality, RoadExtras.None);
 
-        /// <param name="gaps">交差点に入る区間。中と、口のそばには置かない。</param>
+        /// <param name="extras">交差点に入る区間の中、口のそば、途中の横断歩道のそばには置かない。</param>
         /// <returns>種類、左右、距離の順。同じ入力なら、同じ結果になる。</returns>
         public static IReadOnlyList<PlacedObject> Place(
             RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
-            IReadOnlyList<RoadGap> gaps)
+            RoadExtras extras)
         {
             var placed = new List<PlacedObject>();
             if (!quality.Objects)
@@ -33,6 +33,9 @@ namespace RoadGenerator.Core
                 return placed;
             }
 
+            (double Start, double End)[] closed = extras.Gaps.Select(gap => (gap.Start, gap.End))
+                .Concat(extras.Crosswalks.Where(crosswalk => crosswalk.IsVisible)
+                    .Select(crosswalk => (crosswalk.Start, crosswalk.End))).ToArray();
             var plan = new SectionPlan(type, ranges, quality, shape.Length);
             foreach (RoadObjectKind kind in Kinds)
             {
@@ -44,7 +47,7 @@ namespace RoadGenerator.Core
 
                 foreach (RoadSide side in Sides)
                 {
-                    AddRow(placed, shape, plan, gaps, kind, row, side);
+                    AddRow(placed, shape, plan, closed, kind, row, side);
                 }
             }
 
@@ -52,14 +55,14 @@ namespace RoadGenerator.Core
         }
 
         private static void AddRow(
-            List<PlacedObject> placed, RoadShape shape, SectionPlan plan, IReadOnlyList<RoadGap> gaps,
+            List<PlacedObject> placed, RoadShape shape, SectionPlan plan, (double Start, double End)[] closed,
             RoadObjectKind kind, RoadObjectRow row, RoadSide side)
         {
             for (int i = 0; (i + 0.5) * row.Spacing < shape.Length - RoadSampler.SameDistance; i++)
             {
                 double distance = (i + 0.5) * row.Spacing;
                 if (!(plan.ObjectsAt(kind, distance, side) ?? row.IsOnAt(side)) || !Fits(kind, plan.FormAt(distance))
-                    || gaps.Any(gap => gap.Start - MouthMargin < distance && distance < gap.End + MouthMargin))
+                    || closed.Any(item => item.Start - MouthMargin < distance && distance < item.End + MouthMargin))
                 {
                     continue;
                 }

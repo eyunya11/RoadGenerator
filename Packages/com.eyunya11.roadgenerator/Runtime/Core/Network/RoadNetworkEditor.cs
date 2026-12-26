@@ -21,17 +21,22 @@ namespace RoadGenerator.Core
         private readonly IRoadTypeSource _types;
         private readonly SortedSet<int> _changedRoadIds = new SortedSet<int>();
         private readonly CrossingUpdater _crossings;
+        private readonly JunctionEditUpdater _edits;
+        private readonly EquipmentEditing _equipment;
 
         public RoadNetworkEditor(RoadNetwork network, IRoadTypeSource types)
         {
             _network = network;
             _types = types;
             _crossings = new CrossingUpdater(network, types);
+            _edits = new JunctionEditUpdater(network);
+            _equipment = new EquipmentEditing(network, types, TakeId, Done);
             if (network.Version <= RoadNetwork.CurrentVersion)
             {
                 // 保存したファイルどうしを合わせると、使用中の番号より戻っていることがある。
                 int last = network.Nodes.Select(node => node.Id).Concat(network.Roads.Select(road => road.Id))
-                    .Concat(network.Crossings.Select(crossing => crossing.Id)).DefaultIfEmpty().Max();
+                    .Concat(network.Crossings.Select(crossing => crossing.Id))
+                    .Concat(network.Crosswalks.Select(crosswalk => crosswalk.Id)).DefaultIfEmpty().Max();
                 network.NextId = Math.Max(network.NextId, last + 1);
             }
         }
@@ -120,6 +125,7 @@ namespace RoadGenerator.Core
 
             _network.Roads.Remove(road);
             _network.Crossings.RemoveAll(crossing => crossing.Uses(roadId));
+            _network.Crosswalks.RemoveAll(crosswalk => crosswalk.RoadId == roadId);
             RemoveUnusedNode(road.StartNodeId);
             RemoveUnusedNode(road.EndNodeId);
             foreach (RoadNode node in _network.Nodes.Where(n => n.OnRoadId == roadId))
@@ -304,11 +310,12 @@ namespace RoadGenerator.Core
             }
 
             RoadNode joint = AddNode(shape.PointAt(distance).Position);
+            second.Id = TakeId();
+            _edits.Splitting(road, distance, second.Id);
             road.Corners = first.Corners;
             road.Heights = first.Heights;
             road.Ranges = first.Ranges;
             road.EndNodeId = joint.Id;
-            second.Id = TakeId();
             second.StartNodeId = joint.Id;
             _network.Roads.Add(second);
 
@@ -324,6 +331,12 @@ namespace RoadGenerator.Core
                     node.OnRoadId = second.Id;
                     node.OnRoadDistance -= distance;
                 }
+            }
+
+            foreach (RoadCrosswalk crosswalk in _network.Crosswalks.Where(c => c.RoadId == roadId && c.Distance > distance))
+            {
+                crosswalk.RoadId = second.Id;
+                crosswalk.Distance -= distance;
             }
 
             MoveCrossings(roadId, distance, second.Id);
@@ -367,6 +380,27 @@ namespace RoadGenerator.Core
                 }
             }
         }
+
+        /// <summary>交差点の種類を手で決めるか、自動に戻す。</summary>
+        /// <param name="placeId">点か交わりの番号。まとまった交差点では、いちばん小さい番号。</param>
+        public EditResult SetJunctionControl(int placeId, JunctionControl control) =>
+            _equipment.SetControl(placeId, control);
+
+        /// <summary>口の設備を手で決める。同じ口の前の変更と入れ替える。</summary>
+        public EditResult SetMouths(IReadOnlyList<(int PlaceId, MouthEdit Edit)> mouths) => _equipment.SetMouths(mouths);
+
+        /// <summary>手で変えた設備を、すべて自動に戻す。</summary>
+        public EditResult ClearJunctionEdits(IEnumerable<int> placeIds) => _equipment.Clear(placeIds);
+
+        /// <summary>道路の途中に横断歩道を足す。</summary>
+        /// <returns>交差点などに近すぎれば <see cref="EditError.NoRoom"/>。</returns>
+        public EditResult AddCrosswalk(int roadId, double distance) => _equipment.AddCrosswalk(roadId, distance);
+
+        /// <summary>道路の途中の横断歩道を、道路に沿って動かす。</summary>
+        public EditResult MoveCrosswalk(int crosswalkId, double distance) =>
+            _equipment.MoveCrosswalk(crosswalkId, distance);
+
+        public EditResult RemoveCrosswalk(int crosswalkId) => _equipment.RemoveCrosswalk(crosswalkId);
 
         /// <summary>「交差点にしない」と決めるか、その印を外す。</summary>
         public EditResult SetCrossingIgnored(int crossingId, bool isIgnored)
@@ -461,6 +495,13 @@ namespace RoadGenerator.Core
             {
                 node.OnRoadDistance = mapper.Map(node.OnRoadDistance);
             }
+
+            foreach (RoadCrosswalk crosswalk in _network.Crosswalks.Where(c => c.RoadId == roadId))
+            {
+                crosswalk.Distance = mapper.Map(crosswalk.Distance);
+            }
+
+            _edits.Reversed(roadId);
 
             return Done(roadId, Propagate(roadId));
         }
@@ -769,12 +810,18 @@ namespace RoadGenerator.Core
         private EditResult Done(int roadId, IEnumerable<int> changedRoadIds)
         {
             changedRoadIds = _crossings.Update(changedRoadIds, TakeId);
+            _edits.Update();
             RaiseVersion(RoadNetwork.HeightsVersion, road => road.Heights.Count > 0);
             RaiseVersion(
                 RoadNetwork.ObjectsVersion, road => road.Ranges.Any(range => range.Kind == RangeKind.Objects));
             if (_network.Crossings.Count > 0)
             {
                 _network.Version = Math.Max(_network.Version, RoadNetwork.CrossingsVersion);
+            }
+
+            if (_network.JunctionEdits.Count > 0 || _network.Crosswalks.Count > 0)
+            {
+                _network.Version = Math.Max(_network.Version, RoadNetwork.EquipmentVersion);
             }
 
             EditResult result = EditResult.Done(roadId, changedRoadIds);
@@ -819,6 +866,7 @@ namespace RoadGenerator.Core
             }
 
             _network.Nodes.Remove(node);
+            _edits.Replaced(node.Id, other.Id);
             return roads.Select(road => road.Id).ToArray();
         }
 
@@ -1004,6 +1052,7 @@ namespace RoadGenerator.Core
             _network.Nodes.Remove(node);
             removed.Add(other.Id);
             _crossings.Merged(other.Id, kept.Id);
+            _edits.Merged(other.Id, kept.Id, isReversed);
             RoadShape shape = RoadShapeBuilder.Build(_network, kept, _types);
             bool otherKeepsStart = other.StartNodeId == farNodeId;
             var keptMapper = new DistanceMapper(keptShape, shape, false, isAfter, !isAfter);
@@ -1024,6 +1073,14 @@ namespace RoadGenerator.Core
                 DistanceMapper mapper = attached.OnRoadId == kept.Id ? keptMapper : otherMapper;
                 attached.OnRoadDistance = mapper.Map(attached.OnRoadDistance);
                 attached.OnRoadId = kept.Id;
+            }
+
+            foreach (RoadCrosswalk crosswalk in _network.Crosswalks
+                .Where(c => c.RoadId == kept.Id || c.RoadId == other.Id))
+            {
+                DistanceMapper mapper = crosswalk.RoadId == kept.Id ? keptMapper : otherMapper;
+                crosswalk.Distance = mapper.Map(crosswalk.Distance);
+                crosswalk.RoadId = kept.Id;
             }
 
             return kept;

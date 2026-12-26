@@ -52,12 +52,15 @@ namespace RoadGenerator.UnityEditorTools
             bool isOnRoad = grip.Kind == GripKind.Line || grip.Kind == GripKind.Curve;
             if (isOnRoad && component.Index.Shape(road.Id) is RoadShape shape)
             {
+                double distance = shape.Plan.Nearest(grip.Position.Plan).Distance;
                 items.AddRange(RangeItems(
-                    tool, road.Id, shape.Plan.Nearest(grip.Position.Plan).Distance, RangeEditing.SideAt(shape, place),
-                    "場所ごとの変更/"));
+                    tool, road.Id, distance, RangeEditing.SideAt(shape, place), "場所ごとの変更/"));
+                items.AddRange(JunctionMenu.CrosswalkItems(
+                    component.Index, road.Id, distance, (name, edit) => Run(tool, name, edit)));
             }
 
-            items.AddRange(JunctionMenu.Items(component.Index, road.Id, place, (name, edit) => Run(tool, name, edit)));
+            items.AddRange(JunctionMenu.Items(
+                component.Index, road.Id, place, (name, edit) => Run(tool, name, edit), id => SelectJunction(tool, id)));
 
             // 左右が同じ道路は、入れ替えても見た目が変わらない。
             int[] uneven = roads.Where(id =>
@@ -238,10 +241,21 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
+        private static void SelectJunction(RoadDrawingTool tool, int placeId)
+        {
+            if (IsUsable(tool))
+            {
+                tool.SelectJunction(placeId);
+            }
+        }
+
+        // メニューを開いている間に、道具が替わっていることがある。
+        private static bool IsUsable(RoadDrawingTool tool) =>
+            RoadDrawingTool.Active == tool && tool.Component != null && tool.Component.CanEdit;
+
         private static bool Run(RoadDrawingTool tool, string undoName, Func<RoadNetworkEditor, EditResult> edit)
         {
-            // メニューを開いている間に、道具が替わっていることがある。
-            if (RoadDrawingTool.Active != tool || tool.Component == null || !tool.Component.CanEdit)
+            if (!IsUsable(tool))
             {
                 return false;
             }

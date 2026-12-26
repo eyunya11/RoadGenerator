@@ -20,6 +20,9 @@ namespace RoadGenerator.Core
         /// <summary>破線を引くか。<see cref="Lines"/> を切ると、これも引かない。</summary>
         public bool DashedLines = true;
 
+        /// <summary>「止まれ」の文字を書くか。<see cref="Lines"/> を切ると、これも書かない。</summary>
+        public bool RoadText = true;
+
         /// <summary>街路樹や街灯を置くか。</summary>
         public bool Objects = true;
 
@@ -34,7 +37,7 @@ namespace RoadGenerator.Core
 
         /// <summary>当たり判定用。</summary>
         public static MeshQuality Collision =>
-            new MeshQuality { CurveError = 0.05, Crown = false, Lines = false, DashedLines = false };
+            new MeshQuality { CurveError = 0.05, Crown = false, Lines = false, DashedLines = false, RoadText = false };
 
         /// <summary>遠くから見るための粗さにする。</summary>
         /// <param name="level">0は元のまま。1、2の順に粗くなる。</param>
@@ -44,6 +47,7 @@ namespace RoadGenerator.Core
             if (level >= 1)
             {
                 quality.CurveError *= level == 1 ? 5 : 25;
+                quality.RoadText = false;
             }
 
             if (level >= 2)

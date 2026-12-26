@@ -14,12 +14,21 @@ namespace RoadGenerator.Core
         private const int MostSteps = 40;
         private const double SamePlace = 1e-6;
         private const double Parallel = 1e-12;
+        private const double LongestRamp = 2 * KerbRamp.Length;
+        private const int SearchSteps = 12;
+        private const int HalvingSteps = 24;
+        private const double ShortestStep = 1e-3;
 
         private readonly List<JunctionEdgeStation> _stations = new List<JunctionEdgeStation>();
 
+        private readonly IReadOnlyList<MouthCrosswalk> _crosswalks;
+
+        /// <param name="crosswalks">両端の口の横断歩道。前では、縁石を下げる。</param>
         public JunctionEdge(
-            JunctionSide side, Func<JunctionEdgePiece, JunctionStretch> findStretch, MeshQuality quality)
+            JunctionSide side, Func<JunctionEdgePiece, JunctionStretch> findStretch,
+            IReadOnlyList<MouthCrosswalk> crosswalks, MeshQuality quality)
         {
+            _crosswalks = crosswalks;
             for (int i = 0; i < side.Pieces.Count; i++)
             {
                 int first = _stations.Count;
@@ -32,6 +41,7 @@ namespace RoadGenerator.Core
 
             MeasureAlong();
             LimitWidths(side.Pieces.Count > 2);
+            LowerKerbs(side);
         }
 
         /// <summary>車道の縁の点。進む順。</summary>
@@ -124,19 +134,115 @@ namespace RoadGenerator.Core
             from.After = profiles.At(0, start, from.Frame.Direction, true);
             to.Before = profiles.At(1, end, to.Frame.Direction, false);
             var added = new List<JunctionEdgeStation>();
-            for (int i = 1; i < steps; i++)
+            foreach (double t in FindPlaces(steps, isBent && bend.IsCorner, curve))
             {
-                double t = (double)i / steps;
                 Vec2 position = isBent ? curve.PointAt(t) : (start + end) * 0.5;
                 Vec2 direction = isBent ? curve.DirectionAt(t) : from.Frame.Direction;
+                (double height, double rate) = isBent && bend.IsCorner
+                    ? curve.HeightAt(
+                        t, from.Frame.Position.Y, from.Frame.Grade, to.Frame.Position.Y, to.Frame.Grade)
+                    : (from.Frame.Position.Y + climb * JunctionCurve.Ease(t), climb * 6 * t * (1 - t));
                 var frame = new RoadFrame(
-                    0, new Vec3(position, from.Frame.Position.Y + climb * JunctionCurve.Ease(t)), direction,
-                    climb * 6 * t * (1 - t) / length, double.PositiveInfinity, double.PositiveInfinity);
+                    0, new Vec3(position, height), direction, rate / length,
+                    double.PositiveInfinity, double.PositiveInfinity);
                 added.Add(new JunctionEdgeStation(
                     frame, profiles.At(t, position, direction, false), profiles.At(t, position, direction, true)));
             }
 
             _stations.InsertRange(next, added);
+        }
+
+        /// <summary>曲線の途中で断面を置く所。縁石の下がり方が変わる所も入れる。</summary>
+        private IEnumerable<double> FindPlaces(int steps, bool isCorner, JunctionCurve curve)
+        {
+            List<double> places = Enumerable.Range(1, steps - 1).Select(i => (double)i / steps).ToList();
+            foreach (MouthCrosswalk crosswalk in isCorner ? _crosswalks : Array.Empty<MouthCrosswalk>())
+            {
+                double[] samples = Enumerable.Range(0, SearchSteps + 1)
+                    .Select(i => crosswalk.PlaceOf(curve.PointAt((double)i / SearchSteps))).ToArray();
+                foreach (double wanted in crosswalk.Breaks)
+                {
+                    for (int i = 0; i < SearchSteps; i++)
+                    {
+                        if (samples[i] < wanted == samples[i + 1] < wanted)
+                        {
+                            continue;
+                        }
+
+                        double low = (double)i / SearchSteps;
+                        double high = (double)(i + 1) / SearchSteps;
+                        for (int step = 0; step < HalvingSteps; step++)
+                        {
+                            double middle = (low + high) / 2;
+                            bool isBefore = crosswalk.PlaceOf(curve.PointAt(middle)) < wanted == samples[i] < wanted;
+                            low = isBefore ? middle : low;
+                            high = isBefore ? high : middle;
+                        }
+
+                        if (low > ShortestStep && low < 1 - ShortestStep
+                            && places.All(place => Math.Abs(place - low) > ShortestStep))
+                        {
+                            places.Add(low);
+                        }
+                    }
+                }
+            }
+
+            places.Sort();
+            return places;
+        }
+
+        private void LowerKerbs(JunctionSide side)
+        {
+            var amounts = new double[_stations.Count];
+            foreach (MouthCrosswalk crosswalk in _crosswalks)
+            {
+                if (crosswalk.Mouth == side.Start)
+                {
+                    LowerFrom(crosswalk, amounts, 0, 1);
+                }
+
+                if (crosswalk.Mouth == side.End)
+                {
+                    LowerFrom(crosswalk, amounts, _stations.Count - 1, -1);
+                }
+            }
+
+            for (int i = 0; i < _stations.Count; i++)
+            {
+                JunctionEdgeStation station = _stations[i];
+                double amount = amounts[i];
+                bool isSame = ReferenceEquals(station.Before, station.After);
+                station.Before = KerbRamp.Lower(station.Before, amount);
+                station.After = isSame ? station.Before : KerbRamp.Lower(station.After, amount);
+            }
+        }
+
+        /// <summary>
+        /// 口から順に、縁石を下げる割合を入れる。角を回った先で、横断歩道の延長に入り直しても、もう下げない。
+        /// </summary>
+        private void LowerFrom(MouthCrosswalk crosswalk, double[] amounts, int start, int step)
+        {
+            double passed = _stations[start].Frame.Distance;
+            double lowest = double.PositiveInfinity;
+            for (int i = start; i >= 0 && i < amounts.Length; i += step)
+            {
+                RoadFrame frame = _stations[i].Frame;
+                double place = crosswalk.PlaceOf(frame.Position.Plan);
+                if (place >= -SamePlace && place <= lowest)
+                {
+                    lowest = place;
+                    passed = frame.Distance;
+                }
+
+                double limit = 1 - Math.Abs(frame.Distance - passed) / LongestRamp;
+                if (limit <= 0)
+                {
+                    return;
+                }
+
+                amounts[i] = Math.Max(amounts[i], Math.Min(crosswalk.AmountAt(frame.Position.Plan), limit));
+            }
         }
 
         private static int StepsFor(double turn, double chord, double error)

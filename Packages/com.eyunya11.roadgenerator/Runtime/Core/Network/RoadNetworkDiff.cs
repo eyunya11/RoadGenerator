@@ -7,7 +7,7 @@ namespace RoadGenerator.Core
     /// <summary>2つの道路網を比べて、作り直しが要る道路を見つける。</summary>
     public static class RoadNetworkDiff
     {
-        /// <returns>足した道路、消えた道路、中身、端の位置、交わりが変わった道路の番号。小さい順。</returns>
+        /// <returns>足した道路、消えた道路、中身、端の位置、交わり、設備が変わった道路の番号。小さい順。</returns>
         public static IReadOnlyList<int> ChangedRoadIds(RoadNetwork before, RoadNetwork after)
         {
             Dictionary<int, Road> oldRoads = FirstRoads(before);
@@ -15,6 +15,8 @@ namespace RoadGenerator.Core
             Dictionary<int, RoadNode> oldNodes = FirstNodes(before);
             Dictionary<int, RoadNode> newNodes = FirstNodes(after);
             HashSet<int> crossed = ChangedByCrossings(before, after);
+            crossed.UnionWith(ChangedByEquipment(before, after));
+            crossed.IntersectWith(oldRoads.Keys.Union(newRoads.Keys));
             return oldRoads.Keys.Union(newRoads.Keys)
                 .Where(id => crossed.Contains(id) || !oldRoads.TryGetValue(id, out Road a) || !newRoads.TryGetValue(id, out Road b)
                     || !HasSameValues(a, b)
@@ -57,6 +59,27 @@ namespace RoadGenerator.Core
                 && old.TypeId != current.TypeId;
         }
 
+        /// <returns>途中の横断歩道か、手で変えた設備が変わった道路。</returns>
+        internal static HashSet<int> ChangedByEquipment(RoadNetwork before, RoadNetwork after)
+        {
+            var changed = new HashSet<int>();
+            changed.UnionWith(Changes(before.Crosswalks, after.Crosswalks, HasSameValues)
+                .Select(crosswalk => crosswalk.RoadId));
+            foreach (int placeId in Changes(before.JunctionEdits, after.JunctionEdits, HasSameValues)
+                .SelectMany(edit => edit.PlaceIds))
+            {
+                changed.UnionWith(before.RoadsAt(placeId));
+                changed.UnionWith(after.RoadsAt(placeId));
+            }
+
+            return changed;
+        }
+
+        /// <summary>どちらか片方にだけあるもの。</summary>
+        private static IEnumerable<T> Changes<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>
+            a.Where(item => !b.Any(other => isSame(item, other)))
+                .Concat(b.Where(item => !a.Any(other => isSame(item, other))));
+
         // 同じ番号が2つ以上あれば、表示と同じように、先のものだけを使う。
         private static Dictionary<int, Road> FirstRoads(RoadNetwork network) =>
             network.Roads.GroupBy(road => road.Id).ToDictionary(same => same.Key, same => same.First());
@@ -86,6 +109,16 @@ namespace RoadGenerator.Core
             a.FirstRoadId == b.FirstRoadId && a.FirstDistance.Equals(b.FirstDistance)
             && a.SecondRoadId == b.SecondRoadId && a.SecondDistance.Equals(b.SecondDistance)
             && a.Position.Equals(b.Position) && a.Kind == b.Kind && a.IsIgnored == b.IsIgnored;
+
+        private static bool HasSameValues(RoadCrosswalk a, RoadCrosswalk b) =>
+            a.Id == b.Id && a.RoadId == b.RoadId && a.Distance.Equals(b.Distance);
+
+        private static bool HasSameValues(JunctionEdit a, JunctionEdit b) =>
+            a.PlaceIds.SequenceEqual(b.PlaceIds) && a.Control == b.Control
+            && HasSameItems(a.Mouths, b.Mouths, HasSameValues);
+
+        private static bool HasSameValues(MouthEdit a, MouthEdit b) =>
+            a.IsSameMouth(b) && a.Crosswalk == b.Crosswalk && a.StopLine == b.StopLine && a.StopSign == b.StopSign;
 
         private static bool HasSameItems<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>
             a.Count == b.Count && a.Zip(b, isSame).All(same => same);

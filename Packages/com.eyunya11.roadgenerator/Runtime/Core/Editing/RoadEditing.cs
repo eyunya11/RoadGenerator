@@ -124,6 +124,36 @@ namespace RoadGenerator.Core
                 return isFree;
             });
 
+        /// <summary>交差点の種類を変える。自動に戻すときは、まとまっている場所すべてを戻す。</summary>
+        public static EditResult SetControl(RoadNetworkEditor editor, Junction junction, JunctionControl control) =>
+            Each(
+                control == JunctionControl.Auto ? junction.PlaceIds : new[] { junction.Id },
+                id => editor.SetJunctionControl(id, control));
+
+        /// <summary>口の設備を1種類だけ変える。ほかの種類の変更は残す。</summary>
+        public static EditResult SetEquipment(
+            RoadNetworkEditor editor, IEnumerable<JunctionMouth> mouths, EquipmentKind kind, EquipmentChoice choice) =>
+            editor.SetMouths(mouths.SelectMany(mouth =>
+            {
+                MouthEdit edit = mouth.Edit?.Clone()
+                    ?? new MouthEdit { RoadId = mouth.RoadId, LeavesForward = mouth.LeavesForward };
+                edit.Choose(kind, choice);
+
+                // 同じ場所の番号に、前の変更が別々に残っていることがあるので、どれも同じにする。
+                return mouth.PlaceIds.Select(id => (id, edit));
+            }).ToArray());
+
+        /// <summary>道路の途中のそこに、横断歩道を足せるか。</summary>
+        /// <param name="ignoresOthers">ほかの横断歩道を、ないものとするか。</param>
+        public static bool CanAddCrosswalk(
+            RoadIndex index, int roadId, double distance, bool ignoresOthers = false) =>
+            CrosswalkPlacer.Create(index, roadId, 0)?.Fits(distance, ignoresOthers) == true;
+
+        /// <summary>横断歩道を動かせる所のうち、いちばん近い所。なければ null。</summary>
+        /// <param name="distance">動かしたい所の、道路の始点からの距離。</param>
+        public static double? NearestCrosswalk(RoadIndex index, int roadId, double distance, int crosswalkId) =>
+            CrosswalkPlacer.Create(index, roadId, crosswalkId)?.Nearest(distance);
+
         /// <summary>写しに操作したできあがりを調べる。元の道路網は変えない。</summary>
         public static EditPreview Preview(
             RoadNetwork network, IRoadTypeSource types, Func<RoadNetworkEditor, EditResult> edit)

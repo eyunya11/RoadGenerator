@@ -163,10 +163,19 @@ namespace RoadGenerator.Core.Tests
 
         [TestCase(Residential, true)]
         [TestCase(City, false)]
-        public void Median_RunsThroughOnlySmallJunctions(string side, bool isThrough)
+        public void Median_RunsThroughOnlySmallJunctions(string side, bool isThrough) =>
+            CheckMedian(side, isThrough, JunctionControl.Auto);
+
+        [TestCase(Residential, false, JunctionControl.Signal)]
+        [TestCase(City, true, JunctionControl.Stop)]
+        public void Median_FollowsTheChosenControl(string side, bool isThrough, JunctionControl control) =>
+            CheckMedian(side, isThrough, control);
+
+        private void CheckMedian(string side, bool isThrough, JunctionControl control)
         {
             AddThrough(Avenue, 0);
             AddThrough(side, 90);
+            Editor.SetJunctionControl(Network.Crossings.Single().Id, control);
             RoadMesh mesh = Build(FindOne(), MeshQuality.Realistic);
             Assert.That(Points(mesh, SurfaceKind.Median).Any(), Is.EqualTo(isThrough));
             if (!isThrough)
@@ -247,6 +256,34 @@ namespace RoadGenerator.Core.Tests
             }
         }
 
+        [Test]
+        public void RandomEquipment_IsWhole([Range(0, 5)] int part)
+        {
+            var random = new Random(300 + part);
+            for (int i = 0; i < 40; i++)
+            {
+                Use(new RoadNetwork());
+                string first = RandomType(random);
+                string second = RandomType(random);
+                double degrees = 40 + random.NextDouble() * 100;
+                int[] roads = i % 2 == 0
+                    ? new[] { AddThrough(first, 0, 60), AddThrough(second, degrees, 60) }
+                    : new[] { AddThrough(first, 0, 60), AddFrom(second, degrees, 60) };
+                int place = Network.Crossings.Select(crossing => crossing.Id)
+                    .Concat(Network.Nodes.Where(node => node.Position.Plan.Length < 0.01).Select(node => node.Id)).First();
+                Editor.SetJunctionControl(place, (JunctionControl)random.Next(4));
+                Editor.SetMouths((
+                    from road in roads
+                    from forward in new[] { true, false }
+                    select (place, new MouthEdit
+                    {
+                        RoadId = road, LeavesForward = forward,
+                        Crosswalk = (EquipmentChoice)random.Next(3), StopLine = (EquipmentChoice)random.Next(3),
+                    })).ToArray());
+                AssertWhole(FindOne(), $"{part}-{i} {first} {second} {degrees:F1}", i % 5);
+            }
+        }
+
         private static string RandomType(Random random) =>
             StandardRoadTypes.All[random.Next(StandardRoadTypes.All.Count)].Id;
 
@@ -309,7 +346,8 @@ namespace RoadGenerator.Core.Tests
         {
             Road road = Road(mouth.RoadId);
             RoadMesh roadMesh = RoadMeshBuilder.Build(
-                Index.Shape(road.Id), Types.Find(road.TypeId), road.Ranges, quality, Index.GapsOf(road.Id));
+                Index.Shape(road.Id), Types.Find(road.TypeId), road.Ranges, quality,
+                new RoadExtras(Index.GapsOf(road.Id), Array.Empty<RoadMark>()));
             Vec3[] own = Points(mesh).Where(point => IsOn(mouth, point)).ToArray();
             Vec3[] others = Points(roadMesh).Where(point => IsOn(mouth, point)).ToArray();
             Assert.That(others, Is.Not.Empty);
@@ -321,13 +359,18 @@ namespace RoadGenerator.Core.Tests
             }
 
             // 歩道が角で終わるときは、切り口の頂点が増える。分離帯の切り口も、側面として張る。
+            // 線を切り込むと、道路の側の辺の途中に点が増える。
+            (Vec3 From, Vec3 To)[] edges = MeshAssert.Triangles(roadMesh).SelectMany(t => Enumerable.Range(0, 3)
+                    .Select(i => (From: t.Points[i] + roadMesh.Origin, To: t.Points[(i + 1) % 3] + roadMesh.Origin)))
+                .Where(edge => (edge.To - edge.From).Length > 1e-6 && IsOn(mouth, edge.From) && IsOn(mouth, edge.To))
+                .ToArray();
             if (Types.Find(road.TypeId)?.Ground.Bands.Any(band => band.Kind == BandKind.Sidewalk) == true)
             {
                 foreach (Vec3 point in Points(mesh, SurfaceKind.Asphalt, SurfaceKind.Kerb, SurfaceKind.Sidewalk)
                     .Where(point => IsOn(mouth, point)))
                 {
                     Assert.That(
-                        others.Any(other => (other - point).Length < 1e-3),
+                        edges.Any(edge => DistanceTo(edge.From, edge.To, point) < 1e-3),
                         $"{name}: 交差点の {point} が、道路 {road.Id} の側にない");
                 }
             }

@@ -94,7 +94,7 @@ namespace RoadGenerator.Core.Tests
             RoadShape shape = TestRoads.Winding(type);
             RoadMesh before = RoadMeshBuilder.Build(shape, type, NoRanges, MeshQuality.Realistic);
             RoadMesh after = RoadMeshBuilder.Build(
-                shape, type, NoRanges, MeshQuality.Realistic, Array.Empty<RoadGap>());
+                shape, type, NoRanges, MeshQuality.Realistic, RoadExtras.None);
             Assert.That(MeshAssert.Values(after), Is.EqualTo(MeshAssert.Values(before)));
         }
 
@@ -102,9 +102,10 @@ namespace RoadGenerator.Core.Tests
         public void EveryLevel_HasTheSameChunks()
         {
             RoadShape shape = TestRoads.Shape(Type, new Vec3(0, 0, 0), new Vec3(1000, 0, 0));
-            var gaps = new[] { new RoadGap(95, 320), new RoadGap(500, 520) };
+            var extras = new RoadExtras(
+                new[] { new RoadGap(95, 320), new RoadGap(500, 520) }, Array.Empty<RoadMark>());
             double[][] starts = Enumerable.Range(0, 3).Select(level => RoadMeshBuilder
-                .Build(shape, Type, NoRanges, MeshQuality.Realistic.AtLevel(level), gaps).Chunks
+                .Build(shape, Type, NoRanges, MeshQuality.Realistic.AtLevel(level), extras).Chunks
                 .Select(chunk => Math.Floor(chunk.StartDistance / MeshQuality.Realistic.ChunkLength)).ToArray()).ToArray();
             Assert.That(starts[1], Is.EqualTo(starts[0]));
             Assert.That(starts[2], Is.EqualTo(starts[0]));
@@ -112,7 +113,8 @@ namespace RoadGenerator.Core.Tests
 
         private static RoadMesh Build(MeshQuality quality, params (double Start, double End)[] gaps) =>
             RoadMeshBuilder.Build(
-                Straight, Type, NoRanges, quality, gaps.Select(gap => new RoadGap(gap.Start, gap.End)).ToArray());
+                Straight, Type, NoRanges, quality, new RoadExtras(
+                    gaps.Select(gap => new RoadGap(gap.Start, gap.End)).ToArray(), Array.Empty<RoadMark>()));
 
         private static double[] Along(RoadMesh mesh) => Points(mesh).Select(point => point.X).ToArray();
 
