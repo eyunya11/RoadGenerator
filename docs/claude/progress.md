@@ -23,7 +23,7 @@
 ## ブランチ・PR
 
 - リポジトリ: https://github.com/eyunya11/RoadGenerator （公開）
-- ブランチ: `feature/junction-signals`（3つ目のPR「信号」）。すべてできている。
+- ブランチ: `feature/junction-signals`（3つ目のPR「信号」、[PR #11](https://github.com/eyunya11/RoadGenerator/pull/11)）。ユーザーの確認とマージを待っている。
 
 ## 次にやること
 
