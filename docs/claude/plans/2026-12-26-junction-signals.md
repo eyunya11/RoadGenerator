@@ -12,9 +12,10 @@
 
 **ここで作らないもの:**
 
-- 右折の矢印信号と右折車線（6つ目のPR）、点字ブロック（4つ目）、交差点をクリックして選ぶ操作（5つ目）。
+- 右折の矢印信号と右折車線、待ち時間の目盛りが付いた歩行者用の信号機（どちらも6つ目のPR）、点字ブロック（4つ目）、交差点をクリックして選ぶ操作（5つ目）。
 - 車線のつながりを手で直す道具（車の段階）。このPRでは、計算して読めるようにするだけ。
 - 当たり判定から交差点の番号を調べる方法。色は道路網の番号と口で読めるので、信号には要らない。
+- 1灯だけの点滅信号、予告信号、自転車用、音の出る装置。作る予定は、まだない。
 
 ## 設計書から変える所
 
@@ -29,6 +30,7 @@
 | 書かれていない | 一緒に青になる車の道路がない横断歩道には、歩行者だけの番を足す | 2本の端をつないだ所を信号にすると、歩行者が一度も青にならない |
 | 夜の点滅の終わりは5時 | 5時から、1周の秒数以内で交差点ごとにずれる | 昼の動きを、ずらす量に合わせてちょうど始められる。近い信号は一緒に始まる |
 | 点滅の前後に、すべて赤をはさむ | 昼から点滅へは、すべて赤のあとに移る。点滅から昼へは、主を黄3秒、すべて赤のあとに主を青にする | 黄の点滅から急に赤になると、車が止まれない。移り方の資料は見つからず、提案のまま |
+| 灯器は、薄いLEDの横型と縦型 | 厚い箱と長いひさしの古い型も、横型、縦型、歩行者用を作り、新旧を混ぜる | ユーザーの希望。どの交差点も同じ見た目になるのを防ぐ。全国の車用の約15 %は、まだ電球（2026年3月末） |
 | 欄で変えるものに、秒数がある | 主の青、ほかの青、黄、すべて赤の4つ。1周の合計は表示だけ | 直接決めるのは4つで足りる |
 
 ## 全体の制約
@@ -113,6 +115,9 @@
 | 柱の共有 | 1つの場所に柱は1本。車用が付けば高い柱、歩行者用だけなら低い柱 |
 | 車用の横型 | 灯器は高さ0.35 m、幅1.05 m、奥行0.09 m。腕1.5 mの先に付き、下の端は5.5 m |
 | 車用の縦型 | 上の大きさを縦にしたもの。腕0.5 m、下の端は5.0 m |
+| 車用の古い型 | レンズの径0.30 m。箱は高さ0.45 m、幅1.25 m、奥行0.20 m、ひさしは長さ0.30 m、前傾5度（レンズの径のほかは提案）。縦型は、箱を縦にしたもの。腕の長さと下の端は、新しい型と同じ |
+| 歩行者用の古い型 | 2段の箱。高さ0.95 m、幅0.45 m、奥行0.25 m、ひさしは長さ0.20 m（提案）。背景が色で光り、人の形は白（提案） |
+| 新旧の決め方 | 1つの交差点の中では、車用も歩行者用も同じ。自動なら番号から決め、10か所に2か所を古い型にする（提案。電球の割合より少し多め）。道路網の設定で「混ぜる」「新しい型だけ」「古い型だけ」、交差点ごとに「自動」「新しい型」「古い型」を選べる。押しボタン式の横断歩道は、道路網の設定だけに従う |
 | 歩行者用 | 2段の箱。高さ0.80 m、幅0.35 m、奥行0.12 m（提案）。下の端は3.0 m |
 | 高い柱、低い柱 | 太さ0.19 m、高さ7.5 m。太さ0.11 m、高さ4.0 m（提案） |
 | 押しボタンの箱 | 中心が1.1 m。横断歩道の側を向く |
@@ -159,7 +164,7 @@
 
 **ファイル:**
 
-- 作成（`Core/Network/`）: `SignalEdit.cs`、`SignalStyle.cs`
+- 作成（`Core/Network/`）: `SignalEdit.cs`、`SignalStyle.cs`、`SignalAge.cs`
 - 変更（`Core/Network/`）: `JunctionEdit.cs`、`RoadCrosswalk.cs`、`RoadNetwork.cs`、`EditError.cs`、`EquipmentEditing.cs`、`RoadNetworkEditor.cs`、`JunctionEditUpdater.cs`、`RoadNetworkDiff.cs`、`RoadNetworkValidator.cs`。ほかに `Core/Editing/RoadEditing.cs`、`Core/Junctions/Junction.cs`、`Pkg/Editor/Drawing/DrawingText.cs`
 - テスト: `SignalDataTests.cs`、`JunctionEditFollowTests.cs`、`RoadNetworkDiffTests.cs`、`RoadNetworkValidatorTests.cs`
 
@@ -167,10 +172,12 @@
 
 ```csharp
 public enum SignalStyle { Horizontal, Vertical }
+public enum SignalAge { Auto, New, Old }              // 道路網の設定では、Auto が「混ぜる」
 
 [Serializable] public class SignalEdit
 {
     public SignalStyle Style;
+    public SignalAge Age;
     public double MainGreen, OtherGreen, Yellow, AllRed;   // 0は自動
     public EquipmentChoice Night;
     public double NightStart, NightEnd;                    // 0時からの時間。0は自動、0時は24
@@ -201,7 +208,7 @@ public static EditResult RoadEditing.SetSignal(RoadNetworkEditor editor, Junctio
 // 複製した道路網を変えても、元の秒数は変わらない
 // 0.4 m隣に交わりができてまとまる、その道路を分ける → 秒数が残る（見落としやすい点2）
 // 押しボタンの付いた道路を分ける、まとめる、逆向きにつなぐ → HasButton が残る
-// 秒数だけ、HasButton だけを変える → RoadNetworkDiff がその道路を返す
+// 秒数だけ、新旧だけ、HasButton だけを変える → RoadNetworkDiff がその道路を返す
 // 保存データに NaN や負の秒数 → InvalidNumber で知らせる。計算では自動として扱う（Task 2）
 // 版5のデータを読む → 秒数はすべて自動、押しボタンなし
 ```
@@ -442,7 +449,7 @@ public static class JunctionLanes { public static IReadOnlyList<LaneLink> Find(J
 **ファイル:**
 
 - 作成（`Core/Junctions/`）: `SignalPlacer.cs`
-- 変更（`Core/Junctions/`）: `JunctionObjectKind.cs`、`JunctionObject.cs`、`JunctionObjects.cs`、`Junction.cs`（`HasSameShape` で灯器の形も比べる）。押しボタンの比較は `PlacedCrosswalk` と `RoadExtras`
+- 変更（`Core/Junctions/`）: `JunctionObjectKind.cs`、`JunctionObject.cs`、`JunctionObjects.cs`、`Junction.cs`（`HasSameShape` で灯器の形と新旧も比べる）。押しボタンの比較は `PlacedCrosswalk` と `RoadExtras`
 - テスト: `SignalPlacerTests.cs`、`JunctionObjectTests.cs`、`RoadCrosswalkTests.cs`
 
 **受け渡し（出す）:**
@@ -451,14 +458,18 @@ public static class JunctionLanes { public static IReadOnlyList<LaneLink> Find(J
 public enum JunctionObjectKind
 {
     StopSign, StopSignEnglish,
-    TallPost, ShortPost, CarSignal, CarSignalVertical, WalkSignal, PushButton,
+    TallPost, ShortPost, PushButton,
+    CarSignal, CarSignalVertical, WalkSignal,
+    OldCarSignal, OldCarSignalVertical, OldWalkSignal,
 }
 
 // JunctionObject に足す: public int Mouth   どの口の色を見せるか。標識、柱、ボタンは-1
 // 途中の横断歩道では、車用も歩行者用も0
 // JunctionObjects に足す:
 public static IReadOnlyList<JunctionObject> PlaceAt(
-    PlacedCrosswalk crosswalk, RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality);
+    PlacedCrosswalk crosswalk, RoadShape shape, RoadType type, IReadOnlyList<RoadRange> ranges, MeshQuality quality,
+    SignalAge ages = SignalAge.Auto);
+// JunctionObjects.Place には、最後に SignalAge ages = SignalAge.Auto を足す（道路網の設定）
 ```
 
 **進め方:** 灯器とボタンの `Position` は、柱の根元と同じにする。高さと腕はモデルが持ち、向きだけが違う。`JunctionObjects.Place` は、信号の交差点なら `SignalPlacer` の結果を返す。柱の根元の高さの求め方は、標識と共通の関数にまとめる。押しボタン式の車用は、進む向きごとに、横断歩道を越えた先の左の柱に付ける。
@@ -474,6 +485,9 @@ public static IReadOnlyList<JunctionObject> PlaceAt(
 //   どの車用も、受け持つ停止線から見て左右60度以内にあり、灯器の表が見える
 // 横断歩道をなしにした口 → 歩行者用なし、柱は口の位置。出ていくだけの口 → その口を受け持つ車用なし
 // 縦型に変える → CarSignalVertical になり、HasSameShape が false。秒数だけの変更 → true
+// 新旧: 番号の違う交差点1,000個で、古い型が15〜25 %。連続する番号で交互にならない。同じ番号なら毎回同じ
+//   1つの交差点の中では混ざらない。交差点の指定が、道路網の設定に勝つ。古い型の縦型 → OldCarSignalVertical
+//   標識の種類の割り当てとは関係なく決まる。両方が同じ交差点にかたまらない
 // 歩道のある所では、柱の根元が歩道の面（1 mm以内）。坂でも同じ
 // 押しボタン式: 高い柱2、車用2、歩行者用2、ボタン2。一方通行 → 車用1、柱は高いのと低いの。ボタンなし → 0
 // 交差点に近くて描けない横断歩道 → 0。置く物オフ → すべて0
@@ -491,17 +505,19 @@ public static IReadOnlyList<JunctionObject> PlaceAt(
 
 作業はサブエージェントに任せる（ユーザーの指定）。大きさは「置き場所と大きさ」で決まっているので、Task 1のあとなら、いつ始めてもよい。返事を待つ間は、ほかのタスクを先に進める。
 
-**ファイル:** 作成: `tools/models/signals.py`、`Pkg/Runtime/Unity/Standard/Models/` の `SignalTallPost.fbx`、`SignalShortPost.fbx`、`CarSignal.fbx`、`CarSignalVertical.fbx`、`WalkSignal.fbx`、`PushButton.fbx`
+**ファイル:** 作成: `tools/models/signals.py`、`Pkg/Runtime/Unity/Standard/Models/` の `SignalTallPost.fbx`、`SignalShortPost.fbx`、`CarSignal.fbx`、`CarSignalVertical.fbx`、`WalkSignal.fbx`、`PushButton.fbx`、`OldCarSignal.fbx`、`OldCarSignalVertical.fbx`、`OldWalkSignal.fbx`
 
 - [ ] **手順1: サブエージェントに頼む** `tools/models/stop_sign.py` と同じ作り方にする。渡す条件は次のとおり
   - 大きさと高さは「置き場所と大きさ」の表。原点は柱の根元、上が+Y、灯りの表が+Z。車用の腕は、灯器を正面から見て右へ延びる向き（モデルの−X）。灯器は柱の中心から腕の長さだけ離れて始まる。
   - 車用: 薄い箱、丸いレンズ3つ（径0.25 m）、LEDの粒が分かる浅い凹凸、短いひさし、15度の前傾、腕と柱に巻く金具。横型は正面から見て左から青・黄・赤、縦型は上から赤・黄・青。
   - 歩行者用: 2段の箱。上が赤で立つ人、下が青で歩く人。人の形は自作し、形で作る。画像とフォントは使わない。
+  - 古い車用: 角を丸めた厚い箱に、径0.30 mの丸いレンズ3つと、レンズごとの長い筒形のひさし。レンズは、細かい格子の模様が分かる浅い凹凸。LEDの粒は入れない。灯りの順と取り付け方は、新しい型と同じ。
+  - 古い歩行者用: 厚い2段の箱と四角いひさし。背景の全体が色で光り、人の形は白い。人の形は、新しい型と同じものを使う。
   - 押しボタン: 黄色い箱に、赤い丸いボタン。文字は入れない。柱: 根元のふたと、先のキャップ。
-  - 材質の名前: `SignalBody`、`SignalPost`、`LampGreen`、`LampYellow`、`LampRed`、`WalkGreen`、`WalkRed`、`ButtonBox`、`ButtonRed`。灯りは、灯りごとに別の材質にする。
-  - 三角形は、近くの形で車用3,000枚、歩行者用2,000枚、柱とボタンは600枚まで。遠くの形はどれも150枚まで。遠くの形でも、灯りの材質は分ける。
+  - 材質の名前: `SignalBody`、`SignalPost`、`LampGreen`、`LampYellow`、`LampRed`、`WalkGreen`、`WalkRed`、`WalkFigureGreen`、`WalkFigureRed`（古い歩行者用の白い人）、`OldSignalBody`、`ButtonBox`、`ButtonRed`。灯りは、灯りごとに別の材質にする。
+  - 三角形は、近くの形で車用3,000枚、歩行者用2,000枚（古い型も同じ）、柱とボタンは600枚まで。遠くの形はどれも150枚まで。遠くの形でも、灯りの材質は分ける。
   - 実在の製品、メーカーの印、管理番号の札を写さない。`road_standards.md` だけを渡す。
-- [ ] **手順2: Claudeが確かめる** 面の数、大きさ、向き、灯りの順、裏返った面がないこと。Unityで、停止線の運転席から、歩道から、すぐ近くから、裏からの写真を撮る。昼と、暗い所の両方
+- [ ] **手順2: Claudeが確かめる** 面の数、大きさ、向き、灯りの順、裏返った面がないこと。Unityで、停止線の運転席から、歩道から、すぐ近くから、裏からの写真を撮る。昼と、暗い所の両方。新旧を並べた写真も撮る
 - [ ] **手順3: ユーザーに写真を見せ、了解をもらう** 了解をもらうまでは、コミットせず、モデルの組にも入れない
 - [ ] **手順4: コミット** `信号機のモデルを足す`
 
@@ -523,12 +539,14 @@ public static IReadOnlyList<JunctionObject> PlaceAt(
 /// 灯器のモデルに付ける部品。灯りごとに、つけた材質と消した材質を替える
 public sealed class SignalHead : MonoBehaviour
 {
-    // 保存する欄: 灯り（青、黄、赤）ごとの、材質の番号、つけた材質、消した材質
+    // 保存する欄: 灯り（青、黄、赤）ごとの、材質の番号、つけた材質、消した材質。1つの灯りに、いくつでも入る
     public void Show(SignalLight light, bool isLit);   // 前と同じなら何もしない
 }
 
 // RoadNetworkComponent: public RoadSignals Signals { get; }
-// RoadObjectSet: _tallPost、_shortPost、_carSignal、_carSignalVertical、_walkSignal、_pushButton
+// RoadObjectSet: _tallPost、_shortPost、_carSignal、_carSignalVertical、_walkSignal、_pushButton、
+//   _oldCarSignal、_oldCarSignalVertical、_oldWalkSignal
+// RoadNetworkComponent: public SignalAge SignalAges { get; set; }   初めは Auto（混ぜる）
 ```
 
 **進め方:**
@@ -536,7 +554,7 @@ public sealed class SignalHead : MonoBehaviour
 - 再生中は毎フレーム、時刻を渡されていなければ `Advance(Time.deltaTime)` を呼び、見えている灯器に今の色を渡す。材質を替えるのは、変わった灯器だけ。
 - 材質は、つけたものに `_EMISSION` を付けたアセットとして保存する。再生中に材質を作らない。書き出したアプリで、光る設定が省かれるのを防ぐためでもある。
 - 編集画面では `RoadSignals` を動かさず、番の1つ目を青にして見せる。引いている途中の見本も同じ。
-- 縦型の欄が空なら横型、横型の欄が空なら縦型を使う。
+- 選んだ型の欄が空なら、新旧の違うもの、縦横の違うものの順に、代わりを使う。
 - 交差点を作り直したら、すぐに今の色を入れる。1フレームだけ消えるのを防ぐ。
 
 - [ ] **手順1: 失敗するテストを書く**
@@ -547,7 +565,9 @@ public sealed class SignalHead : MonoBehaviour
 // 時刻を渡さない → 進む。Time.timeScale が0 → 止まる（見落としやすい点5）
 // 同じ色の間は、材質を替えない。灯器の欄の材質を直接書き換えない（元のアセットが変わらない）
 // 組の欄が空、モデルに SignalHead がない → エラーなし。Signals で色は読める（見落としやすい点4）
-// 秒数だけを変える → 交差点を作り直さず、動きだけ変わる。Undo 1回で戻る。縦型に変える → その交差点だけ作り直す
+// 秒数だけを変える → 交差点を作り直さず、動きだけ変わる。Undo 1回で戻る。縦型や古い型に変える → その交差点だけ作り直す
+// 道路網の設定を「新しい型だけ」に → 手で古い型にした交差点は残り、ほかはすべて新しい型。Undo 1回で戻る
+// 古い歩行者用: 青がつくと、背景と人の両方の材質が替わる。古い型の欄だけ空 → 新しい型が出る
 // 再生中に離れた道路を足す → 色が続く。途中で灯器が消えない
 // 押しボタンを付ける → その道路だけ作り直され、灯器が出る。Press → 車用が黄になる
 // 信号のある道路網で組が空 → 編集したときに、付属の組が入る
@@ -569,7 +589,7 @@ public sealed class SignalHead : MonoBehaviour
 **ファイル:**
 
 - 作成（`Pkg/Editor/Editing/`）: `SignalPanel.cs`、`SignalText.cs`
-- 変更（`Pkg/Editor/Editing/`）: `JunctionPanel.cs`、`JunctionMenu.cs`、`EquipmentText.cs`
+- 変更: `Pkg/Editor/Editing/` の `JunctionPanel.cs`、`JunctionMenu.cs`、`EquipmentText.cs` と、`Pkg/Editor/RoadNetworkComponentEditor.cs`
 - テスト（`Pkg/Tests/Editor/`）: `SignalPanelTests.cs`、`JunctionMenuTests.cs`、`JunctionPanelTests.cs`
 
 **画面:** 「交差点の設備」の欄で、「止まれ」の段と「すべて自動に戻す」の間に足す。
@@ -577,6 +597,7 @@ public sealed class SignalHead : MonoBehaviour
 | 段 | 出るもの |
 |---|---|
 | 信号機の形 | 横型、縦型 |
+| 信号機の新旧 | 自動（新しい型）、新しい型、古い型。かっこの中は、今の自動の結果 |
 | 青（秒） | 主とほかの2つの入力。空なら自動で、薄い字で今の値を出す |
 | 黄とすべて赤（秒） | 同じ形の2つの入力 |
 | 1周 | 「1周 75秒」。表示だけ |
@@ -593,6 +614,7 @@ public sealed class SignalHead : MonoBehaviour
 - 信号でない交差点では、段をすべて灰色にし、お知らせに「種類を「信号」にすると使えます」と出す。夜の点滅がなしなら、時間の段だけ灰色にする。
 - 入力は、Enterか、ほかの所を押したときに決まる。1回の入力がCtrl+Z 1回で戻る。断った入力は、前の値に戻す。
 - 種類の下の「信号機は、次の更新で付きます」は消す。「すべて自動に戻す」は、信号の設定も戻す。
+- 道路網の部品のInspectorに、「「止まれ」の標識」と並べて「信号機の新旧」（混ぜる、新しい型だけ、古い型だけ）を足す。
 - 途中の横断歩道の上で右クリックしたメニューに「押しボタン式の信号を付ける」を足す。付いていれば「押しボタン式の信号を外す」。
 
 - [ ] **手順1: 失敗するテストを書く**
@@ -618,13 +640,13 @@ public sealed class SignalHead : MonoBehaviour
 
 **ファイル:** `UnityProject/Assets/Tools/Editor/SampleSceneBuilder.cs`、`ScenePhotographer.cs`、`UnityProject/Assets/Scenes/RoadTypes.unity`、設計書、`road_standards.md`、`progress.md`、`CLAUDE.md`
 
-- [ ] **手順1: 見本を足す** 今ある交差点の見本に信号機が立つ。大通りの途中の横断歩道を押しボタン式にし、斜めの交差点を縦型にする
+- [ ] **手順1: 見本を足す** 今ある交差点の見本に信号機が立つ。大通りの途中の横断歩道を押しボタン式にし、斜めの交差点を縦型にする。古い型は、横型と縦型を1か所ずつ、手で選んで入れる
 - [ ] **手順2: 写真を撮って見る** 停止線の運転席（高さ1.2 m）、横断歩道の手前の歩道（1.6 m）、上から。十字、丁字、斜め、5本の端、近い2か所、押しボタン式。夜の点滅は、灯器がついた写真と消えた写真。灯器の向き、灯りの順、柱の場所、隠れて見えない灯器がないことを確かめる。見つけた崩れは、再現するテストを書いてから直す
 - [ ] **手順3: 全部を確かめる** `dotnet test --nologo`、Unityのテスト、`bash tools/check-meta.sh` → すべて成功
 - [ ] **手順4: 資料を直す** 「設計書から変える所」と、作って変わった点を設計書に写す。`progress.md` に、`RoadSignals` の使い方の例（時刻を渡す、色を読む、ボタンを押す）と見送った点を書く。`CLAUDE.md` は100行以内に収める
 - [ ] **手順5: コミット** `信号の見本と資料を足す`
 - [ ] **手順6: 全体をレビューする** 別のレビュー役が1回。重大なものと直したほうがよいものは、再現するテストを書いてから直す
-- [ ] **手順7: Unityを操作して最低限の確認をする** 再生して1周見る、秒数を変える、縦型に変える、押しボタンを付けて外す、Ctrl+Z
+- [ ] **手順7: Unityを操作して最低限の確認をする** 再生して1周見る、秒数を変える、縦型と古い型に変える、押しボタンを付けて外す、Ctrl+Z
 - [ ] **手順8: PRを作る** 操作感は、5つ目のPRのあとにまとめて見てもらう。今回ユーザーに頼むのは、次の3つだけ
 
   1. 信号機の見た目と、立っている場所。
