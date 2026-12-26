@@ -10,7 +10,7 @@ using Random = System.Random;
 
 namespace RoadGenerator.DevTools
 {
-    /// <summary>パッケージに付ける、街路樹と街灯の簡単なモデルを作る。</summary>
+    /// <summary>パッケージに付ける、街路樹と街灯の簡単なモデルと、標識のプレハブを作る。</summary>
     internal static class StandardObjectBuilder
     {
         private const string Folder = StandardAssetBuilder.Root + "/Objects/";
@@ -21,6 +21,9 @@ namespace RoadGenerator.DevTools
         /// <summary>坂や道路の外で、根元が浮かないように地面の下へ延ばす長さ（m）。</summary>
         private const float Buried = 0.5f;
 
+        /// <summary>標識を、粗い形に替えるときの、画面の高さに占める割合。</summary>
+        private const float RoughSignOnScreen = 0.12f;
+
         public static void Build()
         {
             var set = StandardAssetBuilder.Load(
@@ -28,6 +31,8 @@ namespace RoadGenerator.DevTools
             var fields = new SerializedObject(set);
             fields.FindProperty("_streetTree").objectReferenceValue = BuildTree();
             fields.FindProperty("_streetLight").objectReferenceValue = BuildLight();
+            fields.FindProperty("_stopSign").objectReferenceValue = BuildSign("StopSign");
+            fields.FindProperty("_stopSignEnglish").objectReferenceValue = BuildSign("StopSignEnglish");
             fields.ApplyModifiedPropertiesWithoutUndo();
         }
 
@@ -53,6 +58,52 @@ namespace RoadGenerator.DevTools
             var lamp = new List<Vector3>();
             AddBox(lamp, new Vector3(0, 7.87f, 1.22f), new Vector3(0.2f, 0.02f, 0.5f));
             return Save("StreetLight", 0.09f, 8, ("Pole", "#9DA3A6", pole), ("Lamp", "#F4F1DE", lamp));
+        }
+
+        /// <summary>
+        /// tools/models のスクリプトで作った形に、材質、当たり判定、遠くで粗くする設定を付ける。
+        /// </summary>
+        private static GameObject BuildSign(string name)
+        {
+            var colors = new Dictionary<string, string>
+            {
+                ["SignRed"] = "#C8161D", ["SignWhite"] = "#F2F2F0", ["SignGray"] = "#A3A8AB",
+            };
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>($"{StandardAssetBuilder.Root}/Models/{name}.fbx");
+            var model = new GameObject(name);
+            try
+            {
+                var lods = new List<LOD>();
+                foreach (float onScreen in new[] { RoughSignOnScreen, SmallestOnScreen })
+                {
+                    string part = $"StopSign_LOD{lods.Count}";
+                    MeshFilter filter = source.GetComponentsInChildren<MeshFilter>().Single(item => item.name == part);
+                    var child = new GameObject(part);
+                    child.transform.SetParent(model.transform, false);
+                    child.transform.SetLocalPositionAndRotation(filter.transform.position, filter.transform.rotation);
+                    child.transform.localScale = filter.transform.lossyScale;
+                    child.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                    var renderer = child.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterials = filter.GetComponent<Renderer>().sharedMaterials
+                        .Select(item => StandardAssetBuilder.LoadMaterial(
+                            $"{Folder}{item.name}.mat", colors[item.name])).ToArray();
+                    lods.Add(new LOD(onScreen, new Renderer[] { renderer }));
+                }
+
+                Bounds bounds = model.GetComponentsInChildren<Renderer>()[0].bounds;
+                var post = model.AddComponent<CapsuleCollider>();
+                post.radius = 0.03f;
+                post.height = bounds.max.y;
+                post.center = new Vector3(0, bounds.max.y / 2, 0);
+                var group = model.AddComponent<LODGroup>();
+                group.SetLODs(lods.ToArray());
+                group.RecalculateBounds();
+                return PrefabUtility.SaveAsPrefabAsset(model, Folder + name + ".prefab");
+            }
+            finally
+            {
+                Object.DestroyImmediate(model);
+            }
         }
 
         /// <summary>上から見て丸い形を足す。面ごとに頂点を分け、角張った見た目にする。</summary>

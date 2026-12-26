@@ -64,6 +64,38 @@ namespace RoadGenerator.UnityEditorTools.Tests
         }
 
         [Test]
+        public void StandardStopSigns_AreTwoKinds_ThatFit()
+        {
+            var set = AssetDatabase.LoadAssetAtPath<RoadObjectSet>(Standard + "RoadObjectSet.asset");
+            GameObject[] signs =
+            {
+                set.For(JunctionObjectKind.StopSign), set.For(JunctionObjectKind.StopSignEnglish),
+            };
+            Assert.That(signs, Has.All.Not.Null);
+            Assert.That(signs, Is.Unique);
+            foreach (GameObject sign in signs)
+            {
+                LOD[] levels = sign.GetComponent<LODGroup>().GetLODs();
+                Assert.That(levels, Has.Length.EqualTo(2));
+                Assert.That(Triangles(levels[0]), Is.LessThanOrEqualTo(1500));
+                Assert.That(Triangles(levels[1]), Is.LessThanOrEqualTo(100));
+                Assert.That(sign.GetComponentsInChildren<Collider>(), Has.Length.EqualTo(1));
+                Assert.That(
+                    sign.GetComponentsInChildren<Renderer>().SelectMany(part => part.sharedMaterials),
+                    Has.All.Not.Null);
+                foreach (Bounds bounds in levels.Select(level => level.renderers.Single().bounds))
+                {
+                    Assert.That(bounds.max.y, Is.EqualTo(2.47f).Within(0.01f));
+                    Assert.That(bounds.min.y, Is.EqualTo(-0.5f).Within(0.01f));
+                    Assert.That(bounds.size.x, Is.EqualTo(0.73f).Within(0.01f), "角を丸めた、一辺80 cmの板");
+                }
+            }
+
+            static int Triangles(LOD level) =>
+                level.renderers.Sum(part => part.GetComponent<MeshFilter>().sharedMesh.triangles.Length / 3);
+        }
+
+        [Test]
         public void Find_SkipsEmptySlots_AndPrefersTheFirst()
         {
             RoadTypeAsset first = Create("a", "先");
