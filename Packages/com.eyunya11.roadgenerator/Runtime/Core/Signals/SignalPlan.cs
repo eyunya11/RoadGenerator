@@ -63,6 +63,24 @@ namespace RoadGenerator.Core
                 : SignalLight.FlashingGreen;
         }
 
+        /// <summary>その口の車が青になる、1周の中の秒数。</summary>
+        /// <returns>青にならない口では null。</returns>
+        internal double? StartOf(int mouth)
+        {
+            double start = 0;
+            foreach (SignalPhase phase in Phases)
+            {
+                if (phase.Mouths.Contains(mouth))
+                {
+                    return start;
+                }
+
+                start += LengthOf(phase);
+            }
+
+            return null;
+        }
+
         internal bool HasCrosswalk(int mouth) => Phases.Any(phase => phase.Crosswalks.Contains(mouth));
 
         /// <summary>近い信号と、色をそろえられるか。</summary>
