@@ -45,19 +45,20 @@ namespace RoadGenerator.UnityEditorTools
             }
         }
 
-        /// <summary>街路樹や標識などを置くことになっているのに、モデルの組が空で出ないか。</summary>
+        /// <summary>街路樹、標識、信号などを置くことになっているのに、モデルの組が空で出ないか。</summary>
         /// <param name="network">調べる中身。編集する前の写しでもよい。</param>
         internal static bool LacksObjects(RoadNetworkComponent component, RoadNetwork network) =>
             component.Objects == null && (network.Roads.Any(road =>
                 road.Ranges.Any(range => range.Kind == RangeKind.Objects && range.IsOn)
                 || (component.TypeSource.Find(road.TypeId) is RoadType type
                     && ((RoadObjectKind[])Enum.GetValues(typeof(RoadObjectKind))).Any(kind => type.RowFor(kind).IsOn)))
-                || HasStopSigns(
+                || network.Crosswalks.Any(crosswalk => crosswalk.HasButton)
+                || HasJunctionObjects(
                     network == component.Network ? component.Index : new RoadIndex(network, component.TypeSource)));
 
-        private static bool HasStopSigns(RoadIndex index) => index.Network.Roads
-            .SelectMany(road => index.JunctionsOf(road.Id)).SelectMany(junction => junction.Mouths)
-            .Any(mouth => mouth.Layout.Equipment.HasStopSign);
+        private static bool HasJunctionObjects(RoadIndex index) => index.Network.Roads
+            .SelectMany(road => index.JunctionsOf(road.Id)).Any(junction => junction.Control == JunctionControl.Signal
+                || junction.Mouths.Any(mouth => mouth.Layout.Equipment.HasStopSign));
 
         [MenuItem("GameObject/Road Generator/道路網", false, 10)]
         private static void CreateFromMenu(MenuCommand command) => Create(command.context as GameObject);

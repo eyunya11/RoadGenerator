@@ -16,11 +16,12 @@ namespace RoadGenerator.UnityRuntime
 
         /// <param name="extras">交差点と横断歩道から決まる、メッシュへの注文。</param>
         /// <param name="materialFor">面の種類から材質を選ぶ。</param>
-        /// <param name="modelFor">置く物のモデルを選ぶ。null なら、何も置かない。</param>
+        /// <param name="models">置く物のモデル。null なら、何も置かない。</param>
+        /// <param name="ages">信号の灯器の新旧。</param>
         /// <param name="isPreview">仮の表示なら、すばやく作れるように、細かい形だけにする。</param>
         public static void Create(
             Transform parent, Road road, RoadShape shape, RoadType type, RoadExtras extras,
-            MeshQuality quality, Func<SurfaceKind, Material> materialFor, Func<RoadObjectKind, GameObject> modelFor,
+            MeshQuality quality, SignalAge ages, Func<SurfaceKind, Material> materialFor, RoadObjectSet models,
             bool hasCollider, bool isPreview)
         {
             (RoadView view, Vec3 origin) = Create<RoadView>(
@@ -28,18 +29,29 @@ namespace RoadGenerator.UnityRuntime
                 materialFor, hasCollider, isPreview);
             view.RoadId = road.Id;
             view.Extras = extras;
-            if (modelFor == null)
+            if (models == null)
             {
                 return;
             }
 
             foreach (PlacedObject item in RoadObjectPlacer.Place(shape, type, road.Ranges, quality, extras))
             {
-                GameObject model = modelFor(item.Kind);
+                GameObject model = models.For(item.Kind);
                 if (model != null)
                 {
                     view.AddObject(item.Kind.ToString(), model, item.Position - origin, item.ToRoad, hasCollider);
                 }
+            }
+
+            foreach (PlacedCrosswalk crosswalk in extras.Crosswalks)
+            {
+                int id = crosswalk.Id;
+                view.AddObjects(
+                    JunctionObjects.PlaceAt(crosswalk, shape, type, road.Ranges, quality, ages), models, origin,
+                    hasCollider,
+                    (signals, item) => IsForWalkers(item)
+                        ? signals?.WalkAtCrosswalk(id) ?? SignalLight.Red
+                        : signals?.CarAtCrosswalk(id) ?? SignalLight.Green);
             }
         }
     }

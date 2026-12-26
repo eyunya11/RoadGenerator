@@ -112,22 +112,18 @@ namespace RoadGenerator.Core
 
         /// <summary>車用の信号の色。</summary>
         /// <returns>信号でない交差点と、入る車線のない口では <see cref="SignalLight.Off"/>。</returns>
-        public SignalLight CarAt(int junctionId, int mouth) => LightAt(
-            junctionId, (entry, second) => entry.Plan.CarAt(mouth, second),
-            entry => entry.Day.CarAt(mouth, Seconds, _hasTime));
+        public SignalLight CarAt(int junctionId, int mouth) => LightAt(junctionId, mouth, false);
 
         /// <summary>歩行者用の信号の色。</summary>
         /// <returns>信号でない交差点と、横断歩道のない口では <see cref="SignalLight.Off"/>。</returns>
-        public SignalLight WalkAt(int junctionId, int mouth) => LightAt(
-            junctionId, (entry, second) => entry.Plan.WalkAt(mouth, second),
-            entry => entry.Day.WalkAt(mouth, Seconds, _hasTime));
+        public SignalLight WalkAt(int junctionId, int mouth) => LightAt(junctionId, mouth, true);
 
         /// <summary>その口と、一緒に青になる口だけを青にして、ほかを赤にしたまま止める。</summary>
         /// <returns>できたか。入る車線のない口ではできない。</returns>
         public bool HoldGreen(int junctionId, int mouth)
         {
             Entry entry = Find(junctionId);
-            if (entry == null || !entry.Plan.Phases.Any(phase => phase.Mouths.Contains(mouth)))
+            if (entry == null || entry.Plan.PhaseOf(mouth) == null)
             {
                 return false;
             }
@@ -193,8 +189,7 @@ namespace RoadGenerator.Core
                 _ => seconds - Math.Floor(seconds) < 0.5,
             };
 
-        private SignalLight LightAt(
-            int junctionId, Func<Entry, double, SignalLight> held, Func<Entry, SignalLight> automatic)
+        private SignalLight LightAt(int junctionId, int mouth, bool isWalk)
         {
             Entry entry = Find(junctionId);
             if (entry == null)
@@ -202,10 +197,16 @@ namespace RoadGenerator.Core
                 return SignalLight.Off;
             }
 
+            if (!_holds.TryGetValue(entry.Junction.Id, out Hold hold))
+            {
+                return isWalk
+                    ? entry.Day.WalkAt(mouth, Seconds, _hasTime)
+                    : entry.Day.CarAt(mouth, Seconds, _hasTime);
+            }
+
             // 1周を越えた秒数では、すべて赤になる。
-            return _holds.TryGetValue(entry.Junction.Id, out Hold hold)
-                ? held(entry, entry.SecondOf(hold) ?? double.PositiveInfinity)
-                : automatic(entry);
+            double second = entry.SecondOf(hold) ?? double.PositiveInfinity;
+            return isWalk ? entry.Plan.WalkAt(mouth, second) : entry.Plan.CarAt(mouth, second);
         }
 
         private void AdvanceButtons(double seconds)

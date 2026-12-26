@@ -59,13 +59,13 @@ namespace RoadGenerator.Core
                 && old.TypeId != current.TypeId;
         }
 
-        /// <returns>途中の横断歩道か、手で変えた設備が変わった道路。</returns>
+        /// <returns>途中の横断歩道か、手で変えた設備が変わった道路。信号の秒数は、形に関わらないので除く。</returns>
         internal static HashSet<int> ChangedByEquipment(RoadNetwork before, RoadNetwork after)
         {
             var changed = new HashSet<int>();
             changed.UnionWith(Changes(before.Crosswalks, after.Crosswalks, HasSameValues)
                 .Select(crosswalk => crosswalk.RoadId));
-            foreach (int placeId in Changes(before.JunctionEdits, after.JunctionEdits, HasSameValues)
+            foreach (int placeId in Changes(ShapesOf(before), ShapesOf(after), HasSameValues)
                 .SelectMany(edit => edit.PlaceIds))
             {
                 changed.UnionWith(before.RoadsAt(placeId));
@@ -74,6 +74,14 @@ namespace RoadGenerator.Core
 
             return changed;
         }
+
+        /// <summary>手で変えた設備のうち、道路や交差点の形に関わる所。</summary>
+        private static List<JunctionEdit> ShapesOf(RoadNetwork network) => network.JunctionEdits.Select(edit =>
+        {
+            JunctionEdit shape = edit.Clone();
+            shape.Signal = new SignalEdit { Style = edit.Signal.Style, Age = edit.Signal.Age };
+            return shape;
+        }).Where(edit => !edit.IsEmpty || edit.Mouths.Count > 0).ToList();
 
         /// <summary>どちらか片方にだけあるもの。</summary>
         private static IEnumerable<T> Changes<T>(List<T> a, List<T> b, Func<T, T, bool> isSame) =>

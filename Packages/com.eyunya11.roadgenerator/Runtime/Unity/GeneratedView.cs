@@ -23,6 +23,13 @@ namespace RoadGenerator.UnityRuntime
         // 複製した道路網の表示は、元のメッシュを指す。消してよいのは自分で作ったものだけなので、写さない。
         [NonSerialized] private List<Mesh> _meshes = new List<Mesh>();
 
+        // 灯器と、その色の読み方。
+        [NonSerialized] private List<(SignalHead Head, Func<RoadSignals, SignalLight> Light)> _heads =
+            new List<(SignalHead Head, Func<RoadSignals, SignalLight> Light)>();
+
+        /// <summary>信号の灯器があるか。</summary>
+        public bool HasSignals => _heads.Count > 0;
+
         /// <summary>編集を決める前の、仮の表示か。</summary>
         public bool IsPreview { get; private set; }
 
@@ -35,6 +42,21 @@ namespace RoadGenerator.UnityRuntime
             IsRemoved = true;
             gameObject.SetActive(false);
             Remove(gameObject);
+        }
+
+        /// <summary>灯器を、今の色にする。</summary>
+        /// <param name="signals">null なら、番の1つ目を青にして見せる。</param>
+        public void ShowSignals(RoadSignals signals)
+        {
+            double seconds = signals?.Seconds ?? 0;
+            foreach ((SignalHead head, Func<RoadSignals, SignalLight> lightOf) in _heads)
+            {
+                if (head != null)
+                {
+                    SignalLight light = lightOf(signals);
+                    head.Show(light, RoadSignals.IsLit(light, seconds));
+                }
+            }
         }
 
         /// <param name="build">画質を渡すと、その細かさのメッシュを作る。区切りの数は、画質が違っても同じ。</param>
@@ -68,10 +90,39 @@ namespace RoadGenerator.UnityRuntime
             return (view, levels[0].Origin);
         }
 
+        /// <summary>標識や信号を置き、灯器を番の1つ目の色にする。</summary>
+        /// <param name="origin">この表示の原点。</param>
+        /// <param name="lightOf">灯器の色の読み方。渡される信号は、null のことがある。</param>
+        protected void AddObjects(
+            IEnumerable<JunctionObject> items, RoadObjectSet models, Vec3 origin, bool hasCollider,
+            Func<RoadSignals, JunctionObject, SignalLight> lightOf)
+        {
+            foreach (JunctionObject item in items)
+            {
+                GameObject model = models.For(item.Kind);
+                if (model == null)
+                {
+                    continue;
+                }
+
+                GameObject added = AddObject(
+                    item.Kind.ToString(), model, item.Position - origin, item.Facing, hasCollider);
+                if (item.Mouth >= 0 && added.TryGetComponent(out SignalHead head))
+                {
+                    _heads.Add((head, signals => lightOf(signals, item)));
+                }
+            }
+
+            ShowSignals(null);
+        }
+
+        protected static bool IsForWalkers(JunctionObject item) =>
+            item.Kind == JunctionObjectKind.WalkSignal || item.Kind == JunctionObjectKind.OldWalkSignal;
+
         /// <summary>モデルの写しを置く。</summary>
         /// <param name="position">この表示の原点から見た、根元の位置。</param>
         /// <param name="forward">モデルのZ軸を向ける向き。</param>
-        protected void AddObject(string name, GameObject model, Vec3 position, Vec2 forward, bool hasCollider)
+        protected GameObject AddObject(string name, GameObject model, Vec3 position, Vec2 forward, bool hasCollider)
         {
             GameObject added = Instantiate(model, transform, false);
             added.name = name;
@@ -91,6 +142,8 @@ namespace RoadGenerator.UnityRuntime
                     part.enabled = false;
                 }
             }
+
+            return added;
         }
 
         // プレハブを元に戻したときなど、Remove を通らずに消えることもある。

@@ -6,16 +6,19 @@ namespace RoadGenerator.Core
     /// <summary>信号の番と秒数。1周の中の秒数から、色を求める。</summary>
     public sealed class SignalPlan
     {
+        // 色は毎フレーム、灯器の数だけ読まれるので、読むたびにメモリを使わないように、配列のまま調べる。
+        private readonly SignalPhase[] _phases;
+
         internal SignalPlan(IReadOnlyList<SignalPhase> phases, double yellow, double allRed)
         {
-            Phases = phases;
+            _phases = phases.ToArray();
             Yellow = yellow;
             AllRed = allRed;
             Cycle = phases.Sum(LengthOf);
         }
 
         /// <summary>青になる順。主の道路が最初。</summary>
-        public IReadOnlyList<SignalPhase> Phases { get; }
+        public IReadOnlyList<SignalPhase> Phases => _phases;
 
         public double Yellow { get; }
 
@@ -35,13 +38,13 @@ namespace RoadGenerator.Core
         /// <returns>入る車線のない口では <see cref="SignalLight.Off"/>。</returns>
         public SignalLight CarAt(int mouth, double second, double extra = 0)
         {
-            if (!Phases.Any(phase => phase.Mouths.Contains(mouth)))
+            if (PhaseOf(mouth) == null)
             {
                 return SignalLight.Off;
             }
 
             (SignalPhase current, double at, double green) = Find(second, extra);
-            return current?.Mouths.Contains(mouth) != true ? SignalLight.Red
+            return current?.HasMouth(mouth) != true ? SignalLight.Red
                 : at < green ? SignalLight.Green
                 : at < green + Yellow ? SignalLight.Yellow
                 : SignalLight.Red;
@@ -58,7 +61,7 @@ namespace RoadGenerator.Core
 
             (SignalPhase current, double at, double green) = Find(second, extra);
             double end = green - SignalTiming.WalkMargin;
-            return current?.Crosswalks.Contains(mouth) != true || at >= end ? SignalLight.Red
+            return current?.HasCrosswalk(mouth) != true || at >= end ? SignalLight.Red
                 : at < end - current.Flash ? SignalLight.Green
                 : SignalLight.FlashingGreen;
         }
@@ -68,9 +71,9 @@ namespace RoadGenerator.Core
         internal double? StartOf(int mouth)
         {
             double start = 0;
-            foreach (SignalPhase phase in Phases)
+            foreach (SignalPhase phase in _phases)
             {
-                if (phase.Mouths.Contains(mouth))
+                if (phase.HasMouth(mouth))
                 {
                     return start;
                 }
@@ -81,7 +84,32 @@ namespace RoadGenerator.Core
             return null;
         }
 
-        internal bool HasCrosswalk(int mouth) => Phases.Any(phase => phase.Crosswalks.Contains(mouth));
+        internal bool HasCrosswalk(int mouth)
+        {
+            foreach (SignalPhase phase in _phases)
+            {
+                if (phase.HasCrosswalk(mouth))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <returns>その口の車が青になる番。なければ null。</returns>
+        internal SignalPhase PhaseOf(int mouth)
+        {
+            foreach (SignalPhase phase in _phases)
+            {
+                if (phase.HasMouth(mouth))
+                {
+                    return phase;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>近い信号と、色をそろえられるか。</summary>
         internal bool HasSameTiming(SignalPlan other) =>
@@ -91,7 +119,7 @@ namespace RoadGenerator.Core
         /// <returns>番と、その番が始まってからの秒数と、延ばしたあとの青の秒数。</returns>
         private (SignalPhase Phase, double At, double Green) Find(double second, double extra)
         {
-            foreach (SignalPhase phase in Phases)
+            foreach (SignalPhase phase in _phases)
             {
                 double length = LengthOf(phase) + extra;
                 if (second < length)

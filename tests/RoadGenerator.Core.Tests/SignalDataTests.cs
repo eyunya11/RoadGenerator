@@ -28,10 +28,34 @@ namespace RoadGenerator.Core.Tests
             EditResult result = Editor.SetSignal(Place, new SignalEdit { MainGreen = 50 });
 
             Assert.That(result.Success, result.Error.ToString());
-            Assert.That(result.ChangedRoadIds, Is.EquivalentTo(new[] { _road, _other }));
             Assert.That(Saved.MainGreen, Is.EqualTo(50));
             Assert.That(Network.Version, Is.EqualTo(6));
             Assert.That(FindOne().Signal.MainGreen, Is.EqualTo(50));
+        }
+
+        [Test]
+        public void OnlyStyleAndAge_ChangeTheRoads()
+        {
+            RoadNetwork before = Network.Clone();
+            Assert.That(Set(new SignalEdit { MainGreen = 50 }), Is.Empty);
+            Assert.That(Set(new SignalEdit { MainGreen = 50, Night = EquipmentChoice.On, NightStart = 22 }), Is.Empty);
+            Assert.That(
+                Set(new SignalEdit { MainGreen = 50, Style = SignalStyle.Vertical }),
+                Is.EquivalentTo(new[] { _road, _other }));
+            before = Network.Clone();
+            Assert.That(Set(new SignalEdit { Style = SignalStyle.Vertical }), Is.Empty);
+            Assert.That(
+                Set(new SignalEdit { Style = SignalStyle.Vertical, Age = SignalAge.Old }),
+                Is.EquivalentTo(new[] { _road, _other }));
+
+            int[] Set(SignalEdit signal)
+            {
+                EditResult result = Editor.SetSignal(Place, signal);
+                Assert.That(result.Success, result.Error.ToString());
+                Assert.That(
+                    RoadNetworkDiff.ChangedRoadIds(before, Network), Is.EquivalentTo(result.ChangedRoadIds), "比べた結果");
+                return result.ChangedRoadIds.ToArray();
+            }
         }
 
         [Test]
@@ -166,16 +190,13 @@ namespace RoadGenerator.Core.Tests
         }
 
         [Test]
-        public void Diff_SeesEveryChange()
+        public void Diff_SeesChangesOfTheShape()
         {
             int id = AddCrosswalk(40);
             Editor.SetSignal(Place, new SignalEdit { MainGreen = 50 });
             foreach (Action<SignalEdit> change in new Action<SignalEdit>[]
             {
                 edit => edit.Style = SignalStyle.Vertical, edit => edit.Age = SignalAge.Old,
-                edit => edit.MainGreen = 51, edit => edit.OtherGreen = 1, edit => edit.Yellow = 1,
-                edit => edit.AllRed = 1, edit => edit.Night = EquipmentChoice.On, edit => edit.NightStart = 1,
-                edit => edit.NightEnd = 1,
             })
             {
                 RoadNetwork changed = Network.Clone();

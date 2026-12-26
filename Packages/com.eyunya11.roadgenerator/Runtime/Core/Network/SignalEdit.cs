@@ -44,6 +44,9 @@ namespace RoadGenerator.Core
         public bool IsSame(SignalEdit other) =>
             Style == other.Style && Age == other.Age && Night == other.Night && Numbers.SequenceEqual(other.Numbers);
 
+        /// <summary>灯器の形が同じか。秒数や夜の点滅は、道路や交差点の形に関わらない。</summary>
+        internal bool HasSameHeads(SignalEdit other) => Style == other.Style && Age == other.Age;
+
         /// <summary>計算に使えない数字があれば、その理由。</summary>
         internal EditError Check()
         {

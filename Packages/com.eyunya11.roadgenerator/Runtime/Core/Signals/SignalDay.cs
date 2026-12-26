@@ -73,16 +73,16 @@ namespace RoadGenerator.Core
                 return _plan.CarAt(mouth, second, extra);
             }
 
-            if (_plan.CarAt(mouth, 0) == SignalLight.Off)
+            SignalPhase phase = _plan.PhaseOf(mouth);
+            if (phase == null)
             {
                 return SignalLight.Off;
             }
 
             // 点滅が終わる前に、主を黄にして、すべて赤をはさむ。
-            bool isMain = _plan.Phases.Any(phase => phase.IsMain && phase.Mouths.Contains(mouth));
             return left <= _plan.AllRed ? SignalLight.Red
-                : left <= _plan.AllRed + _plan.Yellow ? (isMain ? SignalLight.Yellow : SignalLight.Red)
-                : isMain ? SignalLight.FlashingYellow : SignalLight.FlashingRed;
+                : left <= _plan.AllRed + _plan.Yellow ? (phase.IsMain ? SignalLight.Yellow : SignalLight.Red)
+                : phase.IsMain ? SignalLight.FlashingYellow : SignalLight.FlashingRed;
         }
 
         /// <summary>歩行者用の信号の色。</summary>

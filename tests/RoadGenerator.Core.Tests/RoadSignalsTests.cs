@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 
@@ -27,6 +28,27 @@ namespace RoadGenerator.Core.Tests
         private int[] Main => MouthsOn(_junction, _road);
 
         private int[] Others => MouthsOn(_junction, _other);
+
+        /// <summary>再生中は毎フレーム、すべての灯器の色を読む。</summary>
+        [TestCase(43200)]
+        [TestCase(7200)]
+        public void ReadingTheLights_DoesNotUseMemory(double seconds)
+        {
+            _signals.SetTimeOfDay(seconds);
+            Read();
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            Read();
+            Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.Zero);
+
+            void Read()
+            {
+                for (int i = 0; i < 1000; i++)
+                {
+                    _signals.CarAt(_junction.Id, i % 4);
+                    _signals.WalkAt(_junction.Id, i % 4);
+                }
+            }
+        }
 
         [Test]
         public void WithoutTime_StartsAtNoon_AndNeverFlashes()

@@ -112,13 +112,22 @@ namespace RoadGenerator.UnityEditorTools.Tests
             Undo.PerformUndo();
             Assert.That(component.Objects, Is.Null);
 
-            static bool IsOffered(RoadNetworkComponent component)
-            {
-                Editor editor = Editor.CreateEditor(component);
-                VisualElement root = editor.CreateInspectorGUI();
-                Object.DestroyImmediate(editor);
-                return root.Q("NoModels").style.display.value != DisplayStyle.None;
-            }
+        }
+
+        [Test]
+        public void Inspector_OffersModelsForSignals()
+        {
+            RoadNetwork network = RoadTestScene.TwoRoads();
+            RoadNetworkComponent component = RoadTestScene.Show(network);
+            component.Edit(editor => editor.AddCrosswalk(network.Roads[0].Id, 40));
+            Assert.That(IsOffered(component), Is.False);
+            component.Edit(editor => editor.SetCrosswalkButton(network.Crosswalks[0].Id, true));
+            Assert.That(IsOffered(component), "押しボタン");
+
+            component.Edit(editor => editor.RemoveCrosswalk(network.Crosswalks[0].Id));
+            Assert.That(IsOffered(component), Is.False);
+            component.AddRoad(RoadTestScene.City, new[] { new Vector3(40, 0, -50), new Vector3(40, 0, 50) });
+            Assert.That(IsOffered(component), "信号の交差点");
         }
 
         [Test]
@@ -197,6 +206,15 @@ namespace RoadGenerator.UnityEditorTools.Tests
         {
             RoadTestScene.Show(RoadTestScene.TwoRoads());
             Assert.That(EditorSceneManager.SaveScene(SceneManager.GetActiveScene(), ScenePath), Is.True);
+        }
+
+        /// <summary>設定画面が、付属のモデルを入れるボタンを見せているか。</summary>
+        private static bool IsOffered(RoadNetworkComponent component)
+        {
+            Editor editor = Editor.CreateEditor(component);
+            VisualElement root = editor.CreateInspectorGUI();
+            Object.DestroyImmediate(editor);
+            return root.Q("NoModels").style.display.value != DisplayStyle.None;
         }
     }
 }

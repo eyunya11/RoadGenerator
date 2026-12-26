@@ -60,8 +60,7 @@ namespace RoadGenerator.Core
         /// <summary>通る道路の形が同じとき、交差点の形、線、置く物も同じか。</summary>
         public bool HasSameShape(Junction other) =>
             Control == other.Control && (Control != JunctionControl.Signal
-                || (Outline.Equipment.Signal.Style == other.Outline.Equipment.Signal.Style
-                    && Outline.Equipment.Signal.Age == other.Outline.Equipment.Signal.Age))
+                || Outline.Equipment.Signal.HasSameHeads(other.Outline.Equipment.Signal))
             && PlaceIds.SequenceEqual(other.PlaceIds) && Gaps.SequenceEqual(other.Gaps)
             && Mouths.Count == other.Mouths.Count
             && Mouths.Zip(other.Mouths, (a, b) => a.Layout.IsSame(b.Layout)).All(isSame => isSame);

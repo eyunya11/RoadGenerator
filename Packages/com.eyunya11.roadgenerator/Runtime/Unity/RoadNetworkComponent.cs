@@ -26,6 +26,7 @@ namespace RoadGenerator.UnityRuntime
         [SerializeField] private RoadMaterialSet _materials;
         [SerializeField] private RoadObjectSet _objects;
         [SerializeField] private StopSignStyle _stopSigns;
+        [SerializeField] private SignalAge _signalAges;
         [SerializeField] private MeshQuality _quality = new MeshQuality();
 
         [SerializeField] private bool _hasColliders = true;
@@ -39,6 +40,13 @@ namespace RoadGenerator.UnityRuntime
         [NonSerialized] private object _shownSettings;
         [NonSerialized] private int _shownLayer;
         [NonSerialized] private RoadIndex _index;
+
+        // 道路が変わったら、次に使うときに伝える。固定した色と、押しボタンの動きの途中を残すため、作り直さない。
+        [NonSerialized] private RoadSignals _signals;
+        [NonSerialized] private bool _hasOldSignals;
+
+        // 灯器のある表示。null なら、次に使うときに探す。
+        [NonSerialized] private GeneratedView[] _signalViews;
         [NonSerialized] private IReadOnlyList<NetworkProblem> _problems;
         [NonSerialized] private string _reported = "";
 
@@ -95,6 +103,17 @@ namespace RoadGenerator.UnityRuntime
             }
         }
 
+        /// <summary>信号の灯器の新旧。新旧を決めた交差点では、そちらを使う。</summary>
+        public SignalAge SignalAges
+        {
+            get => _signalAges;
+            set
+            {
+                _signalAges = value;
+                RebuildAll();
+            }
+        }
+
         /// <summary>形の細かさ。中の項目を直接変えたら、<see cref="RebuildAll"/> を呼ぶ。</summary>
         public MeshQuality Quality
         {
@@ -127,14 +146,35 @@ namespace RoadGenerator.UnityRuntime
         /// <summary>道路の形と、指した道路を調べる。編集のたびに取り直す。</summary>
         public RoadIndex Index => _index ??= new RoadIndex(_network, TypeSource);
 
+        /// <summary>
+        /// 信号。色を読み、時刻を渡し、固定できる。再生中は、時刻を渡さなければひとりでに進む。編集のたびに取り直す。
+        /// </summary>
+        public RoadSignals Signals
+        {
+            get
+            {
+                if (_signals == null)
+                {
+                    _signals = new RoadSignals(Index);
+                }
+                else if (_hasOldSignals)
+                {
+                    _signals.Refresh(Index);
+                }
+
+                _hasOldSignals = false;
+                return _signals;
+            }
+        }
+
         /// <summary>この道路網で使う種類。<see cref="Types"/> が null なら、最初から用意してある種類。</summary>
         public IRoadTypeSource TypeSource => _types != null ? _types : (IRoadTypeSource)StandardTypes;
 
         // 部品を作ることは、種類、材質、モデルのアセットのほかは、この値だけで決まる。
         // 空の欄は、元に戻したあとに null とは別の値になるので、番号で比べる。
         private object Settings =>
-            (IdOf(_types), IdOf(_materials), IdOf(_objects), _stopSigns, JsonUtility.ToJson(_quality), _hasColliders,
-                gameObject.layer, _network.Version);
+            (IdOf(_types), IdOf(_materials), IdOf(_objects), _stopSigns, _signalAges, JsonUtility.ToJson(_quality),
+                _hasColliders, gameObject.layer, _network.Version);
 
         /// <summary>Unityが、元に戻す操作かやり直しの途中か。</summary>
         private static bool IsUndoing
@@ -193,6 +233,7 @@ namespace RoadGenerator.UnityRuntime
         public void Rebuild(IEnumerable<int> roadIds)
         {
             _problems = null;
+            _hasOldSignals = true;
             var ids = new HashSet<int>(roadIds);
             if (!isActiveAndEnabled || !CanEdit)
             {
@@ -253,6 +294,7 @@ namespace RoadGenerator.UnityRuntime
             _isChanged = false;
             _problems = null;
             _index = null;
+            _hasOldSignals = true;
             _shownSettings = Settings;
             _shownLayer = gameObject.layer;
             _shownNetwork = _network.Clone();
@@ -284,6 +326,7 @@ namespace RoadGenerator.UnityRuntime
             _isChanged = true;
             _problems = null;
             _index = null;
+            _hasOldSignals = true;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.QueuePlayerLoopUpdate();
 #endif
@@ -359,6 +402,22 @@ namespace RoadGenerator.UnityRuntime
             {
                 ApplyChanges();
             }
+
+            if (Application.isPlaying && CanEdit)
+            {
+                Signals.Advance(Time.deltaTime);
+                ShowSignals();
+            }
+        }
+
+        /// <summary>再生中の灯器を、今の色にする。仮の表示は、番の1つ目の色のままにする。</summary>
+        private void ShowSignals()
+        {
+            _signalViews ??= Views().Where(view => view.HasSignals && !view.IsPreview).ToArray();
+            foreach (GeneratedView view in _signalViews)
+            {
+                view.ShowSignals(Signals);
+            }
         }
 
         private void ApplyChanges()
@@ -426,8 +485,7 @@ namespace RoadGenerator.UnityRuntime
                     bool isMissing = IsMissing(road);
                     RoadView.Create(
                         transform, road, shape, TypeSource.Find(road.TypeId), index.ExtrasOf(id), _quality,
-                        MaterialFor(isMissing),
-                        _objects == null || isMissing ? (Func<RoadObjectKind, GameObject>)null : _objects.For,
+                        _signalAges, MaterialFor(isMissing), isMissing ? null : _objects,
                         !isPreview && _hasColliders && road.HasCollider, isPreview);
                 }
             }
@@ -437,9 +495,16 @@ namespace RoadGenerator.UnityRuntime
                 Road[] roads = junction.RoadIds.Select(index.Network.FindRoad).ToArray();
                 bool isMissing = roads.All(IsMissing);
                 JunctionView.Create(
-                    transform, index, junction, _quality, _stopSigns, MaterialFor(isMissing),
-                    _objects == null || isMissing ? (Func<JunctionObjectKind, GameObject>)null : _objects.For,
+                    transform, index, junction, _quality, _stopSigns, _signalAges, MaterialFor(isMissing),
+                    isMissing ? null : _objects,
                     !isPreview && _hasColliders && roads.Any(road => road.HasCollider), isPreview);
+            }
+
+            // 次の Update まで待つと、作り直した灯器だけ、1コマ違う色になる。
+            _signalViews = null;
+            if (Application.isPlaying && !isPreview)
+            {
+                ShowSignals();
             }
         }
 
@@ -453,7 +518,11 @@ namespace RoadGenerator.UnityRuntime
             surface => _materials == null ? null : isMissing ? _materials.Missing : _materials.For(surface);
 
         // 道路網を複製すると表示も写るので、覚えているものだけでなく、子をすべて調べて消す。
-        private void RemoveViews(Predicate<GeneratedView> isTarget) => RemoveViews(transform, isTarget);
+        private void RemoveViews(Predicate<GeneratedView> isTarget)
+        {
+            _signalViews = null;
+            RemoveViews(transform, isTarget);
+        }
 
         private static void RemoveViews(Transform parent, Predicate<GeneratedView> isTarget)
         {

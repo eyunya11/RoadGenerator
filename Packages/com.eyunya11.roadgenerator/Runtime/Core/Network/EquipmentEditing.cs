@@ -59,8 +59,10 @@ namespace RoadGenerator.Core
                 return EditResult.Failed(error);
             }
 
-            FindOrAdd(placeId).Signal = signal.Clone();
-            return Finish(new[] { placeId });
+            JunctionEdit edit = FindOrAdd(placeId);
+            bool hasSameHeads = edit.Signal.HasSameHeads(signal);
+            edit.Signal = signal.Clone();
+            return Finish(hasSameHeads ? Array.Empty<int>() : new[] { placeId });
         }
 
         public EditResult Clear(IEnumerable<int> placeIds)
